@@ -121,7 +121,7 @@ test('a parent’s link opened elsewhere leads to the demo, not to a dead page',
 test('light or dark: one button for the page and both screens, kept nowhere but in the address', async () => {
   const { page, errors, coach, papa, close } = await visit(chrome, { viewport: { width: 1440, height: 900 }, colorScheme: 'light' })
   const look = () => Promise.all([page.locator('html'), coach.locator('html'), papa.locator('html')].map((x) => x.evaluate((e) => `${getComputedStyle(e).colorScheme} ${getComputedStyle(e).backgroundColor}`)))
-  const LIGHT = ['light rgb(237, 242, 248)', 'light rgb(233, 236, 240)', 'light rgb(233, 236, 240)'], DARK = ['dark rgb(0, 0, 0)', 'dark rgb(10, 12, 16)', 'dark rgb(10, 12, 16)']
+  const LIGHT = ['light rgb(255, 245, 230)', 'light rgb(233, 236, 240)', 'light rgb(233, 236, 240)'], DARK = ['dark rgb(12, 14, 27)', 'dark rgb(10, 12, 16)', 'dark rgb(10, 12, 16)']
   await coach.getByText('Posé éveillé au coucher').first().waitFor()
   expect(await look()).toEqual(LIGHT)
   await shot(page, 'demo-clair')

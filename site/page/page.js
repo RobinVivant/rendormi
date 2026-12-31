@@ -1,5 +1,6 @@
 const el = (id) => document.getElementById(id)
-const show = (id) => { for (const m of document.querySelectorAll('main')) m.hidden = m.id !== id; scrollTo(0, 0) }
+/** One step at a time, and without the story of the home page around it. */
+const show = (id) => { document.documentElement.dataset.seul = ''; for (const m of document.querySelectorAll('.etape')) m.hidden = m.id !== id; scrollTo(0, 0) }
 const STEPS = [...document.querySelectorAll('#steps li')]
 const query = new URLSearchParams(location.search)
 /** The address of an app already installed, when she comes from it to update. */
