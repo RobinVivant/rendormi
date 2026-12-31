@@ -38,7 +38,7 @@ export const sending = (body: unknown, method = 'POST'): RequestInit => ({ metho
 export type Step = 'espace' | 'envoi' | 'app' | 'adresse' | 'verification'
 export interface Installed { origin: string; updated: boolean }
 /** On the account, not checked yet. `previous`: the version to go back to. */
-export interface Placed extends Installed { previous?: string }
+export interface Placed extends Installed { previous?: string; practice?: string }
 /** How long a first address, then a new version, may take, and how long it must then answer without a miss. */
 export const PATIENCE = { first: 300_000, next: 60_000, every: 1_000, steady: 10_000 }
 export interface Wish {
@@ -142,7 +142,7 @@ export async function place(net: Net, account: Account, wish: Omit<Wish, 'code' 
   onStep('adresse')
   const origin = `https://${SCRIPT}.${await address(call, at, practice ?? '')}.workers.dev`
   await call(`${at}/scripts/${SCRIPT}/subdomain`, sending({ enabled: true, previews_enabled: false }))
-  return { origin, updated: Boolean(there), previous }
+  return { origin, updated: Boolean(there), previous, practice }
 }
 
 /** The new version never answered. The one before takes its place back, and this says what happened. */

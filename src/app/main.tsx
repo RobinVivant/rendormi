@@ -1,6 +1,6 @@
 import { render, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { dismiss, refresh, signIn, signOut, start, useStore } from './store.ts'
+import { asHer, dismiss, refresh, signIn, signOut, start, useStore } from './store.ts'
 import { Ribbon, miniX, useBusy, useNow } from './ui.tsx'
 import { longestText } from '../shared/summary.ts'
 import { RINGS } from '../shared/types.ts'
@@ -25,12 +25,15 @@ import { Transcription, VoiceSheet, Voices, VoicesFace } from './voice.tsx'
 import { Visit } from './visit.tsx'
 import { loose } from '../shared/voices.ts'
 import { follow } from './listen.ts'
-import { HOME, api } from './place.ts'
+import { HOME, api, hers } from './place.ts'
 import { PracticePage } from './practice.tsx'
 
 /** Room for the board to show the nights and the thread in full. */
-function useWide() {
-  const q = matchMedia('(min-width: 1000px)')
+const WIDE = '(min-width: 1000px)'
+/** Nobody gets up at 3 am with a computer: the night screen is for a phone, or a tablet by the bed. */
+const COMPUTER = `${WIDE} and (hover: hover) and (pointer: fine)`
+function useScreen(is: string) {
+  const q = matchMedia(is)
   const [wide, set] = useState(q.matches)
   useEffect(() => {
     const f = () => set(q.matches)
@@ -45,7 +48,7 @@ const count = (n: number) => `${n} réveil${n > 1 ? 's' : ''}`
 function App() {
   const { link, data, waiting, kept, problem } = useStore()
   const now = useNow()
-  const wide = useWide()
+  const wide = useScreen(WIDE), computer = useScreen(COMPUTER)
   const { place, open, close } = usePlace()
   // Someone reading the day at night stays there when a new version shows.
   const [left, setLeft] = useState(() => Boolean(onDay && data && isNightTime(data, now)))
@@ -55,9 +58,9 @@ function App() {
   // The other parent can start the night at any moment: that never takes away what is being read or written here.
   const busy = useBusy()
   const dark = useRef(false)
-  const night = dark.current = Boolean(data && parent && !left && isNightTime(data, now)) && (dark.current || !(busy || place === 'bilan'))
+  const night = dark.current = Boolean(data && parent && !left && !computer && isNightTime(data, now)) && (dark.current || !(busy || place === 'bilan'))
   // On a computer the consultant's plans are always on the board, so nothing opens there.
-  const full = wide && Boolean(data?.entries.length), beside = full && !parent
+  const full = wide, beside = full && !parent
   const { news, fresh, readPlans } = useNews(data, night || (beside && place === 'consigne') ? null : place, night ? null : reading)
   const person = data?.me.person
 
@@ -110,11 +113,12 @@ function App() {
         {link === 'offline' && <p class="net" role="status">{waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} en attente de réseau` : 'Hors ligne'}</p>}
         <button type="button" class="round" aria-label="Réglages" onClick={() => open('reglages')}><Gear /></button>
       </header>
+      {parent && hers() && <p class="notice" role="status"><span>Tu vois ce que voit <b>{person}</b>.</span> <button type="button" class="pill" onClick={() => void asHer()}>Revenir à ma vue</button></p>}
       {!kept && <p class="notice" role="alert">Ce téléphone ne peut pas garder les saisies : laisse l’app ouverte jusqu’à leur envoi.</p>}
       {problem && <p class="notice" role="alert">{problem} <button type="button" class="pill" onClick={dismiss}>Vu</button></p>}
       {written.length > 0 && place !== 'consigne' && <p class={written.some((f) => f.kind === 'plan' && !f.asks) ? 'notice is-plan' : 'notice'} role="status">{told(written)} <button type="button" class="pill" onClick={toWritten}>Lire</button></p>}
       {spoken.length > 0 && place !== 'voix' && <p class="notice" role="status">{told(spoken)} <button type="button" class="pill" onClick={() => open('voix')}>Écouter</button></p>}
-      <main class={`board ${parent ? 'for-parent' : 'for-coach'} ${full ? 'full' : ''}`}>
+      <main class={`board ${parent ? 'for-parent' : 'for-coach'} ${full ? 'full' : ''} ${data.entries.length ? '' : 'blank'}`}>
         {!parent && <Visit data={data} now={now} onRead={read} />}
         {parent && <>
           <NowTile data={data} now={now} />

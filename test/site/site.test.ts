@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { version } from '../../package.json'
 import { startSite } from '../server.ts'
 import { standIn } from './stand-in.ts'
 
@@ -17,6 +18,7 @@ const send = (path: string, body: object, headers: Record<string, string> = {}, 
 const go = (path: string, cookie = '') => fetch(path.startsWith('http') ? path : site.origin + path, { headers: { cookie }, redirect: 'manual' })
 const cookieIn = (r: Response) => r.headers.get('set-cookie')!.split(';')[0]!
 const book = async (body?: object) => (await fetch(`${site.origin}/registre`, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer cahier' }, body: body && JSON.stringify(body) })).json()
+type Desk = { licences: { number: string }[] }
 type End = { link?: string; keep?: string; until?: number; updated?: boolean; trial?: boolean; stopped?: { message: string; code: string } }
 async function end(job: string): Promise<End> {
   for (let i = 0; i < 200; i++) {
@@ -34,7 +36,7 @@ async function buy() {
 async function bought() { const b = await buy(); expect((await go(pp.approve(b.order), b.cookie)).headers.get('location')).toBe(`/#licence=${b.licence}`); return b }
 /** Goes to Cloudflare, presses « Authorize » for this account, and comes back. */
 async function authorize(body: object, account: string | string[] = 'mine', token = 'jeton', cookie?: string) {
-  const r = await send('/commence', { how: 'compte', ...body })
+  const r = await send('/commence', { how: 'compte', email: 'camille@exemple.fr', ...body })
   if (!r.ok) return { refused: ((await r.json()) as { message: string }).message }
   const url = new URL(((await r.json()) as { go: string }).go), voyage = cookieIn(r)
   expect([url.origin + url.pathname, url.searchParams.get('client_id'), url.searchParams.get('redirect_uri'), url.searchParams.get('code_challenge_method')]).toEqual(['https://dash.cloudflare.com/oauth2/auth', 'nous', `${site.origin}/retour`, 'S256'])
@@ -50,7 +52,7 @@ test('the app it carries is not for the taking, and another site cannot press it
   for (const path of ['/commence', '/achat', '/garde', '/registre']) expect((await send(path, {}, { origin: 'https://evil.example' })).status).toBe(403)
   expect((await fetch(`${site.origin}/registre`, { headers: { authorization: 'Bearer autre' } })).status).toBe(404)
   const page = await go('/')
-  expect([page.status, page.headers.get('content-security-policy')?.includes("default-src 'none'"), await (await go('/version')).text()]).toEqual([200, true, '0.1.0'])
+  expect([page.status, page.headers.get('content-security-policy')?.includes("default-src 'none'"), await (await go('/version')).text()]).toEqual([200, true, version])
   expect(((await Promise.all(['/confidentialite', '/mentions', '/licences.txt', '/icon-512.png'].map((p) => go(p)))).map((r) => r.status))).toEqual([200, 200, 200, 200])
 })
 
@@ -155,7 +157,7 @@ test('a sale too old for PayPal to remember is still a sale', async () => {
 })
 
 test('stopped by us, a licence neither installs nor updates', async () => {
-  const { licence } = await book({ note: 'Essai' }) as { licence: string }, { number } = (await book() as { number: string }[]).at(-1)!
+  const { licence } = await book({ note: 'Essai' }) as { licence: string }, { number } = (await book() as Desk).licences[0]!
   expect(number).toMatch(/^OFFERTE-[0-9A-F]{4} Essai$/)
   expect(await book({ number, end: true })).toEqual({})
   expect((await authorize({ practice: 'Camille', licence })).refused).toContain('n’est plus valable')
@@ -164,7 +166,7 @@ test('stopped by us, a licence neither installs nor updates', async () => {
 
 test('a lost licence is replaced, and the lost one never opens again', async () => {
   const { licence, order } = await bought(), number = pp.orders.get(order)!.invoice_id
-  expect((await book() as { number: string }[]).map((l) => l.number)).toContain(number)
+  expect((await book() as Desk).licences.map((l) => l.number)).toContain(number)
   cf.open('zoe', 'jeton-z')
   const { licence: other } = await book({ number }) as { licence: string }
   expect((await authorize({ practice: 'Camille', licence })).refused).toContain('n’existe pas')

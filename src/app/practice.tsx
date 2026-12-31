@@ -2,11 +2,11 @@ import { useEffect, useState } from 'preact/hooks'
 import { MIN, dateOf, dayMonth, hm } from '../shared/time.ts'
 import type { Visits } from '../shared/visit.ts'
 import { Mark } from './icons.tsx'
-import { keyOf } from './place.ts'
+import { AS_HER, keyOf, markHers } from './place.ts'
 
 /** The consultant's first page: her families, those who wrote since her last visit first. */
 interface Family { id: string; child: string; parents: string[]; at: number; last: number | null; night: boolean }
-interface Practice { name: string; version: string; latest: string | null; installer: string | null; families: Family[] }
+interface Practice { name: string; version: string; latest: string | null; installer: string | null; access: boolean; families: Family[] }
 interface Link { person: string; url: string }
 
 const ask = (path: string, method = 'GET', body?: object) =>
@@ -94,7 +94,7 @@ function Card({ family: f, me, now, onLinks, onGone }: { family: Family; me: str
   }
   return (
     <li class={`tile family ${fresh ? 'ask' : ''}`}>
-      <a href={`/f/${f.id}/`}>
+      <a href={`/f/${f.id}/${AS_HER}`}>
         <h2>{f.child}</h2>
         <p>{f.last === null ? 'Rien de noté encore' : `${fresh ? 'Du nouveau' : 'Dernière saisie'} ${when(f.last, now)}`}</p>
         <p class="hint">{f.last !== null && (f.night ? 'La nuit dernière est relue.' : 'La nuit dernière n’est pas encore relue.')}</p>
@@ -109,8 +109,23 @@ function Card({ family: f, me, now, onLinks, onGone }: { family: Family; me: str
   )
 }
 
+/** Where she proves who she is: our site, which sends her back here with an answer only this app can check. */
+const doorOf = (site: string, more: Record<string, string> = {}) => `${site}/connexion?${new URLSearchParams({ app: location.origin, ...more })}`
+
 function Come({ said, onIn }: { said: string; onIn: (link: string) => Promise<string | null> }) {
   const [value, setValue] = useState(''), [error, setError] = useState(said), [busy, setBusy] = useState(false)
+  const [site, setSite] = useState<string | null>(null), [typing, type] = useState(false)
+  useEffect(() => { void fetch('/api/health').then((r) => r.json()).then((h: { site?: string | null }) => { setSite(h.site ?? null); type(!h.site) }, () => type(true)) }, [])
+  if (site && !typing) return (
+    <main class="sign-in">
+      <Mark /><h1>Rendormi</h1>
+      <p>Ton visage, ton empreinte ou le code de ton appareil ouvre ton cabinet.</p>
+      <p class="error" role="alert">{error}</p>
+      <a class="act" href={doorOf(site)}>Se connecter</a>
+      <button type="button" class="pill wide" onClick={() => { setError(''); type(true) }}>J’ai un lien d’ouverture</button>
+      <p class="hint">Parent ? Ouvre plutôt le lien que ta conseillère t’a envoyé.</p>
+    </main>
+  )
   return (
     <main class="sign-in">
       <Mark /><h1>Rendormi</h1>
@@ -120,6 +135,7 @@ function Come({ said, onIn }: { said: string; onIn: (link: string) => Promise<st
         <p class="error" role="alert">{error}</p>
         <button type="submit" class="act" disabled={busy}>{busy ? 'Vérification…' : 'Ouvrir'}</button>
       </form>
+      {site && <button type="button" class="pill wide" onClick={() => type(false)}>Se connecter autrement</button>}
       <p class="hint">Parent ? Ouvre plutôt le lien que ta conseillère t’a envoyé.</p>
     </main>
   )
@@ -133,20 +149,22 @@ export function PracticePage() {
   const load = async () => {
     try {
       const r = await ask('practice')
-      if (r.status === 401) return setOut((was) => was ?? '')
+      if (r.status === 401) { markHers(false); return setOut((was) => was ?? '') }
       if (!r.ok) throw new Error()
-      set(await r.json() as Practice); setOut(null); setOffline(false)
+      set(await r.json() as Practice); setOut(null); setOffline(false); markHers(true)
     } catch { setOffline(true) }
   }
+  /** `c`: a link that opens one device. `p`: the access she just made on the site, kept with it. `a`: what her access answered. */
   const claim = async (link: string): Promise<string | null> => {
-    const r = await ask('claim', 'POST', { code: link.trim().split('#').at(-1)!.replace(/^c=/, '') }).catch(() => null)
+    const said = new URLSearchParams(link.trim().split('#').at(-1)!), proof = said.get('a')
+    const r = await ask('claim', 'POST', proof ? { proof } : { code: said.get('c') ?? link.trim(), pass: said.get('p') ?? undefined }).catch(() => null)
     if (!r) return 'Pas de réseau, réessaie dans un instant.'
-    if (!r.ok) return 'Ce lien a déjà servi, ou n’est pas complet.'
+    if (!r.ok) return proof ? 'Cet accès n’ouvre plus ce cabinet. Recrée-le depuis un appareil déjà ouvert, ou utilise un lien d’ouverture.' : 'Ce lien a déjà servi, ou n’est pas complet.'
     await load()
     return null
   }
   useEffect(() => {
-    const code = location.hash.match(/^#c=(\S+)$/)?.[1]
+    const code = location.hash.match(/^#([ca]=\S+)$/)?.[1]
     // The secret leaves the address bar and the history at once.
     if (code) history.replaceState(null, '', '/')
     // Opened again on the same device, a used link changes nothing: she is already in.
@@ -154,7 +172,9 @@ export function PracticePage() {
     const back = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', back)
     addEventListener('pageshow', back)
-    return () => { document.removeEventListener('visibilitychange', back); removeEventListener('pageshow', back) }
+    const again = () => { if (/^#[ca]=/.test(location.hash)) location.reload() }
+    addEventListener('hashchange', again)
+    return () => { document.removeEventListener('visibilitychange', back); removeEventListener('pageshow', back); removeEventListener('hashchange', again) }
   }, [])
 
   if (out !== null) return <Come key={out} said={out} onIn={claim} />
@@ -162,33 +182,46 @@ export function PracticePage() {
   const now = Date.now(), { families, name, installer, version, latest } = data
   const fresh = (f: Family) => Number(f.last !== null && f.last > visited(f.id, name))
   const sorted = [...families].sort((a, b) => fresh(b) - fresh(a) || (b.last ?? b.at) - (a.last ?? a.at))
+  /** Off to the site to make her access, with a link that brings her back in once. */
+  const makeAccess = () => void ask('device', 'POST').then(async (r) => {
+    if (!r.ok) throw new Error()
+    location.href = `${doorOf(installer!, { nom: name })}#${(await r.json() as { url: string }).url.split('#')[1]}`
+  }).catch(() => setAlone(FAILED))
   const update = installer && `${installer}/?maj=${encodeURIComponent(location.origin)}`
   return (
     <>
       <header class="top"><Mark /><h1>{name}</h1>{offline && <p class="net" role="status">Hors ligne</p>}</header>
       {update && latest && latest !== version && <p class="notice" role="status">Une nouvelle version est prête. <a class="pill" href={update}>Mettre à jour</a></p>}
-      <main class="board practice">
+      {installer && !data.access && <p class="notice" role="status"><span>Retrouve ton app depuis rendormi.com, avec ton visage ou ton empreinte.</span> <button type="button" class="pill" onClick={makeAccess}>Créer mon accès</button></p>}
+      <main class={`board practice ${families.length ? 'some' : ''}`}>
+        <div>
         {links && <Links {...links} onDone={() => setLinks(null)} />}
         {!families.length && !links && <section class="tile"><h2>Bienvenue</h2><p>Ajoute ta première famille : tu obtiens un lien pour chaque parent, à lui envoyer. Rien à installer pour eux.</p></section>}
         {families.length > 0 && <ul class="families">{sorted.map((f) => <Card key={f.id} family={f} me={name} now={now} onLinks={(child, l) => { setLinks({ child, links: l }); scrollTo(0, 0) }} onGone={() => void load()} />)}</ul>}
+        </div>
+        <div>
         {!links && <Add first={!families.length} onAdded={(child, l) => { setLinks({ child, links: l }); void load(); scrollTo(0, 0) }} />}
         <details class="tile about">
           <summary>Mon app</summary>
+          {installer && <><h3>Mon accès</h3>
+            <p>{data.access ? 'Sur rendormi.com, « Se connecter » ouvre ton app avec ton visage, ton empreinte ou le code de ton appareil.' : 'Avec un accès, tu retrouves ton app depuis rendormi.com, sans garder son adresse.'}</p>
+            <button type="button" class="pill" onClick={makeAccess}>{data.access ? 'En créer un autre' : 'Créer mon accès'}</button></>}
           <h3>Un autre appareil</h3>
           <p>Un lien ouvre un appareil, une seule fois, dans les 24 heures.</p>
           {device ? <><code>{device}</code><Share url={device} what="Mon lien d’ouverture Rendormi" /></>
             : <button type="button" class="pill" onClick={() => void ask('device', 'POST').then(async (r) => { if (r.ok) setDevice((await r.json() as { url: string }).url) }).catch(() => undefined)}>Créer un lien d’ouverture</button>}
           <h3>Un téléphone perdu</h3>
-          <p>Ferme l’app sur tous tes appareils, sauf celui-ci. Les parents ne voient aucune différence.</p>
-          <button type="button" class="pill" onClick={() => { if (confirm('Déconnecter tous tes autres appareils ? Il leur faudra un nouveau lien d’ouverture.')) void ask('device', 'DELETE', { others: true }).then((r) => { setAlone(r.ok ? 'C’est fait : seul cet appareil est connecté.' : FAILED); if (r.ok) setDevice('') }, () => setAlone(FAILED)) }}>Déconnecter les autres</button>
+          <p>Ferme l’app sur tous tes appareils, sauf celui-ci. Les parents ne voient aucune différence.{data.access && ' Ton accès s’arrête aussi : recrée-le ensuite.'}</p>
+          <button type="button" class="pill" onClick={() => { if (confirm('Déconnecter tous tes autres appareils ? Il leur faudra un nouveau lien d’ouverture.')) void ask('device', 'DELETE', { others: true }).then((r) => { setAlone(r.ok ? 'C’est fait : seul cet appareil est connecté.' : FAILED); if (r.ok) { setDevice(''); void load() } }, () => setAlone(FAILED)) }}>Déconnecter les autres</button>
           <p class="hint" role="status">{alone}</p>
           <h3>Version {version}</h3>
           <p>L’app et les données sont sur ton compte Cloudflare, dans l’Union européenne. Personne d’autre n’y a accès.</p>
           {update && <a class="pill" href={update}>Mettre à jour</a>}
           <h3>Cet appareil</h3>
-          <button type="button" class="pill danger" onClick={() => { if (confirm('Se déconnecter de cet appareil ? Il faudra un nouveau lien d’ouverture.')) void ask('device', 'DELETE').then((r) => { if (!r.ok && r.status !== 401) return setAlone(FAILED); for (const f of families) forget(f.id); setOut('') }, () => setAlone(FAILED)) }}>Se déconnecter</button>
+          <button type="button" class="pill danger" onClick={() => { if (confirm('Se déconnecter de cet appareil ? Il faudra un nouveau lien d’ouverture.')) void ask('device', 'DELETE').then((r) => { if (!r.ok && r.status !== 401) return setAlone(FAILED); for (const f of families) forget(f.id); markHers(false); setOut('') }, () => setAlone(FAILED)) }}>Se déconnecter</button>
           <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels et les modèles utilisés, et leurs licences</a></p>
         </details>
+        </div>
       </main>
     </>
   )

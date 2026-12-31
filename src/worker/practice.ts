@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { b64 } from './push.ts'
 import { YEAR, body, cookieOf, error, json, secret, setCookie } from './http.ts'
 import { european, type Objects } from './europe.ts'
+import { FRESH, proven, readPass, type Pass } from './pass.ts'
 import { sha256, shaped } from './store.ts'
 import type { Family } from './family.ts'
 import type { Here } from './storage.ts'
@@ -25,6 +26,7 @@ export class Practice extends DurableObject<PracticeEnv> {
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS about (k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, until INTEGER NOT NULL, used INTEGER);
+      CREATE TABLE IF NOT EXISTS passes (id TEXT PRIMARY KEY, alg INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS families (id TEXT PRIMARY KEY, child TEXT NOT NULL, parents TEXT NOT NULL, at INTEGER NOT NULL);`)
   }
   #about(k: string): string | undefined { return this.#sql.exec<{ v: string }>('SELECT v FROM about WHERE k = ?', k).toArray()[0]?.v }
@@ -48,16 +50,36 @@ export class Practice extends DurableObject<PracticeEnv> {
     return this.#sql.exec('SELECT 1 FROM devices WHERE hash = ? AND at > ?', hash, Date.now() - YEAR * 1000).toArray().length ? { person: this.#name(), device: hash } : null
   }
 
-  /** A link opens one device, once. The installer gives the first one, and another at each update: that is also the way back in. */
-  async #claim(code: unknown): Promise<string | null> {
+  /** One more device of hers. */
+  async #device(): Promise<string> {
+    const token = secret()
+    this.#sql.exec('INSERT INTO devices (hash, at) VALUES (?, ?)', await sha256(token), Date.now())
+    return token
+  }
+  /** A link opens one device, once. The installer gives the first one, and another at each update: that is also the way back in.
+   * `pass`: the access she made on the way, on the site. `here`: this device is hers already, so nothing more is opened. */
+  async #claim(code: unknown, pass: unknown, here: boolean): Promise<string | true | null> {
     if (typeof code !== 'string' || !shaped(code)) return null
-    const hash = await sha256(code), now = Date.now(), token = secret(), own = await sha256(token)
+    const hash = await sha256(code), now = Date.now(), access = await readPass(pass)
     const known = this.#sql.exec<{ until: number; used: number | null }>('SELECT until, used FROM codes WHERE hash = ?', hash).toArray()[0]
     if (known ? known.used !== null || known.until < now : hash !== this.env.CLAIM) return null
     this.#sql.exec('INSERT OR REPLACE INTO codes (hash, until, used) VALUES (?, ?, ?)', hash, now, now)
-    this.#sql.exec('INSERT INTO devices (hash, at) VALUES (?, ?)', own, now)
+    if (access) {
+      this.#sql.exec('INSERT OR REPLACE INTO passes (id, alg, key, at) VALUES (?, ?, ?, ?)', access.id, access.alg, access.key, now)
+      this.#sql.exec('DELETE FROM passes WHERE id NOT IN (SELECT id FROM passes ORDER BY at DESC LIMIT 20)')
+    }
     if (!this.#about('name') && this.env.PRACTICE) this.#keep('name', this.env.PRACTICE)
-    return token
+    return here || this.#device()
+  }
+  /** She comes from the site, where her face or her finger answered for her. The same answer never opens twice. */
+  async #recognised(proof: unknown): Promise<string | null> {
+    const once = this.env.INSTALLER && await proven(proof, this.env.INSTALLER, (id) => this.#sql.exec<Pass & Record<string, string | number>>('SELECT id, alg, key FROM passes WHERE id = ?', id).toArray()[0])
+    if (!once) return null
+    const mark = `vu ${await sha256(once)}`, now = Date.now()
+    this.#sql.exec("DELETE FROM codes WHERE hash LIKE 'vu %' AND until < ?", now)
+    if (this.#sql.exec('SELECT 1 FROM codes WHERE hash = ?', mark).toArray().length) return null
+    this.#sql.exec('INSERT INTO codes (hash, until, used) VALUES (?, ?, ?)', mark, now + 2 * FRESH, now)
+    return this.#device()
   }
 
   /** The installer asks, right after an update, whether everything opens: each family brings its own tables up to date. */
@@ -96,8 +118,10 @@ export class Practice extends DurableObject<PracticeEnv> {
     const from = r.headers.get('origin')
     if (r.method !== 'GET' && from && from !== origin) return error(403, 'origin')
     if (route === 'POST /api/claim') {
-      const token = await this.#claim((await body(r))?.code)
-      return token ? json({}, 200, { 'set-cookie': setCookie(r, COACH, token, YEAR, '/') }) : error(401, 'Lien déjà utilisé, ou trop ancien')
+      const asked = await body(r), proof = asked?.proof
+      const token = proof === undefined ? await this.#claim(asked?.code, asked?.pass, await this.owner(cookieOf(r, COACH)) !== null) : await this.#recognised(proof)
+      if (!token) return error(401, proof === undefined ? 'Lien déjà utilisé, ou trop ancien' : 'Accès inconnu')
+      return json({}, 200, token === true ? {} : { 'set-cookie': setCookie(r, COACH, token, YEAR, '/') })
     }
     const me = await this.owner(cookieOf(r, COACH))
     if (!me) return error(401, 'session')
@@ -107,7 +131,7 @@ export class Practice extends DurableObject<PracticeEnv> {
       const [latest, families] = await Promise.all([this.#latest(), Promise.all(rows.map(async (f) => ({
         id: f.id, child: f.child, parents: JSON.parse(f.parents) as string[], at: f.at, ...await european(this.env.FAMILY, f.id, this.env).glance(),
       })))])
-      return json({ name: this.#name(), version: VERSION, latest, installer: this.env.INSTALLER ?? null, families })
+      return json({ name: this.#name(), version: VERSION, latest, installer: this.env.INSTALLER ?? null, access: this.#sql.exec('SELECT 1 FROM passes LIMIT 1').toArray().length > 0, families })
     }
     if (route === 'POST /api/device') {
       const code = secret()
@@ -115,9 +139,9 @@ export class Practice extends DurableObject<PracticeEnv> {
       return json({ url: `${origin}/#c=${code}` })
     }
     if (route === 'DELETE /api/device') {
-      // `others`: a phone was lost. The links it could have made go with it.
+      // `others`: a phone was lost. The links it could have made go with it, and the accesses it could still open.
       const others = (await body(r))?.others === true
-      if (others) { this.#sql.exec('DELETE FROM devices WHERE hash <> ?', me.device); this.#sql.exec('DELETE FROM codes WHERE used IS NULL') }
+      if (others) { this.#sql.exec('DELETE FROM devices WHERE hash <> ?', me.device); this.#sql.exec('DELETE FROM codes WHERE used IS NULL'); this.#sql.exec('DELETE FROM passes') }
       await Promise.all(this.#sql.exec<Row>('SELECT * FROM families').toArray().map((f) => european(this.env.FAMILY, f.id, this.env).leave(me.device, others)))
       if (others) return json({})
       this.#sql.exec('DELETE FROM devices WHERE hash = ?', me.device)

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { european } from '../worker/europe.ts'
-import { body, cookieOf } from '../worker/http.ts'
+import { body, cookieOf, setCookie } from '../worker/http.ts'
 import { clientOf, saleOf, type Env } from './env.ts'
 import { readLicence } from './licence.ts'
 import { REFUSED } from './sales.ts'
@@ -13,6 +13,9 @@ const HEADERS = { 'referrer-policy': 'no-referrer', 'x-content-type-options': 'n
 const json = (x: unknown, status = 200, more: Record<string, string> = {}) => new Response(JSON.stringify(x), { status, headers: { ...HEADERS, 'content-type': 'application/json; charset=utf-8', ...more } })
 const to = (location: string, more: Record<string, string> = {}) => new Response(null, { status: 303, headers: { ...HEADERS, location, ...more } })
 const JOB = /^[\w-]{32}$/
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@.]{2,20}$/
+/** Our own way in, to the page that lists the practices and the sales. */
+const DESK = 'rendormi_admin', MONTH = 30 * 24 * 3600
 const newJob = () => randomBytes(24).toString('base64url')
 /** Kept while she is away on another site, and only sent back where it is awaited. */
 const away = (origin: string, name: string, value: string, path: string, seconds: number) => `${name}=${value}; Path=${path}; Max-Age=${seconds}; HttpOnly; SameSite=Lax${origin.startsWith('https:') ? '; Secure' : ''}`
@@ -52,7 +55,9 @@ export default {
       if (no) return json({ message: REFUSED[no] }, 400)
       // An update needs no licence here: the account it is on says enough, once she has authorized.
       if (!licence && asked?.update !== true) return json({ message: REFUSED.none }, 400)
-      const go = await install(job).leave(origin, job, practice, licence ?? undefined)
+      const email = typeof asked?.email === 'string' ? asked.email.trim() : ''
+      if (email ? !EMAIL.test(email) : asked?.update !== true) return json({ message: 'Écrivez votre adresse e-mail, elle n’a pas l’air complète.' }, 400)
+      const go = await install(job).leave(origin, job, practice, licence ?? undefined, email || undefined)
       return go ? json({ go }, 200, { 'set-cookie': away(origin, 'voyage', job, '/retour', 3600) }) : json({ message: 'L’installation sur votre compte n’est pas encore ouverte.' }, 503)
     }
     if (route === 'GET /retour') {
@@ -85,11 +90,23 @@ export default {
     }
     if (route === 'GET /achat/annule') return to('/?paiement=annule')
 
+    if (route === 'POST /admin/entree') {
+      const token = await sales().enter(origin, await body(r) ?? {})
+      return token ? json({}, 200, { 'set-cookie': setCookie(r, DESK, token, MONTH, '/') }) : json({ message: 'Cet accès n’ouvre pas cette page.' }, 401)
+    }
+    if (route === 'POST /admin/sortie') {
+      await sales().leave(cookieOf(r, DESK) ?? '')
+      return json({}, 200, { 'set-cookie': setCookie(r, DESK, '', 0, '/') })
+    }
     if (pathname === '/registre') {
-      const key = r.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
-      if (!env.BOOK || !same(key, env.BOOK)) return json({ message: 'introuvable' }, 404)
-      if (r.method === 'GET') return json(await sales().list())
+      const key = r.headers.get('authorization')?.replace(/^Bearer /, '') ?? '', ours = Boolean(env.BOOK) && same(key, env.BOOK!)
+      if (!ours && !await sales().inside(cookieOf(r, DESK))) return json({ message: 'introuvable' }, 404)
+      if (r.method === 'GET') return json(await sales().desk())
       const asked = await body(r)
+      // Only from our own computer: whoever holds the desk for a moment cannot make a way in for later.
+      if (asked?.door === true) return ours ? json({ code: await sales().door() }) : json({ message: 'introuvable' }, 404)
+      if (asked?.check === true) { await sales().checked(); return json(await sales().desk()) }
+      if (typeof asked?.number === 'string' && asked.forget === true) return await sales().forget(asked.number) ? json({}) : json({ message: 'aucune fiche à ce numéro' }, 404)
       if (typeof asked?.note === 'string') return json({ licence: await sales().offer(asked.note) })
       if (typeof asked?.number === 'string' && asked.end === true) return await sales().end(asked.number) ? json({}) : json({ message: 'aucune licence à ce numéro' }, 404)
       if (typeof asked?.number === 'string') { const licence = await sales().replace(asked.number, asked.free === true); return licence ? json({ licence }) : json({ message: 'aucune licence à ce numéro' }, 404) }

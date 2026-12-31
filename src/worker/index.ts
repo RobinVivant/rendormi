@@ -13,7 +13,7 @@ interface Env extends PracticeEnv { ASSETS: { fetch(r: Request | string): Promis
 export default {
   async fetch(r: Request, env: Env): Promise<Response> {
     const { pathname, origin, search } = new URL(r.url)
-    if (pathname === '/api/health') return json({ app: 'rendormi', version: VERSION, europe: !env.ANYWHERE })
+    if (pathname === '/api/health') return json({ app: 'rendormi', version: VERSION, europe: !env.ANYWHERE, site: env.INSTALLER ?? null })
     const practice = () => european(env.PRACTICES, 'cabinet', env)
     if (pathname === '/api/check' && r.method === 'POST') return await practice().check((await body(r))?.code) ? json({ version: VERSION }) : error(401, 'code')
     const [, id, rest] = pathname.match(/^\/f\/([\w-]{16})(\/.*)?$/) ?? []

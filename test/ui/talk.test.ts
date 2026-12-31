@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { chromium } from 'playwright'
 import { addDays, dateOf, inNight, instant } from '../../src/shared/time.ts'
 import type { Snapshot } from '../../src/shared/types.ts'
-import { closeBrowser, phone, shot } from '../phone.ts'
+import { byDay, closeBrowser, phone, shot } from '../phone.ts'
 import { startServer } from '../server.ts'
 
 let live: Awaited<ReturnType<typeof startServer>>
@@ -285,6 +285,7 @@ test('a phone keeps the light model until its owner asks for the precise one, an
   })
   let holds = true
   await page.route('**/a/ecoute-*/*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `onmessage = ({ data }) => { postMessage({ kind: 'loading' }); ${holds ? `setTimeout(() => postMessage({ kind: 'said', text: data.length ? 'Il a bien dormi, ${r.request().url().split('/').at(-1)}.' : '' }), 300)` : ''} }` }))
+  await byDay(page)
   await page.goto(`${live.url}/#k=${live.tokens.Papa}`)
   await page.getByRole('button', { name: 'Réglages' }).click()
   const settings = page.getByRole('dialog', { name: 'Réglages' })

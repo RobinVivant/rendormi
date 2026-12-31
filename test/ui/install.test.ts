@@ -144,6 +144,9 @@ test('she buys first: the licence is shown once more each time, and installing i
   await page.getByRole('heading', { name: 'Votre licence' }).waitFor()
   expect(await page.getByLabel('Votre nom, comme les parents le liront').inputValue()).toBe('Camille')
   await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
+  await page.getByText('Écrivez votre adresse e-mail').waitFor()
+  await page.getByLabel(/Votre e-mail/).fill('camille@exemple.fr')
+  await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
   await page.getByRole('heading', { name: 'C’est prêt.' }).waitFor({ timeout: 15_000 })
   expect(await page.locator('#keep-box').isVisible()).toBe(false)
   // Later, from her app: nothing to type.

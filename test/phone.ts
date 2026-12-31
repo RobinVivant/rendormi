@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { devices, webkit, type Browser, type Page } from 'playwright'
+import { dateOf, inNight } from '../src/shared/time.ts'
 
 const OUT = 'test-output'
 /** Kept as a promise, so tests that start together share it. */
@@ -28,6 +29,8 @@ export async function closeBrowser() {
   await (await browser)?.close()
   browser = undefined
 }
+/** Ten in the morning, after all that was just written. In the evening a parent's phone opens on the night screen, and these tests run at any hour. */
+export const byDay = (page: Page) => page.clock.setFixedTime(inNight(dateOf(Date.now()), '10:00'))
 /** One finger drawn down the screen from the middle of `on`, then let go unless `hold`. */
 export const drag = (page: Page, on: string, dy: number, { dx = 0, hold = false } = {}) => page.evaluate(async ([on, dy, dx, hold]) => {
   const target = [...document.querySelectorAll(on)].at(-1)!

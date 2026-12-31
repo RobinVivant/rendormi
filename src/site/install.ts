@@ -16,6 +16,8 @@ interface Job {
   how: 'essai' | 'compte'
   origin: string
   practice?: string
+  /** Where we write to her, kept in our book once the app is there. */
+  email?: string
   licence?: string
   /** What is left to do, one passage each. `loin`: she is on Cloudflare's page. */
   stage: 'loin' | 'compte' | 'pose' | 'attente' | 'fini'
@@ -37,7 +39,7 @@ interface Job {
   end: number
 }
 /** What the page shows. Only told to the browser that asked: the job's number cannot be guessed. */
-export interface Followed { step: Step; stopped?: Job['stopped']; link?: string; updated?: boolean; trial?: boolean; keep?: string; until?: number }
+export interface Followed { step: Step; stopped?: Job['stopped']; link?: string; updated?: boolean; trial?: boolean; keep?: string; until?: number; practice?: string }
 
 /**
  * One installation, from her first press to an app that answers. It goes on by itself, one passage after another, even if she closes the page.
@@ -49,18 +51,18 @@ export class Install extends DurableObject<Env> {
   #keep = (job: Job) => this.ctx.storage.put('job', job)
   #next = (at = Date.now()) => this.ctx.storage.setAlarm(at)
   #sales = () => european(this.env.SALES, 'caisse', this.env)
-  #new = (job: Pick<Job, 'how' | 'origin' | 'practice' | 'licence' | 'stage' | 'trip'>): Job => ({ ...job, step: 'espace', code: randomBytes(32).toString('base64url'), end: Date.now() + HOUR })
+  #new = (job: Pick<Job, 'how' | 'origin' | 'practice' | 'email' | 'licence' | 'stage' | 'trip'>): Job => ({ ...job, step: 'espace', code: randomBytes(32).toString('base64url'), end: Date.now() + HOUR })
 
   async trial(origin: string, practice: string): Promise<void> {
     await this.#keep(this.#new({ how: 'essai', origin, practice, stage: 'compte' }))
     await this.#next()
   }
   /** Where she goes to authorize. Nothing starts before she comes back. */
-  async leave(origin: string, state: string, practice?: string, licence?: string): Promise<string | null> {
+  async leave(origin: string, state: string, practice?: string, licence?: string, email?: string): Promise<string | null> {
     const client = clientOf(this.env)
     if (!client) return null
     const { url, trip } = depart(client, `${origin}/retour`, state)
-    await this.#keep(this.#new({ how: 'compte', origin, practice, licence, stage: 'loin', trip }))
+    await this.#keep(this.#new({ how: 'compte', origin, practice, email, licence, stage: 'loin', trip }))
     await this.#next(Date.now() + HOUR)
     return url
   }
@@ -76,7 +78,7 @@ export class Install extends DurableObject<Env> {
     const job = await this.#read()
     if (!job) return null
     const { step, stopped, placed, code, until, how, kept, keep } = job
-    return { step, stopped, until, trial: how === 'essai', ...(kept && { keep }), ...(job.stage === 'fini' && !stopped && placed && { link: `${placed.origin}/#c=${code}`, updated: placed.updated }) }
+    return { step, stopped, until, trial: how === 'essai', ...(kept && { keep }), ...(job.stage === 'fini' && !stopped && placed && { link: `${placed.origin}/#c=${code}`, updated: placed.updated, practice: placed.practice }) }
   }
   /** A trial becomes hers: the licence is tied to its account, and the way to claim it is told. */
   async claim(licence: string | null): Promise<{ keep: string } | { message: string }> {
@@ -84,6 +86,7 @@ export class Install extends DurableObject<Env> {
     if (!job?.keep || !job.account || job.stage !== 'fini' || job.stopped) return { message: 'Cet essai est terminé. Recommencez.' }
     const no = await this.#sales().open(job.account.id, licence)
     if (no) return { message: REFUSED[no] }
+    await this.#told(job)
     await this.#keep({ ...job, kept: true })
     return { keep: job.keep }
   }
@@ -104,6 +107,8 @@ export class Install extends DurableObject<Env> {
     await this.#keep(job)
     await this.#next(job.stage as Job['stage'] === 'fini' ? job.end : Date.now())
   }
+  /** Our own book: which practice, where, in which version. Never a word about its families. Her app is there whatever becomes of this line. */
+  #told({ account, placed, email, signs }: Job) { return this.#sales().installed(account!.id, { name: placed!.practice ?? '', email, origin: placed!.origin, version: signs?.version ?? VERSION }).catch(() => console.error('book')) }
   /** The authorization is given back, whatever happened. */
   async #over(job: Job) {
     job.stage = 'fini'
@@ -111,7 +116,7 @@ export class Install extends DurableObject<Env> {
     const { account } = job, client = clientOf(this.env)
     if (job.how === 'compte' && account && client) await arrive.back(this.#net, client, account.token)
     if (account) job.account = { id: account.id, token: '' }
-    job.granted = job.trip = job.licence = job.signs = undefined
+    job.granted = job.trip = job.licence = job.signs = job.email = undefined
   }
 
   /** Answers whether it was the last one. */
@@ -141,7 +146,7 @@ export class Install extends DurableObject<Env> {
     } else {
       for (let i = 0; i < ROUNDS; i++) {
         const is = judge(job.watch!, await whole(this.#net, job.placed!.origin, job.signs!, job.code), this.env.STAND_IN ? 0 : PATIENCE.steady)
-        if (is === 'ready') return true
+        if (is === 'ready') { if (job.how === 'compte') await this.#told(job); return true }
         if (is === 'failed') throw await giveUp(this.#net, job.account!, job.placed!)
         await new Promise((next) => setTimeout(next, PATIENCE.every))
       }
