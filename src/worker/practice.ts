@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { b64 } from './push.ts'
 import { YEAR, body, cookieOf, error, json, secret, setCookie } from './http.ts'
+import { european, type Objects } from './europe.ts'
 import { sha256, shaped } from './store.ts'
 import type { Family } from './family.ts'
 import type { Here } from './storage.ts'
@@ -9,14 +10,9 @@ import type { Here } from './storage.ts'
 export const COACH = 'rendormi_cabinet'
 const DAY = 24 * 3600_000
 
-type Remote<T> = { [K in keyof T]: T[K] }
-export interface Objects<T> { jurisdiction(place: 'eu'): Objects<T>; idFromName(name: string): unknown; get(id: unknown): Remote<T> }
 /** `CLAIM`: the fingerprint of the link this installation or update gives. `INSTALLER`: where the next versions come from.
  * `ANYWHERE`: tests on this computer only, which has no countries. Never set by the installer, so a real one fails rather than keep a journal elsewhere. */
 export interface PracticeEnv { FAMILY: Objects<Family>; CLAIM?: string; PRACTICE?: string; INSTALLER?: string; ANYWHERE?: string }
-
-/** Everything stays in the European Union: where it runs, and where it is kept. */
-export const european = <T,>(all: Objects<T>, name: string, env: PracticeEnv): Remote<T> => { const here = env.ANYWHERE ? all : all.jurisdiction('eu'); return here.get(here.idFromName(name)) }
 
 interface Row { id: string; child: string; parents: string; at: number }
 const name = (x: unknown, most = 40) => typeof x === 'string' && x.trim() && x.trim().length <= most ? x.trim() : null

@@ -1,8 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { Stopped, install, slug, type Wish } from '../../src/installer/cloudflare.ts'
-import type { Release } from '../../src/installer/release.ts'
-import { installer } from '../../src/installer/server.ts'
+import { packed, unpacked, type Release } from '../../src/installer/release.ts'
 import { solve } from '../../src/installer/temporary.ts'
 import { fakeCloudflare } from './fake.ts'
 
@@ -112,70 +111,7 @@ test('the sum Cloudflare asks for is the one they describe', () => {
   expect(() => solve({ seed: 'AA', k: 1, g: 1 })).toThrow()
 })
 
-const ORIGIN = 'https://install.example'
-const client = { id: 'nous', scopes: ['workers.write'] }
-const page = (more = {}) => installer({ release: release('1.0'), net: cf.net, origin: ORIGIN, patience, ...more })
-const start = (at: ReturnType<typeof page>, body: object, headers = {}) => at(new Request(`${ORIGIN}/commence`, { method: 'POST', headers, body: JSON.stringify(body) }))
-async function end(at: ReturnType<typeof page>, job: string) {
-  for (let i = 0; i < 100; i++) {
-    const s = await (await at(new Request(`${ORIGIN}/suivi/${job}`))).json() as { link?: string; keep?: string; until?: number; updated?: boolean; stopped?: { code: string } }
-    if (s.link || s.stopped) return s
-    await Bun.sleep(10)
-  }
-  throw new Error('never ended')
-}
-
-test('the trial asks for her agreement first, and says until when it lasts', async () => {
-  const at = page()
-  expect((await start(at, { how: 'essai', practice: 'Camille' })).status).toBe(400)
-  expect((await start(at, { how: 'essai', agreed: true })).status).toBe(400)
-  expect((await start(at, { how: 'essai', practice: 'Camille', agreed: true }, { origin: 'https://evil.example' })).status).toBe(403)
-  expect(cf.calls).toEqual([])
-  const { job } = await (await start(at, { how: 'essai', practice: 'Camille', agreed: true })).json() as { job: string }
-  const s = await end(at, job)
-  expect(s.link).toMatch(/^https:\/\/rendormi\.pret-du-jour\.workers\.dev\/#c=[\w-]{43}$/)
-  expect([s.keep?.startsWith('https://dash.cloudflare.com/'), s.until! > Date.now()]).toEqual([true, true])
-  expect((await at(new Request(`${ORIGIN}/suivi/${'x'.repeat(32)}`))).status).toBe(404)
-  // The app will look here for what comes next.
-  expect(cf.accounts.get('lent')!.scripts.get('rendormi')!.metadata.bindings.find((b) => b.name === 'INSTALLER')?.text).toBe(ORIGIN)
-})
-
-/** Goes to Cloudflare, presses « Authorize », and comes back. */
-async function authorize(at: ReturnType<typeof page>, { practice, cookie }: { practice?: string; cookie?: string } = {}) {
-  const r = await start(at, { how: 'compte', practice })
-  const go = new URL(((await r.json()) as { go: string }).go), voyage = r.headers.get('set-cookie')!.split(';')[0]!
-  expect([go.origin + go.pathname, go.searchParams.get('client_id'), go.searchParams.get('redirect_uri'), go.searchParams.get('code_challenge_method')]).toEqual(['https://dash.cloudflare.com/oauth2/auth', 'nous', `${ORIGIN}/retour`, 'S256'])
-  cf.codes.set('un-code', { challenge: go.searchParams.get('code_challenge')!, token: 'jeton' })
-  const back = () => at(new Request(`${ORIGIN}/retour?code=un-code&state=${go.searchParams.get('state')}`, { headers: { cookie: cookie ?? voyage } }))
-  return { back, first: await back() }
-}
-
-test('on her own account: she authorizes, the app is there, and the authorization is given back', async () => {
-  const at = page({ client })
-  const { first, back } = await authorize(at, { practice: 'Camille' })
-  expect(first.headers.get('location')).toMatch(/^\/#[\w-]{32}$/)
-  expect((await end(at, first.headers.get('location')!.slice(2))).link).toStartWith('https://rendormi.camille.workers.dev/#c=')
-  expect(cf.revoked).toEqual(['jeton'])
-  // The same way back does nothing twice.
-  expect((await back()).headers.get('location')).toBe('/?refus=1')
-  // Later, an update: the same path, and nothing to type.
-  const later = page({ client, release: release('1.1') }), { first: second } = await authorize(later)
-  expect((await end(later, second.headers.get('location')!.slice(2))).updated).toBe(true)
-  expect(cf.revoked).toEqual(['jeton', 'jeton'])
-})
-
-test('a way back that is not hers, or a refusal, installs nothing', async () => {
-  const at = page({ client })
-  expect((await authorize(at, { practice: 'Camille', cookie: 'voyage=autre' })).first.headers.get('location')).toBe('/?refus=1')
-  expect((await at(new Request(`${ORIGIN}/retour?error=access_denied`))).headers.get('location')).toBe('/?refus=1')
-  expect(cf.calls).toEqual([])
-  expect((await start(page(), { how: 'compte', practice: 'Camille' })).status).toBe(503)
-})
-
-test('two accounts authorized at once: nothing is guessed, and the authorization is given back', async () => {
-  cf.state.granted = ['mine', 'autre']
-  const at = page({ client }), { first } = await authorize(at, { practice: 'Camille' })
-  expect((await end(at, first.headers.get('location')!.slice(2))).stopped?.code).toBe('comptes-2')
-  expect(cf.revoked).toEqual(['jeton'])
-  expect(cf.accounts.get('mine')!.scripts.size).toBe(0)
+test('the app the site carries is the one that was built, to the last byte', () => {
+  const r = release('1.0', '/more.js'), { list, all } = packed(r)
+  expect(unpacked(JSON.parse(JSON.stringify(list)), all)).toEqual(r)
 })

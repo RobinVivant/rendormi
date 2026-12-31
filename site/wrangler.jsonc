@@ -1,0 +1,19 @@
+// The install page, on our own account. It sells, installs and updates. No family's data ever comes here.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "rendormi-site",
+  "main": "../build/serveur/site.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-12-01",
+  // The second one: an app installed on this same account is reached like any other.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": { "enabled": false },
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "../build/site", "binding": "ASSETS", "run_worker_first": ["/paquet/*"] },
+  "durable_objects": { "bindings": [{ "name": "INSTALLS", "class_name": "Install" }, { "name": "SALES", "class_name": "Sales" }] },
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1", "simple": { "limit": 10, "period": 60 } }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Install", "Sales"] }],
+  // SALE: fermée, essai (PayPal's rehearsal world) or ouverte. Open also needs SELLER, the name, address and SIRET the law wants shown.
+  "vars": { "SALE": "fermée", "PRICE": "149.00", "OAUTH_SCOPES": "account-settings.read workers-scripts.write" }
+}

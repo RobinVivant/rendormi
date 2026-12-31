@@ -1,7 +1,8 @@
 import type { Me } from '../shared/types.ts'
 import type { Family } from './family.ts'
 import { COOKIE, YEAR, body, cookieOf, error, json, setCookie } from './http.ts'
-import { COACH, european, type Objects, type Practice, type PracticeEnv } from './practice.ts'
+import { european, type Objects } from './europe.ts'
+import { COACH, type Practice, type PracticeEnv } from './practice.ts'
 
 export { Family } from './family.ts'
 export { Practice } from './practice.ts'

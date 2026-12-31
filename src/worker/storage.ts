@@ -6,6 +6,9 @@ export interface Storage {
   sql: { exec<T = Record<string, unknown>>(query: string, ...values: unknown[]): { toArray(): T[] } }
   transactionSync<T>(work: () => T): T
   deleteAll(): Promise<void>
+  get<T>(key: string): Promise<T | undefined>
+  put(key: string, value: unknown): Promise<void>
+  setAlarm(at: number): Promise<void>
 }
 export interface Here { storage: Storage; waitUntil(p: Promise<unknown>): void }
 

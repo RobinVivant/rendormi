@@ -6,14 +6,17 @@
   "scripts": {
     "build": "bun scripts/build.ts",
     "dev": "bun run build && wrangler dev",
-    "installe": "bun run build && bun scripts/installe.ts",
+    "site": "bun run build && bun scripts/site.ts",
+    "installe": "bun run site && wrangler dev -c site/wrangler.jsonc --port 4600 --var ANYWHERE:1 --var TRIAL:1",
     "essai": "bun scripts/essai-reel.ts",
+    "modeles": "bun scripts/modeles.ts range && wrangler deploy -c modeles/wrangler.jsonc",
     "typecheck": "tsc --noEmit",
     "test": "bun test test/unit",
     "test:api": "ENGINES=/moteurs bun run build && bun test test/api",
-    "test:installer": "bun test test/installer",
-    "test:ui": "ENGINES=/moteurs bun run build && bun test test/ui",
-    "check": "bun run typecheck && ENGINES=/moteurs bun run build && sh scripts/tests.sh"
+    "test:installer": "ENGINES=/moteurs bun run site && bun test test/installer test/site",
+    "test:ui": "ENGINES=/moteurs bun run site && bun test test/ui",
+    "test:modeles": "bun run build && bun test ./test/engines.check.ts",
+    "check": "bun run typecheck && ENGINES=/moteurs bun run site && sh scripts/tests.sh"
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438",

@@ -1,33 +1,30 @@
-import { afterAll, expect, test } from 'bun:test'
-import { installer } from '../../src/installer/server.ts'
-import { readRelease } from '../../src/installer/release.ts'
-import { fakeCloudflare } from '../installer/fake.ts'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { closeBrowser, phone, shot } from '../phone.ts'
+import { startSite } from '../server.ts'
+import { standIn } from '../site/stand-in.ts'
 
-/** The real page and the real files of the app, with a stand-in for Cloudflare that takes its time. */
-const release = await readRelease('build')
-const served: ReturnType<typeof Bun.serve>[] = []
-async function open(own: boolean) {
-  const cf = fakeCloudflare()
-  cf.open('mine', 'jeton')
-  let answer: (r: Request) => Promise<Response> = async () => new Response(null, { status: 503 })
-  const server = Bun.serve({ port: 0, fetch: (r) => answer(r) })
-  served.push(server)
-  const origin = `http://localhost:${server.port}`
-  answer = installer({ release: { ...release, server: new TextEncoder().encode(`VERSION=${release.version} `) as Uint8Array<ArrayBuffer> }, origin, patience: { first: 5000, next: 1000, every: 100, steady: 300 },
-    net: async (url, init) => { await Bun.sleep(url.includes('/scripts') ? 250 : 20); return cf.net(url, init) }, client: own ? { id: 'nous', scopes: ['x'] } : undefined })
-  return { cf, origin }
-}
-afterAll(async () => { await closeBrowser(); for (const s of served) await s.stop(true) })
+const world = standIn(250), { cf, pp } = world
+let shop: Awaited<ReturnType<typeof startSite>>, closed: typeof shop
+beforeAll(async () => {
+  [shop, closed] = await Promise.all([
+    startSite(world.at, { SALE: 'essai', PAYPAL_ID: 'marchand', PAYPAL_SECRET: 'secret', OAUTH_ID: 'nous', OAUTH_SCOPES: 'x', TRIAL: '1', CONTACT: 'bonjour@exemple.fr' }),
+    startSite(world.at, { TRIAL: '1' }),
+  ])
+}, 60_000)
+afterAll(async () => { await closeBrowser(); await Promise.all([shop.stop(), closed.stop()]); await world.stop() })
+const wide = { viewport: { width: 1280, height: 860 }, isMobile: false, hasTouch: false }
+/** What the other site does once she agreed: it sends her browser back. */
+const sentBack = (to: string) => ({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(to)})</script>` })
+const fits = (page: Awaited<ReturnType<typeof phone>>['page']) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
 
-test('a trial: one name, one box to tick, and the app is there', async () => {
-  const { cf, origin } = await open(false)
-  cf.state.slow = 80
+test('before sales open: one name, one box to tick, and the app is there', async () => {
+  cf.state.slow = 6
   const { page, errors, context } = await phone()
-  await page.goto(origin)
-  await page.getByText('Pas encore ouvert').waitFor()
-  expect(await page.getByRole('button', { name: 'Installer sur mon compte' }).isDisabled()).toBe(true)
-  await shot(page, 'installe-accueil')
+  await page.goto(closed.origin)
+  await page.getByText('Les ventes ouvrent bientôt').waitFor()
+  expect(await page.getByRole('button', { name: /Acheter/ }).count()).toBe(0)
+  expect(await page.getByRole('link', { name: 'Nous écrire' }).count()).toBe(0)
+  await shot(page, 'site-ferme')
   await page.getByLabel('Votre nom, comme les parents le liront').fill('Le cabinet de Camille')
   await page.getByRole('button', { name: 'Essayer une heure' }).click()
   await page.getByText('Cochez d’abord la case').waitFor()
@@ -35,41 +32,104 @@ test('a trial: one name, one box to tick, and the app is there', async () => {
   await page.getByRole('checkbox').check()
   // What was asked is done: the reproach goes.
   expect(await page.locator('#error').textContent()).toBe('')
-  await shot(page, 'installe-coche')
   await page.getByRole('button', { name: 'Essayer une heure' }).click()
   await page.locator('#steps .now', { hasText: 'Les dernières vérifications' }).waitFor()
-  await shot(page, 'installe-en-cours')
-  await page.getByRole('heading', { name: 'C’est prêt.' }).waitFor()
+  await shot(page, 'site-en-cours')
+  await page.getByRole('heading', { name: 'C’est prêt.' }).waitFor({ timeout: 15_000 })
   expect(await page.getByRole('link', { name: 'Ouvrir mon app' }).getAttribute('href')).toMatch(/^https:\/\/rendormi\.pret-du-jour\.workers\.dev\/#c=/)
-  expect(await page.getByRole('link', { name: 'Garder mon app' }).getAttribute('href')).toContain('claim-preview')
-  await shot(page, 'installe-prete')
+  await shot(page, 'site-prete')
   // Closed too early and opened again: she finds her app, not an empty form.
   await page.reload()
   await page.getByRole('link', { name: 'Ouvrir mon app' }).waitFor()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
-  expect(errors).toEqual([])
+  expect([await fits(page), errors]).toEqual([0, []])
   await context.close()
-}, 30_000)
+}, 40_000)
 
-test('an update asks nothing, and a failure is told in plain words', async () => {
-  const { cf, origin } = await open(true)
-  const { page, errors, context } = await phone({ viewport: { width: 1280, height: 860 }, isMobile: false, hasTouch: false })
-  await page.goto(`${origin}/?maj=https%3A%2F%2Frendormi.camille.workers.dev`)
-  await page.getByRole('heading', { name: 'Une nouvelle version' }).waitFor()
-  expect(await page.locator('#practice-field').isVisible()).toBe(false)
-  await shot(page, 'installe-mise-a-jour')
-  await page.goto(origin)
-  await page.getByRole('button', { name: 'Installer sur mon compte' }).waitFor()
-  await shot(page, 'installe-ordinateur')
-  await page.goto(`${origin}/?refus=1`)
-  await page.getByText('Rien n’a été installé').waitFor()
-  await page.getByRole('button', { name: 'Réessayer' }).click()
-  cf.state.errors = [{ on: '/provisioning/previews', status: 429, code: 1013 }]
+test('she tries, buys on PayPal, comes back, and keeps the very same app', async () => {
+  const { page, errors, context } = await phone()
+  // PayPal's page: she agrees, and is sent back.
+  await context.route('https://www.sandbox.paypal.com/**', (r) => r.fulfill(sentBack(pp.approve(new URL(r.request().url()).searchParams.get('token')!))))
+  await page.goto(shop.origin)
+  await page.getByRole('button', { name: 'Acheter avec PayPal, 149 €' }).waitFor()
+  await page.getByText('Paiement d’essai').waitFor()
+  await shot(page, 'site-vente')
   await page.getByLabel('Votre nom, comme les parents le liront').fill('Camille')
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Essayer une heure' }).click()
-  await page.getByText('limite le nombre d’essais').waitFor()
-  await shot(page, 'installe-arret')
+  const app = page.getByRole('link', { name: 'Ouvrir mon app' })
+  await app.waitFor({ timeout: 15_000 })
+  const address = await app.getAttribute('href')
+  await page.getByRole('textbox', { name: 'Votre licence' }).fill('RDM-ABC')
+  await page.getByRole('button', { name: 'Garder mon app' }).click()
+  await page.getByText('Il faut une licence').waitFor()
+  await page.getByRole('button', { name: 'Acheter une licence, 149 €' }).click()
+  // Back: the same app, and the licence already filled in.
+  await page.waitForFunction(() => /^RDM-([0-9A-Z]{5}-){4}[0-9A-Z]{5}$/.test((document.getElementById('keep-licence') as HTMLInputElement | null)?.value ?? ''))
+  await app.waitFor()
+  expect(await app.getAttribute('href')).toBe(address)
+  expect(page.url()).not.toContain('RDM-')
+  await shot(page, 'site-garder')
+  await page.getByRole('button', { name: 'Garder mon app' }).click()
+  expect(await page.getByRole('link', { name: 'La mettre sur mon compte' }).getAttribute('href')).toContain('claim-preview')
+  expect([await fits(page), errors]).toEqual([0, []])
+  await context.close()
+}, 40_000)
+
+test('she buys first: the licence is shown once more each time, and installing is the next thing to press', async () => {
+  const { page, errors, context } = await phone(wide)
+  await context.route('https://www.sandbox.paypal.com/**', (r) => r.fulfill(sentBack(pp.approve(new URL(r.request().url()).searchParams.get('token')!))))
+  await context.route('https://dash.cloudflare.com/**', (r) => { const { searchParams: q } = new URL(r.request().url()); cf.codes.set('oui', { challenge: q.get('code_challenge')!, token: 'jeton' }); return r.fulfill(sentBack(`${q.get('redirect_uri')}?code=oui&state=${q.get('state')}`)) })
+  await page.goto(shop.origin)
+  await page.getByLabel('Votre nom, comme les parents le liront').fill('Camille')
+  await page.getByRole('button', { name: /Acheter avec PayPal/ }).click()
+  await page.getByRole('heading', { name: 'Merci. Voici votre licence' }).waitFor()
+  expect(await page.locator('#mine-code').innerText()).toMatch(/^RDM-([0-9A-Z]{5}-){4}[0-9A-Z]{5}$/)
+  expect(page.url()).toBe(`${shop.origin}/`)
+  await shot(page, 'site-licence')
+  await page.reload()
+  await page.getByRole('heading', { name: 'Votre licence' }).waitFor()
+  expect(await page.getByLabel('Votre nom, comme les parents le liront').inputValue()).toBe('Camille')
+  await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
+  await page.getByRole('heading', { name: 'C’est prêt.' }).waitFor({ timeout: 15_000 })
+  expect(await page.locator('#keep-box').isVisible()).toBe(false)
+  // Later, from her app: nothing to type.
+  await page.goto(`${shop.origin}/?maj=https%3A%2F%2Frendormi.camille.workers.dev`)
+  await page.getByRole('heading', { name: 'Une nouvelle version' }).waitFor()
+  expect([await page.locator('#practice-field').isVisible(), await page.locator('#mine').isVisible(), await page.locator('#trial').isVisible()]).toEqual([false, false, false])
+  await shot(page, 'site-mise-a-jour')
+  await page.getByRole('button', { name: 'Mettre à jour' }).click()
+  await page.getByRole('heading', { name: 'À jour.' }).waitFor({ timeout: 15_000 })
   expect(errors).toEqual([])
   await context.close()
-}, 30_000)
+}, 50_000)
+
+test('what goes wrong is told in plain words, and leads somewhere', async () => {
+  const { page, errors, context } = await phone(wide)
+  await page.goto(`${shop.origin}/?refus=1`)
+  await page.getByText('Rien n’a été installé').waitFor()
+  await page.getByRole('button', { name: 'Réessayer' }).click()
+  await page.goto(`${shop.origin}/?paiement=annule`)
+  await page.getByText('Rien n’a été pris').waitFor()
+  await page.goto(`${shop.origin}/?paiement=inconnu&achat=COMMANDE0AAAAA`)
+  expect(await page.getByRole('link', { name: 'Vérifier à nouveau' }).getAttribute('href')).toBe('/achat/retour?token=COMMANDE0AAAAA')
+  pp.state.down = true
+  await page.getByRole('button', { name: /Acheter avec PayPal/ }).click()
+  await page.getByText('PayPal ne répond pas. Rien n’a été payé').waitFor()
+  pp.state.down = false
+  await page.getByRole('button', { name: 'J’ai déjà une licence' }).click()
+  await page.getByLabel('Votre nom, comme les parents le liront').fill('Camille')
+  await page.getByRole('textbox', { name: 'Votre licence' }).fill('n’importe quoi')
+  await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
+  await page.getByText('Cette licence n’existe pas').waitFor()
+  await shot(page, 'site-licence-fausse')
+  cf.state.errors = [{ on: '/provisioning/previews', status: 429, code: 1013 }]
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Essayer une heure' }).click()
+  await page.getByText('limite le nombre d’essais').waitFor()
+  await page.goto(`${shop.origin}/confidentialite`)
+  await shot(page, 'site-confidentialite')
+  await page.goto(`${shop.origin}/mentions`)
+  await page.getByText('Les ventes ne sont pas encore ouvertes').waitFor()
+  expect(errors).toEqual([])
+  await context.close()
+}, 40_000)

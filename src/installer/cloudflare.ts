@@ -25,16 +25,22 @@ export function cloudflare(net: Net, token?: string) {
   return async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     const r = await net(API + path, { signal: AbortSignal.timeout(60_000), ...init, headers: { 'user-agent': AGENT, ...(token && { authorization: `Bearer ${token}` }), ...init.headers } })
       .catch(() => { throw new Stopped('Cloudflare ne répond pas. Vérifiez votre connexion, puis réessayez.', 'réseau') })
-    const answer = await r.json().catch(() => null) as { success: boolean; result: T; errors?: { code: number }[] } | null
+    const answer = await r.json().catch(() => null) as { success: boolean; result: T; errors?: { code: number; message?: string }[] } | null
     if (answer?.success) return answer.result
-    const code = answer?.errors?.[0]?.code ?? 0
-    throw new Stopped(SAYS[code] ?? 'Cloudflare a refusé une étape. Réessayez, et si cela continue, envoyez-nous ce code.', `${r.status}-${code}-${path.replace(/^\/(accounts\/[^/]+\/)?/, '').replace(/[0-9a-f-]{32,}/g, '…')}`)
+    const { code = 0, message = '' } = answer?.errors?.[0] ?? {}, where = path.replace(/^\/(accounts\/[^/]+\/)?/, '').replace(/[0-9a-f-]{32,}/g, '…')
+    // Their own words, for us: seen only by someone watching the server at that moment, and kept nowhere.
+    console.error('cloudflare', r.status, code, where, message.slice(0, 300))
+    throw new Stopped(SAYS[code] ?? 'Cloudflare a refusé une étape. Réessayez, et si cela continue, envoyez-nous ce code.', `${r.status}-${code}-${where}`)
   }
 }
 export const sending = (body: unknown, method = 'POST'): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
 export type Step = 'espace' | 'envoi' | 'app' | 'adresse' | 'verification'
 export interface Installed { origin: string; updated: boolean }
+/** On the account, not checked yet. `previous`: the version to go back to. */
+export interface Placed extends Installed { previous?: string }
+/** How long a first address, then a new version, may take, and how long it must then answer without a miss. */
+export const PATIENCE = { first: 300_000, next: 60_000, every: 1_000, steady: 10_000 }
 export interface Wish {
   release: Release
   /** Her practice, as the parents will read it. Kept from before when it is an update. */
@@ -45,8 +51,7 @@ export interface Wish {
   /** Where this installer lives, if the app should look there for its next versions. */
   installer?: string
   onStep?: (s: Step) => void
-  /** How long a first address, then a new version, may take, and how long it must then answer without a miss. */
-  patience?: { first: number; next: number; every: number; steady: number }
+  patience?: typeof PATIENCE
 }
 
 interface Binding { type: string; name: string; text?: string; class_name?: string }
@@ -83,11 +88,15 @@ async function address(call: Call, at: string, practice: string): Promise<string
   throw new Stopped('Cloudflare n’a pas donné d’adresse. Réessayez dans un instant.', 'adresse')
 }
 
-/** Whether the app answers as this version, all of it: its server, its page, and what the page loads. */
-async function whole(net: Net, origin: string, { version, files }: Release, code: string): Promise<boolean> {
-  const get = (path: string, init?: RequestInit) => net(origin + path, { signal: AbortSignal.timeout(10_000), ...init })
+/** What tells one version from another, seen from outside: its page, and what the page loads. */
+export interface Signs { version: string; page: string; loaded: string[] }
+export function signsOf({ version, files }: Release): Signs {
   const page = new TextDecoder().decode(files.find((f) => f.path === '/index.html')!.bytes)
-  const loaded = [...page.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]!).filter((path) => files.some((f) => f.path === path))
+  return { version, page, loaded: [...page.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]!).filter((path) => files.some((f) => f.path === path)) }
+}
+/** Whether the app answers as this version, all of it: its server, its page, and what the page loads. */
+export async function whole(net: Net, origin: string, { version, page, loaded }: Signs, code: string): Promise<boolean> {
+  const get = (path: string, init?: RequestInit) => net(origin + path, { signal: AbortSignal.timeout(10_000), ...init })
   const all = await Promise.all([
     get('/api/check', sending({ code })).then(async (r) => r.ok && ((await r.json()) as { version?: string }).version === version),
     get('/').then(async (r) => r.ok && await r.text() === page),
@@ -100,8 +109,8 @@ async function whole(net: Net, origin: string, { version, files }: Release, code
  * Puts the app on an account, or brings the one there to this version. Run twice, it ends the same.
  * The journals are never touched from here: they live in the app's objects, which an update keeps.
  */
-export async function install(net: Net, account: Account, wish: Wish): Promise<Installed> {
-  const { release, code, onStep = () => { /* nobody watches */ }, patience = { first: 300_000, next: 60_000, every: 1_000, steady: 10_000 } } = wish
+export async function place(net: Net, account: Account, wish: Omit<Wish, 'code' | 'patience'>): Promise<Placed> {
+  const { release, onStep = () => { /* nobody watches */ } } = wish
   const call = cloudflare(net, account.token), at = `/accounts/${account.id}/workers`
   onStep('espace')
   const there = (await call<{ id: string; migration_tag?: string }[]>(`${at}/scripts`)).find((s) => s.id === SCRIPT)
@@ -133,18 +142,34 @@ export async function install(net: Net, account: Account, wish: Wish): Promise<I
   onStep('adresse')
   const origin = `https://${SCRIPT}.${await address(call, at, practice ?? '')}.workers.dev`
   await call(`${at}/scripts/${SCRIPT}/subdomain`, sending({ enabled: true, previews_enabled: false }))
-  onStep('verification')
-  const limit = Date.now() + (there ? patience.next : patience.first)
-  let since = 0
-  // A new address needs its certificate, about two minutes. After an update, Cloudflare's servers answer now as before, now as after,
-  // for ten seconds or so: a page opened then would ask for files that are not there. One miss, and the count starts again.
+  return { origin, updated: Boolean(there), previous }
+}
+
+/** The new version never answered. The one before takes its place back, and this says what happened. */
+export async function giveUp(net: Net, account: Account, { previous }: Placed): Promise<Stopped> {
+  if (!previous) return new Stopped('L’app est installée, mais son adresse ne répond pas encore. Attendez quelques minutes, puis relancez l’installation : elle reprendra là où elle en est.', 'lent')
+  await cloudflare(net, account.token)(`/accounts/${account.id}/workers/scripts/${SCRIPT}/deployments`, sending({ strategy: 'percentage', versions: [{ version_id: previous, percentage: 100 }] }))
+  return new Stopped('La nouvelle version n’a pas démarré. Votre version d’avant est de nouveau en place, et rien n’est perdu.', 'retour')
+}
+
+/** When an app is ready, asked again and again. A new address needs its certificate, about two minutes. After an update, Cloudflare's servers
+ * answer now as before, now as after, for ten seconds or so: a page opened then would ask for files that are not there. One miss, and the count starts again. */
+export interface Watch { limit: number; since: number }
+export function judge(w: Watch, good: boolean, steady: number, now = Date.now()): 'ready' | 'failed' | 'wait' {
+  if (!good) w.since = 0
+  else if (now - (w.since ||= now) >= steady) return 'ready'
+  return !w.since && now > w.limit ? 'failed' : 'wait'
+}
+
+/** From nothing to an app that answers, in one go. The site does the same in several, see `src/site/install.ts`. */
+export async function install(net: Net, account: Account, wish: Wish): Promise<Installed> {
+  const { patience = PATIENCE } = wish, placed = await place(net, account, wish), signs = signsOf(wish.release)
+  wish.onStep?.('verification')
+  const watch: Watch = { limit: Date.now() + (placed.updated ? patience.next : patience.first), since: 0 }
   for (;;) {
-    if (!await whole(net, origin, release, code)) since = 0
-    else if (Date.now() - (since ||= Date.now()) >= patience.steady) return { origin, updated: Boolean(there) }
-    if (!since && Date.now() > limit) break
+    const is = judge(watch, await whole(net, placed.origin, signs, wish.code), patience.steady)
+    if (is === 'ready') return { origin: placed.origin, updated: placed.updated }
+    if (is === 'failed') throw await giveUp(net, account, placed)
     await new Promise((next) => setTimeout(next, patience.every))
   }
-  if (!previous) throw new Stopped('L’app est installée, mais son adresse ne répond pas encore. Attendez quelques minutes, puis relancez l’installation : elle reprendra là où elle en est.', 'lent')
-  await call(`${at}/scripts/${SCRIPT}/deployments`, sending({ strategy: 'percentage', versions: [{ version_id: previous, percentage: 100 }] }))
-  throw new Stopped('La nouvelle version n’a pas démarré. Votre version d’avant est de nouveau en place, et rien n’est perdu.', 'retour')
 }
