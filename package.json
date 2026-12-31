@@ -1,18 +1,19 @@
 {
-  "name": "dodo-journal",
+  "name": "rendormi",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "bun scripts/build.ts",
-    "dev": "bun run build && bun run migrate:local && wrangler dev",
-    "migrate:local": "wrangler d1 migrations apply DB --local",
-    "acces": "bun scripts/acces.ts",
+    "dev": "bun run build && wrangler dev",
+    "installe": "bun run build && bun scripts/installe.ts",
+    "essai": "bun scripts/essai-reel.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test test/unit",
-    "test:api": "bun run build && bun test test/api",
-    "test:ui": "bun run build && bun test test/ui",
-    "test:moteurs": "bun run build && bun test ./test/engines.check.ts",
-    "check": "bun run typecheck && bun run test && bun run test:api && bun run test:ui"
+    "test:api": "ENGINES=/moteurs bun run build && bun test test/api",
+    "test:installer": "bun test test/installer",
+    "test:ui": "ENGINES=/moteurs bun run build && bun test test/ui",
+    "check": "bun run typecheck && ENGINES=/moteurs bun run build && sh scripts/tests.sh"
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438",
