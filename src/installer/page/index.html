@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark light">
+<title>Installer Rendormi</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/page.js"></script>
+</head>
+<body>
+<header><span class="name">Rendormi</span></header>
+
+<main id="ask">
+  <h1 id="title">Votre app. Vos familles. <em>Vos données.</em></h1>
+  <p class="lead" id="lead">Elle s’installe sur un compte Cloudflare à vous, gratuit. Rien à télécharger, rien à configurer. Comptez trois minutes.</p>
+  <form id="form">
+    <label id="practice-field"><span>Votre nom, comme les parents le liront</span><input id="practice" name="practice" autocomplete="organization" maxlength="40" required placeholder="Le cabinet de Camille"></label>
+    <button type="submit" class="go" id="own" value="compte">Installer sur mon compte</button>
+    <p class="note" id="own-note">Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». L’autorisation est rendue dès que c’est fini.</p>
+    <div class="try">
+      <button type="submit" class="other" id="try" value="essai">Essayer une heure, sans compte</button>
+      <label class="agree"><input type="checkbox" id="agree"> <span>J’accepte les <a href="https://www.cloudflare.com/terms/" target="_blank" rel="noopener">conditions</a> et la <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">politique de confidentialité</a> de Cloudflare, qui prête la place.</span></label>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+  </form>
+</main>
+
+<main id="doing" hidden>
+  <h1 id="doing-title">On s’occupe de tout.</h1>
+  <p class="lead">Gardez cette page ouverte.</p>
+  <ol id="steps" aria-live="polite">
+    <li data-step="espace">Votre place chez Cloudflare</li>
+    <li data-step="envoi">L’envoi de l’app</li>
+    <li data-step="app">Sa mise en route, dans l’Union européenne</li>
+    <li data-step="adresse">Votre adresse à vous</li>
+    <li data-step="verification">Les dernières vérifications<small>La première fois, une adresse neuve met environ deux minutes à s’ouvrir. C’est normal.</small></li>
+  </ol>
+</main>
+
+<main id="done" hidden>
+  <h1 id="done-title">C’est prêt.</h1>
+  <p class="lead" id="done-lead">Votre app vous attend. Ajoutez une première famille, ou regardez celle d’exemple.</p>
+  <a class="go" id="open" target="_blank" rel="noopener">Ouvrir mon app</a>
+  <p class="note">Ce bouton marche une seule fois, sur cet appareil. Pour en ajouter un autre, passez par « Mon app » une fois dedans.</p>
+  <section id="keep-box" hidden>
+    <h2>Pour la garder</h2>
+    <p>Elle s’efface à <b id="until"></b> avec tout ce qu’elle contient. Pour la garder, connectez-vous à Cloudflare avant : l’app reste la même, à la même adresse.</p>
+    <a class="other" id="keep" target="_blank" rel="noopener">Garder mon app</a>
+    <p class="note">N’y mettez aucune vraie famille avant de l’avoir gardée.</p>
+  </section>
+</main>
+
+<main id="stuck" hidden>
+  <h1>Ça s’est arrêté.</h1>
+  <p class="lead" id="why"></p>
+  <button type="button" class="go" id="again">Réessayer</button>
+  <p class="note" id="code"></p>
+</main>
+</body>
+</html>
