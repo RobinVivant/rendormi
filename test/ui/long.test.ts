@@ -50,13 +50,18 @@ async function phone(seconds: number, trouble: string, who = 'Papa') {
       Worker: class extends Real { constructor(u: string | URL, o?: WorkerOptions) { super(u, o); Object.assign(window, { taken: () => this.dispatchEvent(new ErrorEvent('error', { message: 'carte reprise' })) }) } },
     })
     // A window that keeps nothing forgets its files between two openings.
-    const { has, open } = CacheStorage.prototype, sizes = new Map(shelves)
-    CacheStorage.prototype.has = function (k) { return sizes.has(k) ? Promise.resolve(true) : has.call(this, k) }
-    CacheStorage.prototype.open = function (k) { return sizes.has(k) ? Promise.resolve({ keys: async () => Array.from({ length: sizes.get(k)! }) } as unknown as Cache) : open.call(this, k) }
+    const { getDirectory } = StorageManager.prototype, sizes = new Map(shelves)
+    StorageManager.prototype.getDirectory = async function () {
+      const root = await getDirectory.call(this).catch(() => null)
+      return { getDirectoryHandle: async (name: string, o?: FileSystemGetDirectoryOptions) => {
+        if (!sizes.has(name)) { if (root) return root.getDirectoryHandle(name, o); throw new DOMException('absent', 'NotFoundError') }
+        return { values: async function* () { yield { getFile: async () => ({ size: sizes.get(name)! }) } } }
+      } } as unknown as FileSystemDirectoryHandle
+    }
     if (localStorage.getItem('prêt')) return
     localStorage.setItem('prêt', '1')
     localStorage.setItem('rendormi.modele', 'nano')
-  }, { seconds, shelves: [PACKS.fr, PACKS.nano].map((p) => [shelf(p), p.hashes.length] as const) })
+  }, { seconds, shelves: [PACKS.fr, PACKS.nano].map((p) => [shelf(p), p.size] as const) })
   let now = trouble
   await page.route('**/a/ecoute-*/*.js', (r) => {
     const by = r.request().url().endsWith('small.js') ? 'fr' : 'nano'

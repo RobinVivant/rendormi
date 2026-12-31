@@ -231,6 +231,7 @@ function Settings({ person, parent, waiting }: { person: string; parent: boolean
         <button type="button" class="pill danger" onClick={() => {
           if (!waiting || confirm(`${waiting} saisie(s) pas encore envoyée(s) seront perdues. Se déconnecter ?`)) void turnOff().catch(() => undefined).then(signOut)
         }}>Se déconnecter</button>
+        <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels et les modèles utilisés, et leurs licences</a></p>
       </section>
     </>
   )
