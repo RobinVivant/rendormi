@@ -108,6 +108,29 @@ test('a lost phone is closed everywhere at once, and signing out leaves no door 
   expect([await reads(inside), await reads(here), await reads(papa.cookie)]).toEqual([401, 200, 200])
 })
 
+test('she closes one device among others, and only that one', async () => {
+  const f = await family('Ana', 'Papa')
+  const another = async (from = coach) => ((await (await ask('/api/device', 'POST', from)).json()) as { url: string }).url.split('#c=')[1]!
+  const list = async (cookie = coach) => ((await (await ask('/api/devices', 'GET', cookie)).json()) as { devices: { id: string; name: string | null; here: boolean }[] }).devices
+  const known = (await list()).map((d) => d.id)
+  const phone = (await box.claim(await another())).cookie, tablet = (await box.claim(await another())).cookie, later = await another(phone)
+  // Each one says what it is. The one asking comes first.
+  await ask(`/api/practice?on=${encodeURIComponent('iPhone, Safari')}`, 'GET', phone); await ask('/api/practice?on=iPad', 'GET', tablet)
+  const all = await list()
+  expect([all[0]!.here, all.filter((d) => d.here).length, all.filter((d) => !known.includes(d.id)).map((d) => d.name).sort()]).toEqual([true, 1, ['iPad', 'iPhone, Safari']])
+  const inside = (await ask(`/f/${f.id}/api/enter`, 'POST', phone)).headers.get('set-cookie')!.split(';')[0]!
+  const lost = all.find((d) => d.name === 'iPhone, Safari')!.id
+  expect((await ask('/api/device', 'DELETE', '', { id: lost })).status).toBe(401)
+  expect((await ask('/api/device', 'DELETE', coach, { id: lost })).status).toBe(200)
+  // The phone, the family it had open and the link it had made. Nothing else.
+  expect([(await ask('/api/practice', 'GET', phone)).status, (await ask(`/f/${f.id}/api/state`, 'GET', inside)).status, (await box.claim(later)).status]).toEqual([401, 401, 401])
+  expect([(await ask('/api/practice', 'GET', tablet)).status, (await ask('/api/practice')).status]).toEqual([200, 200])
+  expect((await ask('/api/device', 'DELETE', coach, { id: lost })).status).toBe(404)
+  // A name is only words, and not too many.
+  await ask(`/api/practice?on=${'x'.repeat(80)}`, 'GET', tablet)
+  expect((await list(tablet))[0]!.name).toBe('iPad')
+})
+
 test('a new link closes the old one, and leaves the other parent alone', async () => {
   const f = await family('Zoé', 'Papa', 'Maman')
   const papa = await open(f.links[0]!.url), maman = await open(f.links[1]!.url)

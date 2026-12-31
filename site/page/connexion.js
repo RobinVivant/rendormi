@@ -7,9 +7,9 @@ if (location.hash) history.replaceState(null, '', location.pathname + location.s
 
 if (place && code) {
   el('creer').hidden = false
-  document.title = 'Créer votre accès, Rendormi'
+  document.title = 'Créer votre clé, Rendormi'
   el('retour').href = app
-  if (!able) { el('cree').disabled = true; el('cree-error').textContent = 'Ce navigateur ne sait pas garder d’accès. Essayez depuis votre téléphone.' }
+  if (!able) { el('cree').disabled = true; el('cree-error').textContent = 'Ce navigateur ne sait pas garder de clé. Essayez depuis votre téléphone.' }
   el('cree').addEventListener('click', async () => {
     el('cree').disabled = true
     el('cree-error').textContent = ''
@@ -29,13 +29,13 @@ if (place && code) {
     el('entre').textContent = 'Ouvrir une autre app'
     el('lead').textContent = 'Votre app est déjà connue de ce navigateur.'
   }
-  if (!able) { el('entre').hidden = true; el('lead').textContent = 'Ce navigateur ne sait pas utiliser votre accès. Essayez depuis votre téléphone, ou choisissez ci-dessous.' }
+  if (!able) { el('entre').hidden = true; el('lead').textContent = 'Ce navigateur ne sait pas utiliser votre clé. Essayez depuis votre téléphone, ou choisissez ci-dessous.' }
   el('entre').addEventListener('click', async () => {
     el('entre').disabled = true
     el('error').textContent = ''
     const come = await use().catch(() => null), to = come && (come.place === DESK ? `${location.origin}/admin` : originOf(come.place))
     el('entre').disabled = false
-    if (!to) { el('error').textContent = 'Aucun accès n’a répondu ici. Regardez ci-dessous, il y a toujours un chemin.'; return }
+    if (!to) { el('error').textContent = 'Aucune clé n’a répondu ici. Regardez ci-dessous, il y a toujours un chemin.'; return }
     if (come.place !== DESK) { if (kept.get('adresse') !== to) kept.set('nom'); kept.set('adresse', to) }
     location.href = `${to}${come.place === DESK ? '' : '/'}#a=${come.proof}`
   })

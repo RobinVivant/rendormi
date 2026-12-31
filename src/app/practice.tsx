@@ -1,18 +1,14 @@
 import { useEffect, useState } from 'preact/hooks'
-import { MIN, dateOf, dayMonth, hm } from '../shared/time.ts'
 import type { Visits } from '../shared/visit.ts'
+import { Devices, FAILED, MyKey, Share, ask, thisDevice, when, type Device, type Pass } from './devices.tsx'
 import { Mark } from './icons.tsx'
 import { AS_HER, keyOf, markHers } from './place.ts'
 
 /** The consultant's first page: her families, those who wrote since her last visit first. */
 interface Family { id: string; child: string; parents: string[]; at: number; last: number | null; night: boolean }
 /** `latest`: a version newer than this one, if there is one. */
-interface Practice { name: string; version: string; latest: string | null; installer: string | null; access: boolean; families: Family[] }
+interface Practice { name: string; version: string; latest: string | null; installer: string | null; keys: Pass[]; devices: Device[]; families: Family[] }
 interface Link { person: string; url: string }
-
-const ask = (path: string, method = 'GET', body?: object) =>
-  fetch(`/api/${path}`, { method, credentials: 'same-origin', signal: AbortSignal.timeout(20_000), headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) })
-const FAILED = 'Ça n’a pas marché. Vérifie le réseau, puis réessaie.'
 
 /** Kept on this device by the family's own page. */
 const visited = (id: string, me: string): number => {
@@ -20,18 +16,6 @@ const visited = (id: string, me: string): number => {
 }
 /** A family that left leaves nothing on this device either. */
 const forget = (id: string) => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('rendormi.') && k.endsWith(`@${id}`)) localStorage.removeItem(k) } catch { /* nothing stored */ } }
-
-const when = (at: number, now: number) => dateOf(at) === dateOf(now) ? `aujourd’hui à ${hm(at)}` : dateOf(at) === dateOf(now - 24 * 60 * MIN) ? `hier à ${hm(at)}` : `le ${dayMonth(dateOf(at))}`
-
-function Share({ url, what }: { url: string; what: string }) {
-  const [said, say] = useState('')
-  return (
-    <div class="doing">
-      {'share' in navigator && <button type="button" class="act" onClick={() => void navigator.share({ title: 'Rendormi', text: what, url }).catch(() => { /* closed without sending */ })}>Envoyer</button>}
-      <button type="button" class="pill" onClick={() => void navigator.clipboard.writeText(url).then(() => say('Copié'), () => say('Copie impossible ici : reste appuyé sur le lien.'))}>{said || 'Copier le lien'}</button>
-    </div>
-  )
-}
 
 /** Shown once: only their fingerprints are kept. */
 function Links({ child, links, onDone }: { child: string; links: Link[]; onDone: () => void }) {
@@ -120,23 +104,23 @@ function Come({ said, onIn }: { said: string; onIn: (link: string) => Promise<st
   if (site && !typing) return (
     <main class="sign-in">
       <Mark /><h1>Rendormi</h1>
-      <p>Ton visage, ton empreinte ou le code de ton appareil ouvre ton cabinet.</p>
+      <p>Ta clé ouvre ton cabinet : ton visage, ton empreinte ou le code de ton appareil.</p>
       <p class="error" role="alert">{error}</p>
       <a class="act" href={doorOf(site)}>Se connecter</a>
-      <button type="button" class="pill wide" onClick={() => { setError(''); type(true) }}>J’ai un lien d’ouverture</button>
+      <button type="button" class="pill wide" onClick={() => { setError(''); type(true) }}>J’ai un lien</button>
       <p class="hint">Parent ? Ouvre plutôt le lien que ta conseillère t’a envoyé.</p>
     </main>
   )
   return (
     <main class="sign-in">
       <Mark /><h1>Rendormi</h1>
-      <p>Colle ton lien d’ouverture. Il sert une seule fois : pour un autre appareil, crée-en un depuis celui qui marche déjà.</p>
+      <p>Colle ton lien. Pour en avoir un : sur un appareil déjà ouvert, touche « Ajouter un appareil ».</p>
       <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError((await onIn(value)) ?? ''); setBusy(false) }}>
         <label class="field wide"><span>Ton lien</span><input type="password" autocomplete="off" required value={value} onInput={(e) => setValue(e.currentTarget.value)} /></label>
         <p class="error" role="alert">{error}</p>
         <button type="submit" class="act" disabled={busy}>{busy ? 'Vérification…' : 'Ouvrir'}</button>
       </form>
-      {site && <button type="button" class="pill wide" onClick={() => type(false)}>Se connecter autrement</button>}
+      {site && <button type="button" class="pill wide" onClick={() => type(false)}>Me connecter avec ma clé</button>}
       <p class="hint">Parent ? Ouvre plutôt le lien que ta conseillère t’a envoyé.</p>
     </main>
   )
@@ -146,21 +130,22 @@ export function PracticePage() {
   const [data, set] = useState<Practice | null>(null)
   const [out, setOut] = useState<string | null>(null), [offline, setOffline] = useState(false)
   const [links, setLinks] = useState<{ child: string; links: Link[] } | null>(null)
-  const [device, setDevice] = useState(''), [alone, setAlone] = useState('')
+  const [made, setMade] = useState(false)
   const load = async () => {
     try {
-      const r = await ask('practice')
+      const r = await ask(`practice?on=${encodeURIComponent(thisDevice())}`)
       if (r.status === 401) { markHers(false); return setOut((was) => was ?? '') }
       if (!r.ok) throw new Error()
       set(await r.json() as Practice); setOut(null); setOffline(false); markHers(true)
     } catch { setOffline(true) }
   }
-  /** `c`: a link that opens one device. `p`: the access she just made on the site, kept with it. `a`: what her access answered. */
+  /** `c`: a link that opens one device. `p`: the key she just made on the site, kept with it. `a`: what her key answered. */
   const claim = async (link: string): Promise<string | null> => {
     const said = new URLSearchParams(link.trim().split('#').at(-1)!), proof = said.get('a')
-    const r = await ask('claim', 'POST', proof ? { proof } : { code: said.get('c') ?? link.trim(), pass: said.get('p') ?? undefined }).catch(() => null)
+    const r = await ask('claim', 'POST', proof ? { proof } : { code: said.get('c') ?? link.trim(), pass: said.get('p') ?? undefined, on: thisDevice() }).catch(() => null)
     if (!r) return 'Pas de réseau, réessaie dans un instant.'
-    if (!r.ok) return proof ? 'Cet accès n’ouvre plus ce cabinet. Recrée-le depuis un appareil déjà ouvert, ou utilise un lien d’ouverture.' : 'Ce lien a déjà servi, ou n’est pas complet.'
+    if (!r.ok) return proof ? 'Cette clé n’ouvre plus ce cabinet. Crées-en une autre depuis un appareil déjà ouvert, ou utilise un lien.' : 'Ce lien a déjà servi, ou n’est pas complet.'
+    setMade(Boolean(said.get('p')))
     await load()
     return null
   }
@@ -183,43 +168,37 @@ export function PracticePage() {
   const now = Date.now(), { families, name, installer, version, latest } = data
   const fresh = (f: Family) => Number(f.last !== null && f.last > visited(f.id, name))
   const sorted = [...families].sort((a, b) => fresh(b) - fresh(a) || (b.last ?? b.at) - (a.last ?? a.at))
-  /** Off to the site to make her access, with a link that brings her back in once. */
-  const makeAccess = () => void ask('device', 'POST').then(async (r) => {
-    if (!r.ok) throw new Error()
+  /** Off to the site to make her key, with a link that brings her back in once. */
+  const makeKey = () => ask('device', 'POST').then(async (r) => {
+    if (!r.ok) return FAILED
     location.href = `${doorOf(installer!, { nom: name })}#${(await r.json() as { url: string }).url.split('#')[1]}`
-  }).catch(() => setAlone(FAILED))
+    return ''
+  }, () => FAILED)
+  const signedOut = () => { for (const f of families) forget(f.id); markHers(false); setOut('') }
+  const key = installer && <MyKey site={installer} keys={data.keys} made={made} now={now} onMake={makeKey} onSeen={() => setMade(false)} onChange={() => void load()} />
+  /** Until she has seen how it works, it comes before anything else. */
+  const first = !data.keys.length || made
   const update = installer && `${installer}/?maj=${encodeURIComponent(location.origin)}`
   return (
     <>
       <header class="top"><Mark /><h1>{name}</h1>{offline && <p class="net" role="status">Hors ligne</p>}</header>
       {update && latest && <p class="notice" role="status">Une nouvelle version est prête. <a class="pill" href={update}>Mettre à jour</a></p>}
-      {installer && !data.access && <p class="notice" role="status"><span>Retrouve ton app depuis rendormi.com, avec ton visage ou ton empreinte.</span> <button type="button" class="pill" onClick={makeAccess}>Créer mon accès</button></p>}
       <main class={`board practice ${families.length ? 'some' : ''}`}>
         <div>
         {links && <Links {...links} onDone={() => setLinks(null)} />}
         {!families.length && !links && <section class="tile"><h2>Bienvenue</h2><p>Ajoute ta première famille : tu obtiens un lien pour chaque parent, à lui envoyer. Rien à installer pour eux.</p></section>}
+        {first && key}
         {families.length > 0 && <ul class="families">{sorted.map((f) => <Card key={f.id} family={f} me={name} now={now} onLinks={(child, l) => { setLinks({ child, links: l }); scrollTo(0, 0) }} onGone={() => void load()} />)}</ul>}
         </div>
         <div>
         {!links && <Add first={!families.length} onAdded={(child, l) => { setLinks({ child, links: l }); void load(); scrollTo(0, 0) }} />}
+        <Devices site={installer} devices={data.devices} keys={data.keys} now={now} onChange={() => void load()} onOut={signedOut} />
+        {!first && key}
         <details class="tile about">
           <summary>Mon app</summary>
-          {installer && <><h3>Mon accès</h3>
-            <p>{data.access ? 'Sur rendormi.com, « Se connecter » ouvre ton app avec ton visage, ton empreinte ou le code de ton appareil.' : 'Avec un accès, tu retrouves ton app depuis rendormi.com, sans garder son adresse.'}</p>
-            <button type="button" class="pill" onClick={makeAccess}>{data.access ? 'En créer un autre' : 'Créer mon accès'}</button></>}
-          <h3>Un autre appareil</h3>
-          <p>Un lien ouvre un appareil, une seule fois, dans les 24 heures.</p>
-          {device ? <><code>{device}</code><Share url={device} what="Mon lien d’ouverture Rendormi" /></>
-            : <button type="button" class="pill" onClick={() => void ask('device', 'POST').then(async (r) => { if (r.ok) setDevice((await r.json() as { url: string }).url) }).catch(() => undefined)}>Créer un lien d’ouverture</button>}
-          <h3>Un téléphone perdu</h3>
-          <p>Ferme l’app sur tous tes appareils, sauf celui-ci. Les parents ne voient aucune différence.{data.access && ' Ton accès s’arrête aussi : recrée-le ensuite.'}</p>
-          <button type="button" class="pill" onClick={() => { if (confirm('Déconnecter tous tes autres appareils ? Il leur faudra un nouveau lien d’ouverture.')) void ask('device', 'DELETE', { others: true }).then((r) => { setAlone(r.ok ? 'C’est fait : seul cet appareil est connecté.' : FAILED); if (r.ok) { setDevice(''); void load() } }, () => setAlone(FAILED)) }}>Déconnecter les autres</button>
-          <p class="hint" role="status">{alone}</p>
           <h3>Version {version}</h3>
           <p>L’app et les données sont sur ton compte Cloudflare, dans l’Union européenne. Personne d’autre n’y a accès.</p>
           {update && (latest ? <a class="pill" href={update}>Mettre à jour</a> : <p>Quand une nouvelle version sort, un bouton apparaît ici.</p>)}
-          <h3>Cet appareil</h3>
-          <button type="button" class="pill danger" onClick={() => { if (confirm('Se déconnecter de cet appareil ? Il faudra un nouveau lien d’ouverture.')) void ask('device', 'DELETE').then((r) => { if (!r.ok && r.status !== 401) return setAlone(FAILED); for (const f of families) forget(f.id); markHers(false); setOut('') }, () => setAlone(FAILED)) }}>Se déconnecter</button>
           <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels et les modèles utilisés, et leurs licences</a></p>
         </details>
         </div>

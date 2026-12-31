@@ -108,13 +108,13 @@ el('offrir').addEventListener('submit', async (e) => {
 function door(code) {
   el('bureau').hidden = el('sortir').hidden = true
   el('porte').hidden = false
-  if (code) { el('porte-lead').textContent = 'Créez votre accès : votre visage, votre empreinte ou le code de cet appareil ouvrira cette page.'; el('entrer').textContent = 'Créer mon accès' }
-  if (!able) { el('entrer').disabled = true; el('porte-error').textContent = 'Ce navigateur ne sait pas garder d’accès.' }
+  if (code) { el('porte-lead').textContent = 'Créez votre clé : votre visage, votre empreinte ou le code de cet appareil ouvrira cette page.'; el('entrer').textContent = 'Créer ma clé' }
+  if (!able) { el('entrer').disabled = true; el('porte-error').textContent = 'Ce navigateur ne sait pas garder de clé.' }
   el('entrer').onclick = async () => {
     el('entrer').disabled = true
     el('porte-error').textContent = ''
     const got = code ? await make(DESK, 'Administration').then((pass) => ({ code, pass }), () => null) : await use().then(({ proof }) => ({ proof }), () => null)
-    if (got) await enter(got); else el('porte-error').textContent = 'Aucun accès n’a répondu ici.'
+    if (got) await enter(got); else el('porte-error').textContent = 'Aucune clé n’a répondu ici.'
     el('entrer').disabled = false
   }
 }
