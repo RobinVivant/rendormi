@@ -50,6 +50,7 @@ el('form').addEventListener('submit', async (e) => {
   else el('error').textContent = answer.message
   await about()
 })
+el('agree').addEventListener('change', () => { el('error').textContent = '' })
 el('again').addEventListener('click', () => { history.replaceState(null, '', '/'); show('ask') })
 
 /** Until Cloudflare knows this installer, only the trial can be offered. */

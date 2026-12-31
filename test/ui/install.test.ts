@@ -33,6 +33,8 @@ test('a trial: one name, one box to tick, and the app is there', async () => {
   await page.getByText('Cochez d’abord la case').waitFor()
   expect(cf.calls).toEqual([])
   await page.getByRole('checkbox').check()
+  // What was asked is done: the reproach goes.
+  expect(await page.locator('#error').textContent()).toBe('')
   await shot(page, 'installe-coche')
   await page.getByRole('button', { name: 'Essayer une heure' }).click()
   await page.locator('#steps .now', { hasText: 'Les dernières vérifications' }).waitFor()
