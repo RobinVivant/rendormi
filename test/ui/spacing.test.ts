@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Page } from 'playwright'
 import { addDays, dateOf, instant } from '../../src/shared/time.ts'
 import { startServer } from '../server.ts'
-import { demoOps } from '../demo.ts'
+import { demoOps } from '../../src/shared/demo.ts'
 import { closeBrowser, phone } from '../phone.ts'
 
 const today = dateOf(Date.now())
@@ -13,11 +13,11 @@ type Live = Awaited<ReturnType<typeof startServer>>
 let demo: Live, blank: Live, planless: Live
 beforeAll(async () => {
   [demo, blank, planless] = await Promise.all([startServer({ Papa: 'parent', Coach: 'coach' }), startServer({ Papa: 'parent', Coach: 'coach' }), startServer({ Papa: 'parent', Coach: 'coach' })])
-  await fetch(`${planless.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${planless.tokens.Papa}` }, body: JSON.stringify({ ops: demoOps(today).filter((o) => o.type !== 'plan.put') }) })
+  await fetch(`${planless.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${planless.tokens.Papa}` }, body: JSON.stringify({ ops: demoOps(today).filter((o) => o.type !== 'plan.put') }) })
   const answers = ['Il a attendu, puis il s’est rendormi.', 'Volets fermés dès la première sieste.'].map((text, i) => ({ type: 'reply.put', planId: 'second', replyId: `said-${i}`, text }))
   const extra = [{ type: 'plan.put', plan: { id: 'second', from: today, text: 'Attendre un peu avant d’entrer, puis une main posée. Volets fermés.' } }, { type: 'plan.mark', planId: 'second', until: addDays(today, 3) }, { type: 'plan.put', plan: { id: 'old', from: addDays(today, -9), text: 'Lumière rouge' } }, { type: 'plan.mark', planId: 'old', done: true },
     { type: 'cue.put', cueId: 'cue', planId: 'second', text: 'Attendre un peu avant d’entrer, puis une main posée.' }, { type: 'needs.put', kinds: ['siestes'] }, { type: 'plan.put', plan: { id: 'asked', from: today, text: 'Rendormi comment ?', asks: true, about: `demo-${addDays(today, -1)}-wake0` } }].map((o, i) => ({ id: `extra-${i}`, at: instant(addDays(today, -1), '16:00') + i, ...o }))
-  await fetch(`${demo.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${demo.tokens.Papa}` }, body: JSON.stringify({ ops: [...demoOps(today), note, nap, ...extra, ...answers.map((o, i) => ({ id: `answer-${i}`, at: Date.now() + i, ...o }))] }) })
+  await fetch(`${demo.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${demo.tokens.Papa}` }, body: JSON.stringify({ ops: [...demoOps(today), note, nap, ...extra, ...answers.map((o, i) => ({ id: `answer-${i}`, at: Date.now() + i, ...o }))] }) })
 }, 60_000)
 afterAll(async () => { await closeBrowser(); await Promise.all([demo, blank, planless].map((s) => s.stop())) })
 
@@ -146,7 +146,7 @@ for (const [size, opts] of [['iPhone', { colorScheme: 'dark' }], ['petit', { vie
     await page.locator('.night .cue').waitFor()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.clock.setFixedTime(instant(today, '11:10'))
-    await page.addInitScript((t) => localStorage.setItem('dodo.visite.Coach', JSON.stringify({ last: t, before: null })), instant(addDays(today, -1), '12:00'))
+    await page.addInitScript((t) => localStorage.setItem('rendormi.visite.Coach@' + location.pathname.split('/')[2], JSON.stringify({ last: t, before: null })), instant(addDays(today, -1), '12:00'))
     await page.goto(`${demo.url}/?coach#k=${demo.tokens.Coach}`)
     await page.locator('.t-visite').waitFor()
     await look('Depuis la dernière visite')

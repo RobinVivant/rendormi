@@ -2,17 +2,17 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Page } from 'playwright'
 import type { Snapshot } from '../../src/shared/types.ts'
 import { addDays, dateOf, instant } from '../../src/shared/time.ts'
-import { demoOps } from '../demo.ts'
+import { demoOps } from '../../src/shared/demo.ts'
 import { closeBrowser, phone, shot } from '../phone.ts'
 import { startServer } from '../server.ts'
 
 let live: Awaited<ReturnType<typeof startServer>>
 const today = dateOf(Date.now()), Y = addDays(today, -1)
 const ops = async (who: string, at: number, ...list: object[]) => {
-  const r = await fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${live.tokens[who]}` }, body: JSON.stringify({ ops: list.map((o) => ({ id: crypto.randomUUID(), at, ...o })) }) })
+  const r = await fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${live.tokens[who]}` }, body: JSON.stringify({ ops: list.map((o) => ({ id: crypto.randomUUID(), at, ...o })) }) })
   expect((await r.json() as { results: { ok: boolean }[] }).results.every((x) => x.ok)).toBe(true)
 }
-const state = async () => (await (await fetch(`${live.url}/api/state`, { headers: { cookie: `dodo=${live.tokens.Papa}` } })).json()) as Snapshot
+const state = async () => (await (await fetch(`${live.url}/api/state`, { headers: { cookie: `rendormi=${live.tokens.Papa}` } })).json()) as Snapshot
 const until = async (what: (s: Snapshot) => boolean) => { for (let i = 0; i < 40; i++) { if (what(await state())) return; await Bun.sleep(100) } throw new Error('never saved') }
 /** Opened at that hour of today, whatever time it is. */
 const open = async (who: string, h: string, opts: object = {}, ready?: (p: Page) => Promise<void>) => {
@@ -303,7 +303,7 @@ test('in the evening the board says what to know to take over, milk of the nurse
 }, 30_000)
 
 test('the consultant finds what changed since her last visit, and only her device knows', async () => {
-  const last = (at: number) => async (p: Page) => { await p.addInitScript((t) => { if (!localStorage.getItem('dodo.visite.Coach')) localStorage.setItem('dodo.visite.Coach', JSON.stringify({ last: t, before: null })) }, at) }
+  const last = (at: number) => async (p: Page) => { await p.addInitScript((t) => { if (!localStorage.getItem('rendormi.visite.Coach@' + location.pathname.split('/')[2])) localStorage.setItem('rendormi.visite.Coach@' + location.pathname.split('/')[2], JSON.stringify({ last: t, before: null })) }, at) }
   const { context, page, errors } = await open('Coach', '09:00', {}, last(instant(Y, '15:00')))
   const block = page.locator('.t-visite')
   await block.getByText('Depuis ta dernière visite').waitFor()

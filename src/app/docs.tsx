@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { api } from './place.ts'
 import type { Doc, Snapshot } from '../shared/types.ts'
 import { dateOf, dayMonth } from '../shared/time.ts'
 import { forget, sendFiles, useSending } from './files.ts'
@@ -53,7 +54,7 @@ export function Reader({ doc, mine, onClose }: { doc: Doc; mine: boolean; onClos
   const [file, setFile] = useState<File | null>(null)
   const [problem, setProblem] = useState('')
   const [editing, edit] = useState(false)
-  const path = `/api/files/${doc.id}`
+  const path = api(`files/${doc.id}`)
   useEffect(() => {
     const stop = new AbortController()
     const load = async () => {

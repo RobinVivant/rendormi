@@ -8,7 +8,7 @@ export async function counted() {
   for (const f of readdirSync('migrations').sort()) sql.exec(readFileSync(`migrations/${f}`, 'utf8'))
   const token = (who: string) => who.padEnd(43, 'x')
   for (const [who, role] of [['Papa', 'parent'], ['Maman', 'parent'], ['Coach', 'coach'], ['Code', 'tap']] as const)
-    sql.query('INSERT INTO access VALUES (?, ?, ?, 0)').run(await sha256(token(who)), who, role)
+    sql.query('INSERT INTO access (token_hash, person, role, created_at) VALUES (?, ?, ?, 0)').run(await sha256(token(who)), who, role)
   type Bound = Statement & { all(): unknown[] }
   const trips: number[] = []
   let interfere: (() => void) | null = null

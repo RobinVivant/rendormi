@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'preact/hooks'
+import { api } from './place.ts'
 import { MAX_FILE } from '../shared/types.ts'
 import { dateOf, dayMonth } from '../shared/time.ts'
 import { refresh } from './store.ts'
@@ -62,7 +63,7 @@ async function deliver(id: string, query: Record<string, string>, make: () => Pr
   try {
     const body = await make()
     if (body.size > MAX_FILE) throw new Refused(REASONS[413]!)
-    const r = await fetch(`/api/files/${id}?${new URLSearchParams(query)}`, { method: 'PUT', body, credentials: 'same-origin', signal: AbortSignal.timeout(180_000) })
+    const r = await fetch(api(`files/${id}?${new URLSearchParams(query)}`), { method: 'PUT', body, credentials: 'same-origin', signal: AbortSignal.timeout(180_000) })
     if (!r.ok) throw new Refused(REASONS[r.status] ?? 'Le serveur ne répond pas.', r.status === 413 || r.status === 415)
     await refresh()
     forget(id)

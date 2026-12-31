@@ -20,16 +20,16 @@ test('a message is sealed exactly as in the example of RFC 8291', async () => {
 
 test('the sender signs for one push service, for less than a day, and signs again only when needed', async () => {
   const key = await pushKey(), now = Date.now()
-  const pass = await signature(key, 'https://web.push.apple.com', 'https://dodo.example', now)
+  const pass = await signature(key, 'https://web.push.apple.com', 'https://rendormi.example', now)
   const [, claim, sign, k] = pass.match(/^vapid t=([\w-]+\.[\w-]+)\.([\w-]+), k=([\w-]+)$/)!
   expect(k).toBe(publicKey(key))
   const reader = await crypto.subtle.importKey('raw', unb64(k!), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
   expect(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, reader, unb64(sign!), new TextEncoder().encode(claim))).toBe(true)
   const { aud, exp, sub } = JSON.parse(new TextDecoder().decode(unb64(claim!.split('.')[1]!)))
-  expect([aud, sub]).toEqual(['https://web.push.apple.com', 'https://dodo.example'])
+  expect([aud, sub]).toEqual(['https://web.push.apple.com', 'https://rendormi.example'])
   expect(exp - now / 1000).toBeLessThan(24 * 3600)
-  expect(await signature(key, 'https://web.push.apple.com', 'https://dodo.example', now + 3600e3)).toBe(pass)
-  expect(await signature(key, 'https://web.push.apple.com', 'https://dodo.example', now + 11.5 * 3600e3)).not.toBe(pass)
+  expect(await signature(key, 'https://web.push.apple.com', 'https://rendormi.example', now + 3600e3)).toBe(pass)
+  expect(await signature(key, 'https://web.push.apple.com', 'https://rendormi.example', now + 11.5 * 3600e3)).not.toBe(pass)
 })
 
 describe('a phone gives an address the server may call', () => {

@@ -1,39 +1,59 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { Database as Sqlite } from 'bun:sqlite'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Role } from '../src/shared/types.ts'
 import { sha256 } from '../src/worker/store.ts'
 
-/** The real Worker on a throwaway local database, with no Cloudflare login in reach. */
-export async function startServer(people: Record<string, Role>, vars: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'dodo-'))
+/** The real Worker on a throwaway computer-only account: nothing installed yet but the app itself. */
+export async function startBox(vars: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'rendormi-'))
   const env = { PATH: process.env.PATH!, HOME: dir, WRANGLER_SEND_METRICS: 'false', CI: '1' }
-  const wrangler = (...args: string[]) => {
-    const r = Bun.spawnSync(['node_modules/.bin/wrangler', ...args, '--persist-to', dir], { env, stdout: 'pipe', stderr: 'pipe' })
-    if (r.exitCode) throw new Error(r.stderr.toString() + r.stdout.toString())
-    return r.stdout.toString()
+  /** What the installer hands to the consultant. */
+  const code = 'first-link-'.padEnd(43, 'x')
+  const all = { CLAIM: await sha256(code), PRACTICE: 'Le cabinet', ...vars }
+  const port = 20_000 + Math.floor(Math.random() * 20_000)
+  const proc = Bun.spawn(['node_modules/.bin/wrangler', 'dev', '--local', '--port', String(port), '--inspector-port', String(port + 20_000), '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(all).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { env, stdout: 'ignore', stderr: 'ignore' })
+  const origin = `http://localhost:${port}`
+  for (let i = 0; ; i++) {
+    if (await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)) break
+    if (i > 100 || proc.exitCode !== null) { proc.kill(); throw new Error(`wrangler dev did not start (exit ${proc.exitCode})`) }
+    await Bun.sleep(150)
   }
-  wrangler('d1', 'migrations', 'apply', 'DB', '--local')
+  /** The database files of the families, as the server keeps them. */
+  const kept = () => { const at = join(dir, 'v3/do/rendormi-Family'); return readdirSync(at).filter((f) => /^[0-9a-f]+\.sqlite$/.test(f)).map((f) => join(at, f)) }
+  const claim = async (link = code) => {
+    const r = await fetch(`${origin}/api/claim`, { method: 'POST', body: JSON.stringify({ code: link }) })
+    return { status: r.status, cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '' }
+  }
+  return { origin, code, claim, kept, stop: async () => { proc.kill(); await proc.exited; rmSync(dir, { recursive: true, force: true }) } }
+}
+
+/** One family, made as the consultant makes it, with these people in it. */
+export async function startServer(people: Record<string, Role>, { PUSH_KEY, ...vars }: Record<string, string> = {}) {
+  const box = await startBox(vars)
+  const { cookie } = await box.claim()
+  const made = await fetch(`${box.origin}/api/families`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ child: 'Lou', parents: ['Quelqu’un'] }) })
+  if (!made.ok) { await box.stop(); throw new Error(`family: ${made.status} ${await made.text()}`) }
+  const { id } = await made.json() as { id: string }
+  const db = new Sqlite(box.kept()[0]!)
+  db.run('PRAGMA busy_timeout = 2000')
+  // Links the tests know beforehand, written straight in the family's own database.
+  db.run('DELETE FROM access')
   const tokens: Record<string, string> = {}
-  const rows: string[] = []
   for (const [person, role] of Object.entries(people)) {
     tokens[person] = `test-${person}-`.padEnd(43, 'x')
-    rows.push(`INSERT INTO access VALUES ('${await sha256(tokens[person]!)}', '${person}', '${role}', 0)`)
+    db.run('INSERT INTO access (token_hash, person, role, created_at) VALUES (?, ?, ?, 0)', [await sha256(tokens[person]!), person, role])
   }
-  wrangler('d1', 'execute', 'DB', '--local', '--command', rows.join(';'))
-  const port = 20_000 + Math.floor(Math.random() * 20_000)
-  const proc = Bun.spawn(['node_modules/.bin/wrangler', 'dev', '--local', '--port', String(port), '--inspector-port', String(port + 20_000), '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { env, stdout: 'ignore', stderr: 'ignore' })
-  const url = `http://localhost:${port}`
-  for (let i = 0; ; i++) {
-    if (await fetch(url).then((r) => r.ok, () => false)) break
-    if (i > 60 || proc.exitCode !== null) { proc.kill(); throw new Error(`wrangler dev did not start (exit ${proc.exitCode})`) }
-    await Bun.sleep(250)
+  if (PUSH_KEY) db.run("UPDATE about SET v = ? WHERE k = 'key'", [PUSH_KEY])
+  return {
+    ...box, url: `${box.origin}/f/${id}`, id, tokens, coach: cookie,
+    /** Where the app keeps something of this family on a device. */
+    key: (name: string) => `rendormi.${name}@${id}`,
+    sql: (command: string) => { db.run(command) },
+    read: (query: string) => db.query(query).all() as Record<string, unknown>[],
+    /** The files really kept. */
+    files: () => db.query('SELECT DISTINCT key FROM files').all().map((r) => (r as { key: string }).key),
+    stop: async () => { db.close(); await box.stop() },
   }
-  const sql = (command: string) => wrangler('d1', 'execute', 'DB', '--local', '--command', command)
-  const read = (query: string) => JSON.parse(wrangler('d1', 'execute', 'DB', '--local', '--json', '--command', query))[0].results as Record<string, unknown>[]
-  /** A file put in the store by hand. */
-  const store = (key: string, path: string) => Bun.spawn(['node_modules/.bin/wrangler', 'kv', 'key', 'put', key, '--path', path, '--binding', 'FILES', '--local', '--persist-to', dir], { env, stdout: 'ignore', stderr: 'ignore' }).exited
-  /** The files really kept. */
-  const files = () => (JSON.parse(wrangler('kv', 'key', 'list', '--binding', 'FILES', '--local')) as { name: string }[]).map((k) => k.name)
-  return { url, tokens, sql, read, files, store, stop: async () => { proc.kill(); await proc.exited; rmSync(dir, { recursive: true, force: true }) } }
 }

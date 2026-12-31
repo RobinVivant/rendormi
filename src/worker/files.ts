@@ -2,7 +2,7 @@ import { MAX_FILE, MAX_SECONDS, type DocType, type Me, type Op, type VoiceType }
 import { docPoint, voicePoint, type Point } from '../shared/timeline.ts'
 import { sha256, shaped, type Database, type Statement } from './store.ts'
 
-/** The slice of Workers KV used here. A file never changes once written, which is what this store is good at. */
+/** Where the bytes go. A file never changes once written. */
 export interface Files {
   put(key: string, value: ArrayBuffer): Promise<void>
   get(key: string, type: 'stream'): Promise<ReadableStream | null>
@@ -86,12 +86,6 @@ export async function forget(env: Env, ops: Op[]): Promise<void> {
     own.push(...(said!.results as { id: string }[]).map((v) => v.id))
   }
   await Promise.all(own.map((id) => env.FILES.delete(id)))
-}
-
-/** One piece of what a device needs to write spoken notes down by itself. It keeps its own copy, so nothing else has to. */
-export async function readEngine(env: Env, key: string): Promise<Response | null> {
-  const bytes = await env.FILES.get(`engine/${key}`, 'stream')
-  return bytes && new Response(bytes, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 }
 
 /** Safari asks for a recording piece by piece, and plays nothing without this. */

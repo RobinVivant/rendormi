@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { api } from './place.ts'
 import { MAX_SECONDS, type Snapshot, type Voice } from '../shared/types.ts'
 import { dateOf, dayMonth, hm } from '../shared/time.ts'
 import { clock, type Line } from '../shared/timeline.ts'
@@ -89,7 +90,7 @@ function Words({ voice: v, whole }: { voice: Voice; whole?: boolean }) {
 }
 
 const Note = ({ voice, whole, signed = true }: { voice: Voice; whole?: boolean; signed?: boolean }) => <>{signed && <p class="by"><b>{voice.author}</b> <time>{when(voice.addedAt)}</time></p>}
-  <Player src={`/api/files/${voice.id}`} seconds={voice.seconds} label={`note vocale de ${voice.author}, ${when(voice.addedAt)}`} />
+  <Player src={api(`files/${voice.id}`)} seconds={voice.seconds} label={`note vocale de ${voice.author}, ${when(voice.addedAt)}`} />
   <Words voice={voice} whole={whole} /></>
 
 const Remove = ({ voice }: { voice: Voice }) => <button type="button" class="quiet" onClick={() => {

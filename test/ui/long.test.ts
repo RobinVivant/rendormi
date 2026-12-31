@@ -10,7 +10,7 @@ let live: Awaited<ReturnType<typeof startServer>>, safari: Browser
 beforeAll(async () => { live = await startServer({ Papa: 'parent', Coach: 'coach' }); safari = await webkit.launch() }, 60_000)
 afterAll(async () => { await safari.close(); await live.stop() })
 
-const state = async () => (await (await fetch(`${live.url}/api/state`, { headers: { cookie: `dodo=${live.tokens.Papa}` } })).json()) as Snapshot
+const state = async () => (await (await fetch(`${live.url}/api/state`, { headers: { cookie: `rendormi=${live.tokens.Papa}` } })).json()) as Snapshot
 const voice = async (id: string) => (await state()).voices.find((v) => v.id === id)!
 const written = async (id: string) => { for (let i = 0; i < 250 && !(await voice(id)).text; i++) await Bun.sleep(100); return voice(id) }
 /** Every second heard once, in order, a few at a time. */
@@ -30,7 +30,7 @@ type Trouble = 'fall' | 'silence' | false
 async function phone(seconds: number, trouble: string, who = 'Papa') {
   const id = crypto.randomUUID(), sound = new Uint8Array(64)
   sound.set([0, 0, 0, 24, ...new TextEncoder().encode('ftypM4A ')])
-  expect((await fetch(`${live.url}/api/files/${id}?seconds=${seconds}`, { method: 'PUT', headers: { cookie: `dodo=${live.tokens[who]}` }, body: sound })).status).toBe(200)
+  expect((await fetch(`${live.url}/api/files/${id}?seconds=${seconds}`, { method: 'PUT', headers: { cookie: `rendormi=${live.tokens[who]}` }, body: sound })).status).toBe(200)
   const context = await safari.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'block', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage(), errors: string[] = [], started: string[] = []
   page.setDefaultTimeout(8_000)
@@ -55,7 +55,7 @@ async function phone(seconds: number, trouble: string, who = 'Papa') {
     CacheStorage.prototype.open = function (k) { return sizes.has(k) ? Promise.resolve({ keys: async () => Array.from({ length: sizes.get(k)! }) } as unknown as Cache) : open.call(this, k) }
     if (localStorage.getItem('prêt')) return
     localStorage.setItem('prêt', '1')
-    localStorage.setItem('dodo.modele', 'nano')
+    localStorage.setItem('rendormi.modele', 'nano')
   }, { seconds, shelves: [PACKS.fr, PACKS.nano].map((p) => [shelf(p), p.hashes.length] as const) })
   let now = trouble
   await page.route('**/a/ecoute-*/*.js', (r) => {
@@ -73,7 +73,7 @@ async function phone(seconds: number, trouble: string, who = 'Papa') {
   return { id, page, errors, started, open, trouble: (t: string) => { now = t }, close: async () => {
     await context.close()
     // The next phone would write it again.
-    await fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${live.tokens.Papa}` }, body: JSON.stringify({ ops: [{ id: crypto.randomUUID(), at: Date.now(), type: 'voice.delete', voiceId: id }] }) })
+    await fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${live.tokens.Papa}` }, body: JSON.stringify({ ops: [{ id: crypto.randomUUID(), at: Date.now(), type: 'voice.delete', voiceId: id }] }) })
   } }
 }
 /** `n`: how many pieces this worker was given before, `from`: the first second of this one. */
@@ -82,12 +82,12 @@ const does = (f: (x: { n: number; from: number; by: string }) => Trouble) => Str
 async function killed(page: Page) {
   await page.evaluate(() => {
     const set = Storage.prototype.setItem, gone = Storage.prototype.removeItem
-    Storage.prototype.setItem = function (k, v) { if (k !== 'dodo.ecoute') set.call(this, k, v) }
-    Storage.prototype.removeItem = function (k) { if (k !== 'dodo.ecoute') gone.call(this, k) }
+    Storage.prototype.setItem = function (k, v) { if (k !== 'rendormi.ecoute@' + location.pathname.split('/')[2]) set.call(this, k, v) }
+    Storage.prototype.removeItem = function (k) { if (k !== 'rendormi.ecoute@' + location.pathname.split('/')[2]) gone.call(this, k) }
   })
   await page.goto('about:blank')
 }
-const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('dodo.encours') ?? 'null') as { at: number; engine: string; closed: boolean } | null)
+const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('rendormi.encours@' + location.pathname.split('/')[2]) ?? 'null') as { at: number; engine: string; closed: boolean } | null)
 
 test('ten minutes are written whole by an engine that falls every few pieces', async () => {
   const p = await phone(600, does(({ n }) => n === 19 && 'fall'))
@@ -100,7 +100,7 @@ test('ten minutes are written whole by an engine that falls every few pieces', a
   expect(p.started.length).toBeGreaterThan(4)
   // Nothing is left behind, and the precise model stays.
   expect(await kept(p.page)).toBeNull()
-  expect(await p.page.evaluate(() => [localStorage.getItem('dodo.modele'), localStorage.getItem('dodo.lourd'), localStorage.getItem('dodo.ecoute')])).toEqual(['nano', null, null])
+  expect(await p.page.evaluate(() => [localStorage.getItem('rendormi.modele'), localStorage.getItem('rendormi.lourd'), localStorage.getItem('rendormi.ecoute@' + location.pathname.split('/')[2])])).toEqual(['nano', null, null])
   expect(p.errors).toEqual([])
   await p.close()
 }, 60_000)
@@ -132,7 +132,7 @@ test('a note goes on where it was when the phone closes the app, whoever said it
   await p.open()
   for (let i = 0; i < 60 && ((await kept(p.page))?.at ?? 0) < 45 * 16000; i++) await Bun.sleep(50)
   expect(await kept(p.page)).toMatchObject({ engine: 'nano', closed: true })
-  expect(await p.page.evaluate(() => localStorage.getItem('dodo.modele'))).toBe('nano')
+  expect(await p.page.evaluate(() => localStorage.getItem('rendormi.modele'))).toBe('nano')
   await killed(p.page)
   p.trouble(does(() => false))
   await p.open()
@@ -154,7 +154,7 @@ test('leaving the app does not count as a fall', async () => {
     for (let i = 0; i < 80 && (p.started.length < turn || ((await kept(p.page))?.at ?? 0) < 14 * 16000); i++) await Bun.sleep(50)
     await Bun.sleep(200)
     await hide(true)
-    expect(await p.page.evaluate(() => localStorage.getItem('dodo.ecoute'))).toBeNull()
+    expect(await p.page.evaluate(() => localStorage.getItem('rendormi.ecoute@' + location.pathname.split('/')[2]))).toBeNull()
     if (turn === 3) p.trouble(does(() => false))
     await p.page.evaluate(() => (window as unknown as { taken(): void }).taken())
     await Bun.sleep(100)
@@ -164,7 +164,7 @@ test('leaving the app does not count as a fall', async () => {
   const v = await written(p.id)
   expect(v.engine).toBe('nano')
   whole(v.text!, 30)
-  expect(await p.page.evaluate(() => localStorage.getItem('dodo.arret'))).toBeNull()
+  expect(await p.page.evaluate(() => localStorage.getItem('rendormi.arret'))).toBeNull()
   expect(p.errors).toEqual([])
   await p.close()
 }, 60_000)

@@ -8,7 +8,7 @@ import { dateOf, hm, nightName, shortDate } from '../shared/time.ts'
 import { Docs, DocsFace, Reader } from './docs.tsx'
 import { yesterday } from './edit.tsx'
 import { Fil, FilFace } from './fil.tsx'
-import { Gear, Mark } from './icons.tsx'
+import { Gear, Left, Mark } from './icons.tsx'
 import { told, useNews } from './news.ts'
 import { NightScreen, isNightTime } from './night.tsx'
 import { Nights, NightsFace, PlanFace, PlanView, allNights } from './nights.tsx'
@@ -25,6 +25,8 @@ import { Transcription, VoiceSheet, Voices, VoicesFace } from './voice.tsx'
 import { Visit } from './visit.tsx'
 import { loose } from '../shared/voices.ts'
 import { follow } from './listen.ts'
+import { HOME, api } from './place.ts'
+import { PracticePage } from './practice.tsx'
 
 /** Room for the board to show the nights and the thread in full. */
 function useWide() {
@@ -104,7 +106,7 @@ function App() {
   return (
     <>
       <header class="top">
-        <Mark /><h1>{title}</h1>
+        {parent ? <Mark /> : <a class="back" href="/" aria-label="Toutes les familles"><Left /><Mark /></a>}<h1>{!parent && data.child && <small>{data.child}</small>}{title}</h1>
         {link === 'offline' && <p class="net" role="status">{waiting ? `${waiting} saisie${waiting > 1 ? 's' : ''} en attente de réseau` : 'Hors ligne'}</p>}
         <button type="button" class="round" aria-label="Réglages" onClick={() => open('reglages')}><Gear /></button>
       </header>
@@ -154,7 +156,7 @@ function SignIn({ problem }: { problem: string | null }) {
   const [busy, setBusy] = useState(false)
   return (
     <main class="sign-in">
-      <Mark /><h1>Dodo</h1>
+      <Mark /><h1>Rendormi</h1>
       <p>Colle ton lien personnel pour ouvrir le journal. Une seule fois par appareil.</p>
       <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError((await signIn(value)) ?? ''); setBusy(false) }}>
         <label class="field wide"><span>Ton lien</span>
@@ -174,7 +176,7 @@ function Notifications({ person, parent }: { person: string; parent: boolean }) 
       <h2>Notifications</h2>
       <p>Quand quelqu’un d’autre ajoute quelque chose dans le fil, ou modifie une consigne, une notification arrive sur ce téléphone. Jamais pour ce que tu fais toi-même, et d’office pas pour les saisies de la nuit : elles réveilleraient celui qui dort.</p>
       {state === 'absent' && <p class="hint">Mets d’abord l’app sur l’écran d’accueil, puis ouvre-la depuis son icône et reviens ici.</p>}
-      {state === 'refused' && <p class="hint">Elles sont refusées pour l’instant. Réglages de l’iPhone, Notifications, Dodo : autorise-les, puis reviens ici.</p>}
+      {state === 'refused' && <p class="hint">Elles sont refusées pour l’instant. Réglages de l’iPhone, Notifications, Rendormi : autorise-les, puis reviens ici.</p>}
       {state === 'off' && <button type="button" class="pill wide" disabled={busy || !ready} onClick={on}>{busy ? 'Activation…' : 'Activer les notifications'}</button>}
       {state === 'on' && <>
         <p>Activées sur cet appareil, pour :</p>
@@ -183,6 +185,20 @@ function Notifications({ person, parent }: { person: string; parent: boolean }) 
       <p class="hint" aria-live="polite">{said}</p>
     </section>
   )
+}
+
+/** Asked for by the parent, and shown once: only its fingerprint is kept. */
+function ShortcutCode() {
+  const [code, setCode] = useState(''), [error, setError] = useState('')
+  return <>
+    {code ? <p>Ton code raccourci, affiché une seule fois : <code class="code">{code}</code></p>
+      : <button type="button" class="pill" onClick={() => {
+        setError('')
+        void fetch(api('shortcut'), { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(15_000) }).then(async (r) => { if (!r.ok) throw new Error(); setCode((await r.json() as { code: string }).code) }).catch(() => setError('Ça n’a pas marché. Vérifie le réseau, puis réessaie.'))
+      }}>Créer mon code raccourci</button>}
+    {!code && <p class="hint">Un nouveau code remplace l’ancien.</p>}
+    <p class="error" role="alert">{error}</p>
+  </>
 }
 
 function Settings({ person, parent, waiting }: { person: string; parent: boolean; waiting: number }) {
@@ -198,9 +214,10 @@ function Settings({ person, parent, waiting }: { person: string; parent: boolean
       {parent && <section>
         <h2>Le raccourci de nuit</h2>
         <p>Un appui note « réveillé », le suivant « rendormi », sans ouvrir l’app.</p>
+        <ShortcutCode />
         <ol>
           <li>App Raccourcis : nouveau raccourci, action « Obtenir le contenu de l’URL ».</li>
-          <li>URL : <code>{location.origin}/api/tap</code></li>
+          <li>URL : <code>{location.origin}{HOME}api/tap</code></li>
           <li>Méthode (Method) : POST.</li>
           <li>En-têtes (Headers) : <b>une seule ligne</b>. À gauche, dans Clé (Key) : <code>Authorization</code>. À droite, dans Texte (Text) : <code>Bearer</code>, une espace, puis ton code raccourci.</li>
           <li>Pour une confirmation, ajoute « Afficher la notification » avec « Contenu de l’URL ».</li>
@@ -219,10 +236,13 @@ function Settings({ person, parent, waiting }: { person: string; parent: boolean
   )
 }
 
-start()
-render(<><App /><Pull refresh={async () => {
-  const [ok] = await Promise.all([refresh(), renew().catch(() => { /* no network */ })])
-  if (ok) await show()
-  return ok
-}} /></>, document.getElementById('app')!)
+if (HOME === '/') render(<PracticePage />, document.getElementById('app')!)
+else {
+  start()
+  render(<><App /><Pull refresh={async () => {
+    const [ok] = await Promise.all([refresh(), renew().catch(() => { /* no network */ })])
+    if (ok) await show()
+    return ok
+  }} /></>, document.getElementById('app')!)
+}
 keepUpdated()

@@ -1,0 +1,117 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { closeBrowser, phone, shot } from '../phone.ts'
+import { startBox } from '../server.ts'
+
+let box: Awaited<ReturnType<typeof startBox>>
+beforeAll(async () => { box = await startBox() }, 60_000)
+afterAll(async () => { await closeBrowser(); await box.stop() })
+
+test('from the first link to a parent’s first note, without anything to know', async () => {
+  const coach = await phone()
+  await coach.page.goto(`${box.origin}/#c=${box.code}`)
+  await coach.page.getByRole('heading', { name: 'Le cabinet' }).waitFor()
+  // The secret leaves the address bar.
+  expect(coach.page.url()).toBe(`${box.origin}/`)
+  await coach.page.getByText('Ajoute ta première famille').waitFor()
+  await shot(coach.page, 'cabinet-vide')
+
+  await coach.page.getByRole('button', { name: 'Ajouter une famille' }).click()
+  await coach.page.getByLabel('Prénom de l’enfant').fill('Lou')
+  await coach.page.getByLabel('Un parent').fill('Papa')
+  await coach.page.getByLabel('L’autre, si besoin').fill('papa')
+  await coach.page.getByRole('button', { name: 'Créer les liens' }).click()
+  await coach.page.getByText('noms différents').waitFor()
+  await coach.page.getByLabel('L’autre, si besoin').fill('Maman')
+  await coach.page.getByRole('button', { name: 'Créer les liens' }).click()
+  await coach.page.getByRole('heading', { name: 'Les liens pour Lou' }).waitFor()
+  await shot(coach.page, 'cabinet-liens')
+  const links = await coach.page.locator('.link-of code').allInnerTexts()
+  expect(links).toHaveLength(2)
+  await coach.page.getByRole('button', { name: 'C’est envoyé' }).click()
+  await coach.page.getByText('Rien de noté encore').waitFor()
+  expect(await coach.page.content()).not.toContain('#k=')
+
+  const papa = await phone()
+  await papa.page.goto(links[0]!)
+  await papa.page.getByRole('button', { name: 'Remarque' }).click()
+  await papa.page.locator('.sheet textarea').fill('Il a baillé à 18 h')
+  await papa.page.locator('.sheet').getByRole('button', { name: /Enregistrer|Ajouter/ }).click()
+  await papa.page.locator('.t-fil').getByText('baillé').waitFor()
+  // His own code for the shortcut, with the address of this family.
+  await papa.page.getByRole('button', { name: 'Réglages' }).click()
+  await papa.page.getByRole('button', { name: 'Créer mon code raccourci' }).click()
+  const code = await papa.page.locator('.code').innerText()
+  const address = await papa.page.locator('ol code').first().innerText()
+  const r = await fetch(address, { method: 'POST', headers: { authorization: `Bearer ${code}` } })
+  expect([r.status, await r.text()]).toEqual([200, expect.stringMatching(/^Noté/)])
+  // A parent sees no way to the other families.
+  expect(await papa.page.locator('a.back').count()).toBe(0)
+
+  // She finds it on her page, opens the family, and comes back.
+  await coach.page.reload()
+  const card = coach.page.locator('.family')
+  await card.getByText('Du nouveau aujourd’hui').waitFor()
+  await card.getByRole('link').click()
+  await coach.page.locator('.board.for-coach').waitFor()
+  // Whose journal it is, always in sight.
+  await coach.page.locator('.top').getByText('Lou', { exact: true }).waitFor()
+  await coach.page.locator('.t-fil').getByText('baillé').waitFor()
+  await coach.page.getByRole('link', { name: 'Toutes les familles' }).click()
+  await card.getByText('Dernière saisie aujourd’hui').waitFor()
+  expect([...coach.errors, ...papa.errors]).toEqual([])
+  await coach.context.close(); await papa.context.close()
+}, 60_000)
+
+test('a used link lets nobody else in, and her devices are hers to add and remove', async () => {
+  const other = await phone()
+  await other.page.goto(`${box.origin}/#c=${box.code}`)
+  await other.page.getByText('Ce lien a déjà servi').waitFor()
+
+  // A box of its own, opened by a link made for another device.
+  const again = await startBox()
+  try {
+    const { cookie } = await again.claim()
+    const { url } = await (await fetch(`${again.origin}/api/device`, { method: 'POST', headers: { cookie } })).json() as { url: string }
+    await other.page.goto(url)
+    await other.page.getByRole('button', { name: 'Voir une famille d’exemple' }).click()
+    await other.page.getByRole('heading', { name: 'Les liens pour Exemple' }).waitFor()
+    await other.page.getByRole('button', { name: 'C’est envoyé' }).click()
+    await shot(other.page, 'cabinet-exemple')
+    await other.page.locator('.family a').click()
+    await other.page.locator('.board.for-coach').waitFor()
+    await shot(other.page, 'exemple-conseillere')
+    const kept = () => other.page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('@')).length)
+    expect(await kept()).toBeGreaterThan(0)
+    await other.page.getByRole('link', { name: 'Toutes les familles' }).click()
+
+    other.page.on('dialog', (d) => void d.accept())
+    await other.page.locator('.family summary').click()
+    await other.page.getByRole('button', { name: 'Effacer cette famille' }).click()
+    await other.page.getByText('Ajoute ta première famille').waitFor()
+    expect(await kept()).toBe(0)
+
+    await other.page.getByRole('button', { name: 'Voir une famille d’exemple' }).click()
+    await other.page.getByRole('button', { name: 'C’est envoyé' }).click()
+    await other.page.locator('.family a').click()
+    await other.page.locator('.board.for-coach').waitFor()
+    const inside = other.page.url()
+    await other.page.getByRole('link', { name: 'Toutes les familles' }).click()
+    await other.page.getByText('Mon app').click()
+    await other.page.getByRole('button', { name: 'Déconnecter les autres' }).click()
+    await other.page.getByText('seul cet appareil est connecté').waitFor()
+    await shot(other.page, 'cabinet-mon-app')
+    expect((await fetch(`${again.origin}/api/practice`, { headers: { cookie } })).status).toBe(401)
+    // Signed out, this device keeps nothing of the families, and their address no longer opens.
+    await other.page.getByRole('button', { name: 'Se déconnecter' }).click()
+    await other.page.getByText('Colle ton lien d’ouverture').waitFor()
+    expect(await kept()).toBe(0)
+    await other.page.goto(inside)
+    await other.page.locator('.sign-in').waitFor()
+    expect(await other.page.locator('.board').count()).toBe(0)
+    await other.page.goto(again.origin)
+    await other.page.getByText('Colle ton lien d’ouverture').waitFor()
+    await shot(other.page, 'cabinet-dehors')
+    expect(other.errors).toEqual([])
+  } finally { await again.stop() }
+  await other.context.close()
+}, 60_000)

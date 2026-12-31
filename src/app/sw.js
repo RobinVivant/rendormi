@@ -1,5 +1,5 @@
 // Keeps the whole app on the phone: it opens at once, with or without network.
-const CACHE = 'dodo-__BUILD__'
+const CACHE = 'rendormi-__BUILD__'
 const FILES = ['__CSS__', '__JS__', '/manifest.webmanifest', '/icon-192.png']
 
 async function install() {
@@ -19,23 +19,28 @@ self.addEventListener('activate', (e) => {
 })
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return
+  if (e.request.method !== 'GET' || url.origin !== location.origin || /^\/(f\/[\w-]+\/)?api\//.test(url.pathname)) return
+  // Written for each family by the server, and here from the common one when there is no network.
+  const [, family] = url.pathname.match(/^(\/f\/[\w-]+\/)manifest\.webmanifest$/) ?? []
+  if (family) return e.respondWith(fetch(e.request).catch(async () => Response.json({ ...await (await caches.match('/manifest.webmanifest')).json(), id: family, start_url: family })))
   const key = e.request.mode === 'navigate' ? '/' : e.request
   e.respondWith(caches.match(key).then((hit) => hit ?? fetch(e.request)))
 })
 
 // Safari takes the permission back if a message shows nothing, so something always shows.
 self.addEventListener('push', (e) => {
-  let m = { title: 'Dodo', body: 'Du nouveau dans le journal.', to: '' }
+  let m = { title: 'Rendormi', body: 'Du nouveau dans le journal.', to: '/' }
   try { m = e.data.json() } catch { /* unreadable: the plain words above */ }
   e.waitUntil(self.registration.showNotification(m.title, { body: m.body, icon: '/icon-192.png', lang: 'fr', data: m.to }))
 })
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
-  const to = e.notification.data ?? ''
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(([app]) => {
-    if (!app) return self.clients.openWindow('/' + to)
-    app.postMessage({ to })
+  const to = new URL(e.notification.data || '/', location.origin)
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
+    // Never another family's page: hers opens on its own.
+    const app = open.find((c) => new URL(c.url).pathname === to.pathname)
+    if (!app) return self.clients.openWindow(to.href)
+    app.postMessage({ to: to.hash })
     return app.focus()
   }))
 })

@@ -11,7 +11,7 @@ let live: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => { live = await startServer({ Papa: 'parent', Maman: 'parent', Coach: 'coach' }, { PUSH_KEY: await pushKey(), PUSH_TEST_ORIGIN: push.origin }) }, 60_000)
 afterAll(async () => { await closeBrowser(); await live.stop(); push.stop() })
 
-const put = (who: string, ...plans: { id: string; text: string }[]) => fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${live.tokens[who]}` }, body: JSON.stringify({ ops: plans.map((p) => ({ id: crypto.randomUUID(), at: Date.now(), type: 'plan.put', plan: { ...p, from: today } })) }) })
+const put = (who: string, ...plans: { id: string; text: string }[]) => fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${live.tokens[who]}` }, body: JSON.stringify({ ops: plans.map((p) => ({ id: crypto.randomUUID(), at: Date.now(), type: 'plan.put', plan: { ...p, from: today } })) }) })
 const add = (who: string, ...texts: string[]) => put(who, ...texts.map((text) => ({ id: crypto.randomUUID(), text })))
 const open = async (page: Page, who: string) => {
   await page.clock.setFixedTime(instant(today, '15:00'))
@@ -93,7 +93,7 @@ test('turned on in the settings with one press, then off', async () => {
   expect(push.received.splice(0).map((r) => r.message.title)).toEqual(['Notifications activées'])
   await add('Coach', 'Chambre à 19 °C')
   for (let i = 0; i < 40 && !push.received.length; i++) await Bun.sleep(50)
-  expect(push.received.splice(0).map((r) => r.message)).toEqual([{ title: 'Nouvelle consigne', body: 'Coach : Chambre à 19 °C', to: '#consigne' }])
+  expect(push.received.splice(0).map((r) => r.message)).toEqual([{ title: 'Nouvelle consigne', body: 'Coach : Chambre à 19 °C', to: `/f/${live.id}/#consigne` }])
 
   // The notification is pressed while the app is open: it goes to the plans, unless a form is being filled in.
   const press = () => page.evaluate(() => { navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { to: '#consigne' } })) })

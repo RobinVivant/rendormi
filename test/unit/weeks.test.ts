@@ -7,7 +7,7 @@ import { HOUR, MIN, addDays, inNight, instant } from '../../src/shared/time.ts'
 import type { Entry, Plan, Snapshot } from '../../src/shared/types.ts'
 import { newsSince, visited } from '../../src/shared/visit.ts'
 import { bedTime, mondayOf, weeksOf } from '../../src/shared/weeks.ts'
-import { demoOps } from '../demo.ts'
+import { demoOps } from '../../src/shared/demo.ts'
 
 const TODAY = '2027-01-15'
 const none: Snapshot = { me: { person: 'Papa', role: 'parent' }, entries: [], days: [], plans: [], docs: [], voices: [], cues: [], needs: [] }

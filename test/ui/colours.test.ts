@@ -9,7 +9,7 @@ const day = addDays(dateOf(Date.now()), -1)
 let live: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => { live = await startServer({ Papa: 'parent', Coach: 'coach' }) }, 60_000)
 afterAll(async () => { await closeBrowser(); await live.stop() })
-const as = (who: string) => ({ cookie: `dodo=${live.tokens[who]}` })
+const as = (who: string) => ({ cookie: `rendormi=${live.tokens[who]}` })
 const post = (who: string, ...ops: object[]) => fetch(`${live.url}/api/ops`, { method: 'POST', headers: as(who), body: JSON.stringify({ ops: ops.map((o) => ({ id: crypto.randomUUID(), at: instant(day, '09:00'), ...o })) }) })
 const naps = async () => (await (await fetch(`${live.url}/api/state`, { headers: as('Papa') })).json() as Snapshot).entries.filter((e): e is SleepEntry => e.kind === 'sleep')
 /** The press leaves on its own: wait for it, not for a quiet network, which can come before. */

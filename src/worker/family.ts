@@ -1,0 +1,198 @@
+import { RINGS, type Me, type Op } from '../shared/types.ts'
+import { DurableObject } from 'cloudflare:workers'
+import { demoOps } from '../shared/demo.ts'
+import { dateOf } from '../shared/time.ts'
+import { forget, keepFile, keepVoice, readFile, type Files } from './files.ts'
+import { COOKIE, YEAR, body, cookieOf, error, json, say, secret, setCookie } from './http.ts'
+import { publicKey, readDevice, send, tell, type PushEnv } from './push.ts'
+import { database, files, migrate, type Here } from './storage.ts'
+import { apply, dropDevice, keepDevice, sha256, snapshot, whoIs, type Asked } from './store.ts'
+import { isInvalid, parseId, parseName, parseOp, parseTap } from './validate.ts'
+
+interface Env extends PushEnv { FILES: Files }
+/** Work that goes on once the answer has left. */
+interface Context { waitUntil(p: Promise<unknown>): void }
+
+const MAX_OPS = 200
+/** Typed by hand on a phone: with or without "Bearer", whatever the spaces. */
+const bearer = (r: Request) => r.headers.get('authorization')?.trim().split(/\s+/).at(-1)
+const cookieToken = (r: Request) => cookieOf(r, COOKIE)
+
+/** The consultant writes plans, answers in them, chooses their words for the night, says what she needs, and changes the documents and the spoken notes she added. */
+const allowed = (me: Me, op: Op) => me.role === 'parent' || (me.role === 'coach' && /^(plan|reply|doc|voice|cue|needs)\./.test(op.type))
+
+/** Bad input is refused on its own, so the rest of the queue still goes through. */
+function orRefused(id: string, read: () => Op): Asked {
+  try { return read() } catch (e) {
+    if (!isInvalid(e)) throw e
+    return { id, refused: `Saisie refusée (${e.message})` }
+  }
+}
+
+async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
+  const { origin, searchParams, pathname: whole } = new URL(r.url)
+  const pathname = whole.slice(env.HOME.length - 1)
+  const now = Date.now()
+  const route = `${r.method} ${pathname}`
+  // Browsers send Origin on every write. The iPhone shortcut sends none and has no cookie.
+  const from = r.headers.get('origin')
+  if (r.method !== 'GET' && from && from !== origin) return error(403, 'origin')
+
+  if (route === 'POST /api/session') {
+    const token = (await body(r))?.token
+    const me = await whoIs(env.DB, typeof token === 'string' ? token : undefined)
+    if (!me || me.role === 'tap') return error(401, 'Lien inconnu ou révoqué')
+    return json(me, 200, { 'set-cookie': setCookie(r, COOKIE, token as string, YEAR, `${env.HOME}api`) })
+  }
+  if (route === 'DELETE /api/session') return json({}, 200, { 'set-cookie': setCookie(r, COOKIE, '', 0, `${env.HOME}api`) })
+
+  if (route === 'POST /api/tap') {
+    const id = crypto.randomUUID()
+    const raw = (await body(r))?.action
+    const press = orRefused(id, () => ({ id, at: now, type: 'tap', action: parseTap(raw) }))
+    const done = await apply(env.DB, bearer(r), [press], (me) => me.role !== 'coach', now, 'results')
+    if (!done || done.me.role === 'coach') return say('Code du raccourci non reconnu', 401)
+    ctx.waitUntil(tell(env, done.news, done.me.person, origin, now))
+    const { ok, message, hint } = done.results[0]!
+    return ok ? say([message ?? 'Noté', hint].filter(Boolean).join('\n')) : error(400, 'invalide')
+  }
+  if (route === 'GET /api/state') {
+    const state = await snapshot(env.DB, cookieToken(r), searchParams.get('v'), now)
+    if (!state) return error(401, 'session')
+    return state === 'same' ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : json({ ...state, child: env.CHILD })
+  }
+  if (route === 'POST /api/ops') {
+    const list = (await body(r))?.ops
+    if (!Array.isArray(list) || list.length > MAX_OPS) {
+      const me = await whoIs(env.DB, cookieToken(r))
+      return me && me.role !== 'tap' ? error(400, 'ops') : error(401, 'session')
+    }
+    const ops = list.map((raw) => orRefused(String((raw as { id?: unknown } | null)?.id ?? ''), () => {
+      const op = parseOp(raw)
+      // A phone with a fast clock must not write into the future.
+      return { ...op, at: Math.min(op.at, now) }
+    }))
+    const done = await apply(env.DB, cookieToken(r), ops, allowed, now, 'journal')
+    // The shortcut code is not a session: `allowed` refused all it asked, and it reads nothing.
+    if (!done || done.me.role === 'tap') return error(401, 'session')
+    const gone = ops.filter((o, i): o is Op => done.results[i]!.ok && 'type' in o && o.type.endsWith('.delete'))
+    if (gone.length) ctx.waitUntil(forget(env, gone))
+    ctx.waitUntil(tell(env, done.news, done.me.person, origin, now))
+    return json({ results: done.results, state: { ...done.state, child: env.CHILD } })
+  }
+  const file = pathname.match(/^\/api\/files\/([\w-]{16,64})$/)?.[1]
+  if (file && r.method === 'GET') return await readFile(env, cookieToken(r), file, r.headers.get('range')) ?? error(404, 'introuvable')
+  if (file && r.method === 'PUT') {
+    const me = await whoIs(env.DB, cookieToken(r))
+    if (!me || me.role === 'tap') return error(401, 'session')
+    const seconds = searchParams.get('seconds'), about = searchParams.get('about')
+    const { refused, news } = seconds === null ? await keepFile(env, me, file, parseName(searchParams.get('name')), r, now) : await keepVoice(env, me, file, Number(seconds), about && parseId(about), r, now)
+    ctx.waitUntil(tell(env, news, me.person, origin, now))
+    return refused ? error(refused.status, refused.message) : json({})
+  }
+  if (route === 'POST /api/shortcut') {
+    const me = await whoIs(env.DB, cookieToken(r))
+    if (me?.role !== 'parent') return error(me ? 403 : 401, 'session')
+    const code = secret()
+    // One per parent: a new code silences the old one.
+    await env.DB.batch([env.DB.prepare("DELETE FROM access WHERE person = ? AND role = 'tap'").bind(me.person),
+      env.DB.prepare("INSERT INTO access (token_hash, person, role, created_at) VALUES (?, ?, 'tap', ?)").bind(await sha256(code), me.person, now)])
+    return json({ code })
+  }
+  if (pathname === '/api/push') {
+    const token = cookieToken(r)
+    const me = await whoIs(env.DB, token)
+    if (!me || me.role === 'tap') return error(401, 'session')
+    if (r.method === 'DELETE') {
+      const endpoint = (await body(r))?.endpoint
+      if (typeof endpoint === 'string') await dropDevice(env.DB, endpoint)
+      return json({})
+    }
+    if (!env.PUSH_KEY) return error(503, 'notifications')
+    if (r.method === 'GET') return json({ key: publicKey(env.PUSH_KEY) })
+    if (r.method === 'POST') {
+      const asked = await body(r)
+      const device = readDevice(asked, env.PUSH_TEST_ORIGIN)
+      if (!device) return error(400, 'appareil')
+      const mutes = Array.isArray(asked?.mutes) ? Object.keys(RINGS).filter((k) => (asked.mutes as unknown[]).includes(k)) : []
+      await keepDevice(env.DB, token!, device, mutes, now)
+      // Sent when they are turned on: one sees at once that they do arrive.
+      const sent = asked?.hello === true && await send(env, device, { title: 'Notifications activées', body: 'Ce que les autres notent s’affichera ici.', to: env.HOME }, origin)
+      return json({ sent })
+    }
+  }
+  return error(404, 'introuvable')
+}
+
+/** One family: its own database, kept in the European Union, that no other family's request can reach. */
+export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string }> {
+  #db = database(this.ctx.storage)
+  #open: boolean
+  constructor(ctx: Here, env: { PUSH_TEST_ORIGIN?: string }) {
+    super(ctx, env)
+    this.#open = migrate(ctx.storage, MIGRATIONS, false)
+  }
+  #about(): Record<string, string> {
+    return Object.fromEntries(this.ctx.storage.sql.exec<{ k: string; v: string }>('SELECT k, v FROM about').toArray().map(({ k, v }) => [k, v]))
+  }
+
+  /** Called once, by the practice it belongs to. */
+  async begin(about: { home: string; child: string; key: string }): Promise<void> {
+    this.#open = migrate(this.ctx.storage, MIGRATIONS, true)
+    for (const [k, v] of Object.entries(about)) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO about (k, v) VALUES (?, ?)', k, v)
+  }
+  /** A parent's link. A new one closes the old one, on every phone it opened. */
+  async link(person: string): Promise<string> {
+    const token = secret()
+    const hash = await sha256(token)
+    await this.#db.batch([this.#db.prepare("DELETE FROM access WHERE person = ? AND role = 'parent'").bind(person),
+      this.#db.prepare("INSERT INTO access (token_hash, person, role, created_at) VALUES (?, ?, 'parent', ?)").bind(hash, person, Date.now())])
+    return token
+  }
+  /** The consultant comes in with the session of her practice, one key for each of her devices. */
+  async enter(person: string, device: string): Promise<string | null> {
+    if (!this.#open) return null
+    const token = secret(), now = Date.now()
+    const hash = await sha256(token)
+    await this.#db.batch([this.#db.prepare("DELETE FROM access WHERE role = 'coach' AND (person <> ? OR created_at < ?)").bind(person, now - YEAR * 1000),
+      this.#db.prepare("INSERT INTO access (token_hash, person, role, created_at, device) VALUES (?, ?, 'coach', ?, ?)").bind(hash, person, now, device)])
+    return token
+  }
+  /** One of her devices is closed, or all but this one: what it opened here closes too, notifications included. */
+  async leave(device: string, others: boolean): Promise<void> {
+    if (this.#open) await this.#db.batch([this.#db.prepare(`DELETE FROM access WHERE role = 'coach' AND device ${others ? '<>' : '='} ?`).bind(device)])
+  }
+  /** What her first page says of it: when someone last wrote, and whether last night was read again. */
+  async glance(): Promise<{ last: number | null; night: boolean }> {
+    if (!this.#open) return { last: null, night: false }
+    const [last, night] = await this.#db.batch([
+      this.#db.prepare("SELECT max(ops.applied_at) AS at FROM ops"),
+      this.#db.prepare('SELECT 1 FROM days WHERE date = ? AND night IS NOT NULL').bind(dateOf(Date.now() - 24 * 3600_000))])
+    return { last: (last!.results[0] as { at: number | null }).at, night: night!.results.length > 0 }
+  }
+  /** An invented fortnight, to show the app without showing anyone's child. */
+  async pretend(person: string): Promise<void> {
+    const token = secret(), hash = await sha256(token)
+    await this.#db.batch([this.#db.prepare("INSERT INTO access (token_hash, person, role, created_at) VALUES (?, ?, 'parent', 0)").bind(hash, person)])
+    await apply(this.#db, token, demoOps(dateOf(Date.now())), () => true, Date.now(), 'results')
+    await this.#db.batch([this.#db.prepare('DELETE FROM access WHERE token_hash = ?').bind(hash)])
+  }
+  /** For good: the journal, the recordings, the documents and every link. */
+  async erase(): Promise<void> {
+    this.#open = false
+    await this.ctx.storage.deleteAll()
+  }
+
+  async fetch(r: Request): Promise<Response> {
+    if (!this.#open) return error(401, 'famille')
+    const { home, child, key } = this.#about()
+    try {
+      return await api(r, { DB: this.#db, FILES: files(this.ctx.storage), PUSH_KEY: key, PUSH_TEST_ORIGIN: this.env.PUSH_TEST_ORIGIN, HOME: home!, CHILD: child }, this.ctx)
+    } catch (e) {
+      if (isInvalid(e)) return error(400, 'invalide')
+      // Name only: a database error can quote the values it was given.
+      console.error('api', e instanceof Error ? e.name : 'unknown')
+      return error(500, 'erreur')
+    }
+  }
+}

@@ -3,13 +3,13 @@ import type { Page } from 'playwright'
 import { addDays, dateOf, inNight } from '../../src/shared/time.ts'
 import { startServer } from '../server.ts'
 import { closeBrowser, phone } from '../phone.ts'
-import { demoOps } from '../demo.ts'
+import { demoOps } from '../../src/shared/demo.ts'
 
 const today = dateOf(Date.now())
 let live: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => {
   live = await startServer({ Papa: 'parent' })
-  await fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${live.tokens.Papa}` }, body: JSON.stringify({ ops: demoOps(today) }) })
+  await fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${live.tokens.Papa}` }, body: JSON.stringify({ ops: demoOps(today) }) })
 }, 60_000)
 afterAll(async () => { await closeBrowser(); await live.stop() })
 

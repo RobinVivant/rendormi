@@ -8,7 +8,7 @@ import { HOUR, nightWindow } from '../shared/time.ts'
 import { typed } from '../shared/voices.ts'
 import { wakingAt } from '../shared/wakings.ts'
 
-/** The slice of D1 used here, so the app does not depend on the global Workers types. */
+/** What is asked of the database, whatever stands behind. */
 export interface Statement {
   bind(...values: unknown[]): Statement
   first<T>(): Promise<T | null>

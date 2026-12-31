@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact'
+import { HOME } from './place.ts'
 import { useState } from 'preact/hooks'
 import {
   FOLLOWED, SETTLES, SPOKEN, TAGS, type Entry, type EntryInput, type NoteEntry, type SleepEntry, type Snapshot,
@@ -62,7 +63,7 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
 
   // To read and to send: what was said is there too, in words.
   const told = heard(data), full = told === data ? night : buildNight(date, told.entries, told.days)
-  const text = dailyText(full, location.origin, { cue, spare: !naps })
+  const text = dailyText(full, location.origin + HOME.slice(0, -1), { cue, spare: !naps })
   const share = async () => {
     try {
       if (navigator.share) { await navigator.share({ text }); setSent('Partagé.') }

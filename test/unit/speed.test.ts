@@ -4,7 +4,7 @@ import { project } from '../../src/shared/project.ts'
 import { buildNight, buildNights } from '../../src/shared/nights.ts'
 import { HOUR, addDays, dateOf, inNight, local } from '../../src/shared/time.ts'
 import type { Op, Snapshot } from '../../src/shared/types.ts'
-import { demoOps } from '../demo.ts'
+import { demoOps } from '../../src/shared/demo.ts'
 import { counted } from '../sqlite.ts'
 
 const TODAY = '2027-04-10'

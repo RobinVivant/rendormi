@@ -8,7 +8,7 @@ let s: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => { s = await startServer({ Papa: 'parent', Maman: 'parent', Coach: 'coach', Raccourci: 'tap' }) }, 60_000)
 afterAll(() => s.stop())
 
-const cookie = (who: string) => `dodo=${s.tokens[who]}`
+const cookie = (who: string) => `rendormi=${s.tokens[who]}`
 const ops = async (who: string, ...list: object[]) => {
   const r = await fetch(`${s.url}/api/ops`, { method: 'POST', headers: { cookie: cookie(who) }, body: JSON.stringify({ ops: list }) })
   return { status: r.status, ...((await r.json()) as { results: OpResult[]; state: Snapshot }) }
@@ -18,7 +18,7 @@ const tap = (body: object, headers: Record<string, string>) => fetch(`${s.url}/a
 
 test('no data without a link', async () => {
   expect((await fetch(`${s.url}/api/state`)).status).toBe(401)
-  expect((await fetch(`${s.url}/api/state`, { headers: { cookie: 'dodo=' + 'z'.repeat(43) } })).status).toBe(401)
+  expect((await fetch(`${s.url}/api/state`, { headers: { cookie: 'rendormi=' + 'z'.repeat(43) } })).status).toBe(401)
 })
 
 test('a link opens a session that scripts cannot read', async () => {

@@ -6,7 +6,7 @@ let s: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => { s = await startServer({ Papa: 'parent', Maman: 'parent', Coach: 'coach', Raccourci: 'tap' }) }, 60_000)
 afterAll(async () => { await s.stop() })
 
-const as = (who?: string): Record<string, string> => (who ? { cookie: `dodo=${s.tokens[who]}` } : {})
+const as = (who?: string): Record<string, string> => (who ? { cookie: `rendormi=${s.tokens[who]}` } : {})
 const state = async (who = 'Papa') => (await (await fetch(`${s.url}/api/state`, { headers: as(who) })).json()) as Snapshot & { v: string }
 const op = async (who: string, what: object, id: string = crypto.randomUUID()) => ((await (await fetch(`${s.url}/api/ops`, { method: 'POST', headers: as(who), body: JSON.stringify({ ops: [{ id, at: Date.now(), ...what }] }) })).json()) as { results?: { ok: boolean; message?: string }[] }).results?.[0]
 
@@ -183,17 +183,4 @@ test('the words of a note come from any device, and a correction made later wins
   expect((await write('Papa', '  ', null, now))!.ok).toBe(false)
   expect((await write('Papa', 'x', 'autre', now))!.ok).toBe(false)
   expect(await write('Raccourci', 'x', null, now)).toBeUndefined()
-})
-
-test('the models are only given to those who read the journal', async () => {
-  const path = `${Bun.env.TMPDIR ?? '/tmp'}/dodo-piece-${Date.now()}`
-  await Bun.write(path, 'morceau')
-  expect(await s.store('engine/fr-abc/0', path)).toBe(0)
-  await Bun.file(path).delete()
-  const get = (who?: string, key = 'fr-abc/0') => fetch(`${s.url}/api/engines/${key}`, { headers: as(who) })
-  const r = await get('Coach')
-  expect([r.status, r.headers.get('cache-control'), await r.text()]).toEqual([200, 'no-store', 'morceau'])
-  expect((await get()).status).toBe(401)
-  expect((await get('Raccourci')).status).toBe(401)
-  expect((await get('Papa', 'fr-abc/9')).status).toBe(404)
 })
