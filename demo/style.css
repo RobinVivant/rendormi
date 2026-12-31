@@ -28,9 +28,16 @@ footer button { min-height: 44px; padding: 0; border: 0; background: none; font:
   header, footer { padding-inline: 0; } header p { display: block; flex: 1; } footer { margin: 0; } footer span { display: inline; }
   nav { display: none; }
   main { display: flex; justify-content: center; gap: 18px; }
-  figure { position: static; gap: 10px; } .cabinet { flex: 1; max-width: 88rem; } .parent { flex: 0 0 386px; }
+  figure { position: static; gap: 10px; justify-content: center; } .cabinet { flex: 1; max-width: 88rem; } .parent { flex: 0 0 406px; }
   figcaption { display: block; font-weight: 650; color: var(--soft); }
   iframe { border: 1px solid var(--line); border-radius: 26px; }
+  /* The size of an iPhone, 390 by 844 inside its rim, and a computer's window beside it: a taller page leaves room around them. */
+  iframe { max-height: 860px; }
   .parent iframe { border: 8px solid var(--rim); border-radius: 44px; }
+}
+/* A screen stood on its side: the computer's window keeps its shape, and the phone goes below. */
+@media (min-width: 60rem) and (min-height: 100rem) and (max-aspect-ratio: 7/10) {
+  main { flex-direction: column; align-items: center; } .cabinet { flex: none; width: 100%; } .cabinet iframe { flex: none; aspect-ratio: 16 / 10; }
+  .parent { flex: 0 1 894px; min-height: 0; width: 406px; }
 }
 @media (prefers-reduced-motion: reduce) { figure { transition: none; } }
