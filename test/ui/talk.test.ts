@@ -234,8 +234,8 @@ test('wherever a parent writes, they can speak instead', async () => {
   // Changing one's mind sends nothing.
   await page.locator('.adds').getByRole('button', { name: 'Remarque' }).click()
   await say(form, 1)
-  await form.getByRole('button', { name: 'Annuler' }).click()
-  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  // Both at once: what was dropped does not leave an empty « Note vocale » behind.
+  await form.evaluate((f) => { for (const name of ['Annuler', 'Enregistrer']) [...f.querySelectorAll('button')].find((b) => b.textContent === name)!.click() })
   await form.getByText('La remarque est vide.').waitFor()
   expect((await state()).voices).toHaveLength(s.voices.length)
   expect(errors).toEqual([])

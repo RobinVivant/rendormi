@@ -251,7 +251,7 @@ export function useHeld() {
     clips: () => clips.current, set, any,
     recording: (stop: (() => Promise<void>) | null) => { live.current = stop; draw((n) => n + 1) },
     /** Someone who saves while still recording means to keep it. */
-    finish: () => live.current?.() ?? Promise.resolve(),
+    finish: async () => { await live.current?.(); live.current = null },
     leave: (go: () => void) => () => { if (!any() || confirm('Abandonner la note vocale ?')) go() },
     send: (about: string) => { for (const c of clips.current) sendVoice(c.blob, c.seconds, about); set([]) },
   }
