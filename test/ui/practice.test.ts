@@ -153,3 +153,18 @@ test('she tries a parent’s link in her own browser, and finds her own view aga
     expect(errors).toEqual([])
   } finally { await context.close(); await own.stop() }
 }, 40_000)
+
+test('a new version is offered only when it is newer than hers', async () => {
+  // What the site said this morning is kept for half a day: right after an update, it is older than the app itself.
+  const offered = async (said: string) => {
+    const site = Bun.serve({ port: 0, fetch: () => new Response(said) }), own = await startBox({ INSTALLER: `http://localhost:${site.port}` }), { page, errors, context } = await phone()
+    try {
+      await page.goto(`${own.origin}/#c=${own.code}`)
+      await page.getByText('Ajoute ta première famille').waitFor()
+      const seen = await page.getByText('Une nouvelle version est prête').count()
+      expect(errors).toEqual([])
+      return seen
+    } finally { await context.close(); await own.stop(); await site.stop(true) }
+  }
+  expect(await Promise.all([offered('0.0.9'), offered('0.10.0')])).toEqual([0, 1])
+}, 40_000)

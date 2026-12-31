@@ -72,7 +72,7 @@ test('she makes her access from her app, and rendormi.com opens it on another de
   expect(await again(proof)).toBe(401)
   // This browser knows the way from now on.
   await two.page.goto(site.origin)
-  expect(await two.page.getByRole('link', { name: 'Mon app' }).getAttribute('href')).toBe(box.origin)
+  expect(await two.page.getByRole('link', { name: 'Mon app', exact: true }).getAttribute('href')).toBe(box.origin)
   await two.page.goto(`${site.origin}/connexion`)
   await two.page.getByRole('link', { name: 'Ouvrir mon app' }).click()
   await two.page.getByRole('heading', { name: 'Le cabinet' }).waitFor()

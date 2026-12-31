@@ -131,6 +131,27 @@ test('one licence, one account: installed, updated without being asked, and refu
   expect(cf.accounts.get('camille')!.scripts.size).toBe(1)
 }, 30_000)
 
+test('the first page is told whether a licence already has its app, and nothing about one that no longer opens', async () => {
+  const told = async (licence: string) => (await send('/licence', { licence })).json()
+  const { licence } = await book({ note: 'Pilote' }) as { licence: string }, { number } = (await book() as Desk).licences[0]!
+  expect([await told('RDM-ABC'), await told('RDM-00000-00000-00000-00000-00000'), await told(licence)]).toEqual([{}, {}, { installed: false }])
+  // Tied to an account, but nothing was put there: it is not installed.
+  cf.open('demenage', 'jeton-d')
+  cf.state.errors = [{ on: '/workers/scripts/', status: 500, code: 10013 }]
+  expect((await installs({ practice: 'Camille', licence }, 'demenage', 'jeton-d')).link).toBeUndefined()
+  expect(await told(licence)).toEqual({})
+  cf.state.errors = []
+  await installs({ practice: 'Camille', licence }, 'demenage', 'jeton-d')
+  const there = await told(licence)
+  expect(there).toEqual({ installed: true, name: 'Camille', origin: expect.stringMatching(/^https:\/\/rendormi\.[a-z0-9-]+\.workers\.dev$/), old: false })
+  await book({ number, forget: true })
+  expect(await told(licence)).toEqual({})
+  await installs({ update: true }, 'demenage', 'jeton-d')
+  expect(await told(licence)).toMatchObject({ installed: true })
+  await book({ number, end: true })
+  expect(await told(licence)).toEqual({})
+})
+
 test('a way back that is not hers, or used twice, installs nothing', async () => {
   const { licence } = await book({ note: 'Pilote' }) as { licence: string }
   expect((await authorize({ practice: 'Camille', licence }, 'mine', 'jeton', 'voyage=autre')).where).toBe('/?refus=1')

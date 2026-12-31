@@ -6,6 +6,7 @@ import { AS_HER, keyOf, markHers } from './place.ts'
 
 /** The consultant's first page: her families, those who wrote since her last visit first. */
 interface Family { id: string; child: string; parents: string[]; at: number; last: number | null; night: boolean }
+/** `latest`: a version newer than this one, if there is one. */
 interface Practice { name: string; version: string; latest: string | null; installer: string | null; access: boolean; families: Family[] }
 interface Link { person: string; url: string }
 
@@ -191,7 +192,7 @@ export function PracticePage() {
   return (
     <>
       <header class="top"><Mark /><h1>{name}</h1>{offline && <p class="net" role="status">Hors ligne</p>}</header>
-      {update && latest && latest !== version && <p class="notice" role="status">Une nouvelle version est prête. <a class="pill" href={update}>Mettre à jour</a></p>}
+      {update && latest && <p class="notice" role="status">Une nouvelle version est prête. <a class="pill" href={update}>Mettre à jour</a></p>}
       {installer && !data.access && <p class="notice" role="status"><span>Retrouve ton app depuis rendormi.com, avec ton visage ou ton empreinte.</span> <button type="button" class="pill" onClick={makeAccess}>Créer mon accès</button></p>}
       <main class={`board practice ${families.length ? 'some' : ''}`}>
         <div>
@@ -216,7 +217,7 @@ export function PracticePage() {
           <p class="hint" role="status">{alone}</p>
           <h3>Version {version}</h3>
           <p>L’app et les données sont sur ton compte Cloudflare, dans l’Union européenne. Personne d’autre n’y a accès.</p>
-          {update && <a class="pill" href={update}>Mettre à jour</a>}
+          {update && (latest ? <a class="pill" href={update}>Mettre à jour</a> : <p>Quand une nouvelle version sort, un bouton apparaît ici.</p>)}
           <h3>Cet appareil</h3>
           <button type="button" class="pill danger" onClick={() => { if (confirm('Se déconnecter de cet appareil ? Il faudra un nouveau lien d’ouverture.')) void ask('device', 'DELETE').then((r) => { if (!r.ok && r.status !== 401) return setAlone(FAILED); for (const f of families) forget(f.id); markHers(false); setOut('') }, () => setAlone(FAILED)) }}>Se déconnecter</button>
           <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels et les modèles utilisés, et leurs licences</a></p>

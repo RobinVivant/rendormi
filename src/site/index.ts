@@ -38,6 +38,10 @@ export default {
     if (route === 'GET /version') return new Response(VERSION, { headers: HEADERS })
     if (route === 'GET /possible') return json({ account: clientOf(env) !== null, sale: saleOf(env), trial: Boolean(env.TRIAL), price: Number(env.PRICE), seller: env.SELLER ?? null, contact: env.CONTACT ?? null })
 
+    if (route === 'POST /licence') {
+      const licence = readLicence((await body(r))?.licence)
+      return json(licence && await sales().home(licence) || {})
+    }
     if (route === 'POST /commence') {
       const asked = await body(r)
       const practice = typeof asked?.practice === 'string' ? asked.practice.trim().slice(0, 40) || undefined : undefined

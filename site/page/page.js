@@ -8,6 +8,9 @@ const query = new URLSearchParams(location.search)
 /** The address of an app already installed, when she comes from it to update. */
 const origin = query.get('maj')
 let sale = 'fermée', account = false, trial = false
+/** Her app, when she already has one: known by this browser, or by what the licence it keeps has already opened. */
+let home = placeOf(kept.get('adresse') ?? '') ? { origin: kept.get('adresse'), name: kept.get('nom') } : null
+const TITLE = [el('title').innerHTML, el('lead').textContent]
 
 function stuck({ message, code }) {
   el('why').textContent = message
@@ -90,10 +93,23 @@ addEventListener('pageshow', () => { el('buy').disabled = el('keep-buy').disable
 
 /** What can be done from here, given what she has. */
 function offer(typing = false) {
-  const mine = kept.get('licence')
+  const mine = kept.get('licence'), here = Boolean(home) && !origin && !typing
   const ready = Boolean(origin || mine || typing)
-  el('mine').hidden = !mine || Boolean(origin)
-  el('mine-code').textContent = mine ?? ''
+  el('chez').hidden = !here
+  el('form').hidden = here
+  if (!origin) {
+    el('title').innerHTML = here ? 'Votre app est <em>déjà installée.</em>' : TITLE[0]
+    el('lead').textContent = here ? `${home.name ? `«\u00a0${home.name}\u00a0»` : 'Elle'} est sur votre compte Cloudflare, avec vos familles.` : TITLE[1]
+  }
+  if (here) {
+    el('chez-ouvre').href = home.origin
+    el('chez-maj').hidden = !home.old
+    el('chez-va').href = `/?maj=${encodeURIComponent(home.origin)}`
+    el('chez-licence').hidden = !mine
+  }
+  if (home) { el('chez-moi').href = home.origin; el('chez-moi').textContent = 'Mon app' }
+  el('mine').hidden = !mine || Boolean(origin) || typing || here
+  for (const code of document.querySelectorAll('.mine code')) code.textContent = mine ?? ''
   el('licence-field').hidden = !typing
   el('licence').required = typing
   el('own').hidden = !ready
@@ -116,8 +132,8 @@ function offer(typing = false) {
     : account ? 'Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». L’autorisation est rendue dès que c’est fini.'
     : 'Pas encore ouvert : il faut d’abord enregistrer cette page auprès de Cloudflare.'
 }
-el('have').addEventListener('click', () => { offer(true); el('licence').focus() })
-el('copy').addEventListener('click', () => void navigator.clipboard.writeText(kept.get('licence') ?? '').then(() => { el('copy').textContent = 'Copiée' }, () => { el('copy').textContent = 'Sélectionnez-la pour la copier' }))
+for (const id of ['have', 'chez-autre']) el(id).addEventListener('click', () => { offer(true); el('licence').focus() })
+for (const b of document.querySelectorAll('.copy')) b.addEventListener('click', () => void navigator.clipboard.writeText(kept.get('licence') ?? '').then(() => { b.textContent = 'Copiée' }, () => { b.textContent = 'Sélectionnez-la pour la copier' }))
 
 el('form').addEventListener('submit', async (e) => {
   e.preventDefault()
@@ -159,8 +175,6 @@ if (paid === 'inconnu' && /^[A-Z0-9]{10,40}$/.test(query.get('achat') ?? '')) {
 }
 if (kept.get('nom')) el('practice').value = kept.get('nom')
 if (kept.get('email')) el('email').value = kept.get('email')
-// Already known here: one press, and she is in her app.
-if (placeOf(kept.get('adresse') ?? '')) { el('chez-moi').href = kept.get('adresse'); el('chez-moi').textContent = 'Mon app' }
 if (origin) {
   el('title').innerHTML = 'Une nouvelle version, <em>rien à perdre.</em>'
   el('lead').textContent = 'Vos familles, leurs journaux et votre adresse restent en place. Si la nouvelle version ne démarre pas, l’ancienne revient toute seule.'
@@ -172,6 +186,14 @@ void fetch('/possible').then((r) => r.json()).then((p) => {
   if (p.contact) { el('contact').href = `mailto:${p.contact}`; el('contact').hidden = false }
   for (const x of document.querySelectorAll('.price')) x.textContent = `${p.price} €`
   if (sale === 'essai') { el('notice').hidden = false; el('notice').textContent ||= 'Paiement d’essai : aucun argent n’est pris.' }
+  offer(!el('licence-field').hidden)
+}, () => undefined)
+
+// The licence knows better than this browser: already used, it leads to her app. Still free, it is there to install one.
+if (kept.get('licence') && !origin) void post('/licence', { licence: kept.get('licence') }).then((l) => {
+  if (l.installed === undefined || l.installed && !placeOf(l.origin)) return
+  if (l.installed && !home) { kept.set('adresse', l.origin); kept.set('nom', l.name) }
+  home = l.installed ? { origin: home?.origin ?? l.origin, name: l.name || home?.name, old: l.old } : null
   offer(!el('licence-field').hidden)
 }, () => undefined)
 

@@ -89,6 +89,15 @@ export class Sales extends DurableObject<Env> {
     const l = this.#licence('hash', hash)!
     return l.ended || await this.#refunded(l) ? 'ended' : null
   }
+  /** Where this licence already lives: whoever holds it is led to her app, not to a second installation.
+   * Nothing for one that has ended, nor when we cannot tell: tied to an account, but the installation stopped on the way, or she asked to be forgotten. */
+  async home(licence: string): Promise<{ installed: false } | { installed: true; name: string; origin: string; old: boolean } | null> {
+    const l = this.#licence('hash', print(licence))
+    if (!l || l.ended) return null
+    if (!l.account) return { installed: false }
+    const app = this.#sql.exec<{ name: string; origin: string; version: string }>('SELECT name, origin, version FROM practices WHERE account = ?', l.account).toArray()[0]
+    return app ? { installed: true, name: app.name, origin: app.origin, old: app.version !== VERSION } : null
+  }
   /** May the app be on this account? The first installation ties the licence to it, and nothing is asked again for updates. */
   async open(account: string, licence: string | null): Promise<Refused | null> {
     const here = print(account), known = this.#licence('account', here)

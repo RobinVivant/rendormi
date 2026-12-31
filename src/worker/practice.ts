@@ -128,9 +128,11 @@ export class Practice extends DurableObject<PracticeEnv> {
 
     if (route === 'GET /api/practice') {
       const rows = this.#sql.exec<Row>('SELECT * FROM families ORDER BY at').toArray()
-      const [latest, families] = await Promise.all([this.#latest(), Promise.all(rows.map(async (f) => ({
+      const [said, families] = await Promise.all([this.#latest(), Promise.all(rows.map(async (f) => ({
         id: f.id, child: f.child, parents: JSON.parse(f.parents) as string[], at: f.at, ...await european(this.env.FAMILY, f.id, this.env).glance(),
       })))])
+      // The site was asked up to half a day ago: just after an update, its answer is older than the app, and nothing is to be offered.
+      const latest = said && said.localeCompare(VERSION, 'en', { numeric: true }) > 0 ? said : null
       return json({ name: this.#name(), version: VERSION, latest, installer: this.env.INSTALLER ?? null, access: this.#sql.exec('SELECT 1 FROM passes LIMIT 1').toArray().length > 0, families })
     }
     if (route === 'POST /api/device') {
