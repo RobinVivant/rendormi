@@ -49,7 +49,9 @@ export function journalLines(entries: Entry[]): Line[] {
     return { key: w.ids[0]!, at: w.start, what: 'Réveil', detail: [[span, names(w.how, SETTLES), w.mood && MOODS[w.mood].toLowerCase()].filter(Boolean).join(', '), w.text].filter(Boolean).join(' · '), waking: w }
   })
   const others = entries.filter((e) => e.kind !== 'wake' && !isEmptyNote(e)).map((e): Line => ({ key: e.id, at: e.start, entry: e, ...describe(e) }))
-  return [...wakings, ...others].sort((a, b) => a.at - b.at)
+  // At the same minute he wakes up, drinks, then falls asleep.
+  const turn = (l: Line) => l.waking ? 0 : l.entry?.kind === 'food' ? 1 : 2
+  return [...wakings, ...others].sort((a, b) => a.at - b.at || turn(a) - turn(b))
 }
 
 /** One point of the thread. A press corrects its `line`, or opens the plan or the document whose id is `opens`. */

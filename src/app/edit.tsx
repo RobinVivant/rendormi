@@ -4,9 +4,9 @@ import {
   AMOUNTS, MEALS, MOODS, SETTLES, SPOKEN, TAGS,
   type Amount, type Entry, type EntryInput, type EntryKind, type FoodEntry, type Meal, type Mood, type Settle, type Tag,
 } from '../shared/types.ts'
-import { addDays, dateOf, exists, hm, inNight, instant, nightOf } from '../shared/time.ts'
+import { HOUR, addDays, dateOf, exists, hm, inNight, instant, nightOf } from '../shared/time.ts'
 import { send, useStore, write } from './store.ts'
-import { mlOf, onlyQuantity } from '../shared/milk.ts'
+import { bottleOf, bottleWith, isTold, mlOf, onlyQuantity } from '../shared/milk.ts'
 import { bareMilk } from '../shared/tap.ts'
 import { editWaking, readWakings, type Waking } from '../shared/wakings.ts'
 import type { Line } from '../shared/timeline.ts'
@@ -46,7 +46,7 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
   const [amount, setAmount] = useState<Amount | null>(d.amount ?? null)
   // Quantities used to be written in the text: they move to their own field.
   const drunk = entry?.kind === 'food' ? mlOf(entry) : null
-  const [ml, setMl] = useState(drunk ? String(drunk) : '')
+  const [ml, setMl] = useState<string | null>(null)
   const [text, setText] = useState(drunk && onlyQuantity(d.text) ? '' : typed(d.text))
   const [mood, setMood] = useState<Mood | null>(d.mood ?? null)
   const [temp, setTemp] = useState(d.temp ? String(d.temp).replace('.', ',') : '')
@@ -55,19 +55,28 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
   const [error, setError] = useState('')
   const [sure, ask] = useState(false)
 
+  // A time left as it was keeps its seconds, so writing a note changes nothing else.
+  const at = (h: string, was?: number | null) =>
+    was && date === date0 && h === hm(was) ? was : isNight ? inNight(date, h) : instant(date, h)
+  const slept = kind === 'sleep' || kind === 'wake'
+  const from = start ? at(start, entry?.start) : undefined, to = end ? at(end, entry?.end) : undefined
+  const asleep = kind === 'wake' ? to ?? (from && from + HOUR) : from
+  const bottle = slept && asleep ? bottleWith(data?.entries ?? [], [id], asleep, kind === 'wake' ? from : undefined) : undefined
+  /** The one told here, which goes with this sleep. */
+  const told = bottle?.id === bottleOf(id) ? bottle : undefined
+  const milky = slept ? how.includes('lait') : kind === 'food' && meal === 'lait'
+  const poured = ml ?? String((slept ? bottle && mlOf(bottle) : drunk) ?? '')
+
   const save = () => {
     // Left blank on purpose: the parent only knows when he fell back asleep.
     const unknownStart = kind === 'wake' && !start && Boolean(end)
     if (!start && !unknownStart) return setError(kind === 'wake' ? 'Il manque au moins une heure.' : 'Il manque l’heure de début.')
-    // A time left as it was keeps its seconds, so writing a note changes nothing else.
-    const at = (h: string, was?: number | null) =>
-      was && date === date0 && h === hm(was) ? was : isNight ? inNight(date, h) : instant(date, h)
     const e = end ? at(end, entry?.end) : null
     const s = start ? at(start, entry?.start) : e!
     if ((start && !exists(s, start)) || (e !== null && !exists(e, end))) return setError(NO_SUCH_TIME)
     if (e !== null && e < s) return setError('La fin est avant le début.')
     if (s > Date.now() + 60_000) return setError('Cette heure n’est pas encore passée.')
-    const quantity = kind === 'food' && meal === 'lait' && ml.trim() ? mlIn(ml.trim()) : undefined
+    const quantity = milky && poured.trim() ? mlIn(poured.trim()) : undefined
     if (quantity === null) return setError(NOT_ML)
     const degrees = kind === 'note' && temp.trim() ? Number(temp.trim().replace(',', '.').replace(/\s*°?\s*c?$/i, '')) : undefined
     if (degrees !== undefined && !(degrees >= 5 && degrees <= 40)) return setError('La température est un nombre, par exemple 19.')
@@ -83,6 +92,8 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
     // The press was made on the spot, so its time is the right one unless another was typed.
     if (pressed) write({ ...next, start: start === hm(start0) && date === date0 ? pressed.start : s }, pressed)
     else write(next, entry)
+    if (slept && milky) pour(bottle, quantity, { id, start: s, was: entry?.start, place: isNight ? undefined : place })
+    else if (told) send({ type: 'entry.delete', entryId: told.id })
     held.send(pressed?.id ?? id)
     close()
   }
@@ -92,7 +103,7 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
     // « Levé » is one end of the night: taking it back must not take the whole night with it.
     if (ended) write({ ...ended, end: null, data: { ...ended.data, mood: undefined } }, ended)
     else if (night && !sure) return ask(true)
-    else send({ type: 'entry.delete', entryId: entry!.id })
+    else send(...[entry!.id, ...(told ? [told.id] : [])].map((entryId) => ({ type: 'entry.delete' as const, entryId })))
     close()
   }
   const title = kind === 'sleep' ? (d.type === 'nuit' ? 'Nuit' : 'Sieste') : TITLES[kind]
@@ -108,13 +119,14 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
           {(kind === 'sleep' || kind === 'wake') && <label class="field"><span>{kind === 'wake' ? 'Rendormi' : isNight ? 'Levé' : 'Réveillé'}</span>
             <input type="time" value={end} onInput={(e) => setEnd(e.currentTarget.value)} /></label>}
         </div>
-        {(kind === 'sleep' || kind === 'wake') && <><h3>Endormi comment ?</h3><Chips label="Endormi comment" options={SETTLES} value={how} onChange={setHow} /></>}
+        {slept && <><h3>Endormi comment ?</h3><Chips label="Endormi comment" options={SETTLES} value={how} onChange={setHow} />
+          {milky && <Quantity milk={bottle} value={poured} onInput={setMl} />}</>}
         {kind === 'wake' && <><h3>Il était comment ?</h3><MoodChips value={mood} onChange={setMood} /></>}
         {kind === 'sleep' && end && <><h3>Réveillé comment ?</h3><MoodChips label="Réveillé comment" value={mood} onChange={setMood} /></>}
         {kind === 'food' && <>
           <Choice label="Repas" options={MEALS} value={meal} onChange={setMeal} />
           {meal === 'lait'
-            ? <label class="field wide"><span>Quantité bue, en ml</span><input type="text" inputMode="numeric" autocomplete="off" placeholder="120" value={ml} onInput={(e) => setMl(e.currentTarget.value)} /></label>
+            ? <Quantity value={poured} onInput={setMl} />
             : <><h3>Appétit</h3><Choice label="Appétit" options={AMOUNTS} value={amount} onChange={setAmount} /></>}
         </>}
         {kind === 'note' && <Chips label="Contexte" options={TAGS} value={tags} onChange={setTags} />}
@@ -124,7 +136,7 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
         {kind === 'note' && <label class="field wide"><span>Température de la chambre, en °C (facultatif)</span><input type="text" inputMode="decimal" autocomplete="off" placeholder="19" value={temp} onInput={(e) => setTemp(e.currentTarget.value)} /></label>}
         {!isNight && <Choice label="Lieu" options={{ maison: 'Maison', creche: 'Crèche' }} value={place} onChange={setPlace} />}
         <p class="error" role="alert">{error}</p>
-        {sure && night && <p class="hint" role="alert">Toute la nuit sera effacée : le coucher de {hm(night.start)}{night.end !== null && ` et le lever de ${hm(night.end)}`}.</p>}
+        {sure && night && <p class="hint" role="alert">Toute la nuit sera effacée : le coucher de {hm(night.start)}{told && (night.end === null ? ' et son lait' : ', son lait')}{night.end !== null && ` et le lever de ${hm(night.end)}`}.</p>}
         <div class="actions">
           {/* Keys, so no button turns into another under the finger. A double press on « Supprimer » lands on « Garder ». */}
           {sure ? <>
@@ -146,19 +158,47 @@ const TELL = 'Comment ça s’est passé ?', TOLD = 'Rendormi dans les bras, pui
 export const MoodChips = ({ label = 'Il était comment', value, onChange }: { label?: string; value: Mood | null; onChange: (m: Mood | null) => void }) =>
   <Chips label={label} options={MOODS} value={value ? [value] : []} onChange={(m) => onChange(m.at(-1) ?? null)} />
 
-/** How much was drunk at night: the press only took the time. */
-export function MilkField({ milk }: { milk: FoodEntry }) {
+/** Which bottle is asked about: one noted by itself says its time. */
+const quantityOf = (milk?: FoodEntry) => milk && !isTold(milk) ? `Lait de ${hm(milk.start)}, en ml` : 'Quantité bue, en ml'
+const Quantity = ({ milk, value, onInput }: { milk?: FoodEntry; value: string; onInput: (s: string) => void }) =>
+  <label class="field wide"><span>{quantityOf(milk)}</span><input type="text" inputMode="numeric" autocomplete="off" placeholder="120" value={value} onInput={(e) => onInput(e.currentTarget.value)} /></label>
+
+/** What a bottle goes with. `was`: when that began, before it was corrected. */
+interface With { id: string; start: number; was?: number; place?: 'maison' | 'creche' }
+/** Writes how much on the bottle already noted, or on a new one. That one is gone once its quantity is taken back. */
+function pour(milk: FoodEntry | undefined, ml: number | undefined, { id, start, was, place }: With) {
+  if (!milk) { if (ml) write({ id: bottleOf(id), kind: 'food', start, end: null, data: { meal: 'lait', ml, place } }) }
+  else if (!ml && isTold(milk)) send({ type: 'entry.delete', entryId: milk.id })
+  else if (ml !== (mlOf(milk) ?? undefined) || milk.start === was)
+    write({ ...milk, start: milk.start === was ? start : milk.start, data: { ...milk.data, ml, text: onlyQuantity(milk.data.text) ? undefined : milk.data.text } }, milk)
+}
+/** The beginning was corrected: the bottle told with it follows. */
+export function carry(entries: Entry[], ids: string[], was: number, start: number) {
+  const own = entries.find((e) => ids.some((id) => e.id === bottleOf(id)))
+  if (own?.start === was) write({ ...own, start }, own)
+}
+/** Milk is no longer said to have helped: the bottle told there goes too. A quantity still under the finger is saved first, so it cannot come back after. */
+export function spill(ids: string[]) {
+  (document.activeElement as HTMLElement | null)?.blur()
+  send(...ids.map((id) => ({ type: 'entry.delete' as const, entryId: bottleOf(id) })))
+}
+
+/** How much was drunk: a press at night only took the time, and « Lait » only says that it helped. `goes`: where a first quantity is kept. */
+export function MilkField({ milk, goes }: { milk?: FoodEntry; goes?: With }) {
   const [error, setError] = useState('')
   return <>
-    <Kept label={`Lait de ${hm(milk.start)}, en ml`} value={String(mlOf(milk) ?? '')} placeholder="120" onCommit={(s) => {
+    <Kept label={quantityOf(milk)} value={String((milk && mlOf(milk)) ?? '')} placeholder="120" onCommit={(s) => {
       const ml = s ? mlIn(s) : undefined
       if (ml === null) return setError(NOT_ML)
       setError('')
-      write({ ...milk, data: { ...milk.data, ml, text: onlyQuantity(milk.data.text) ? undefined : milk.data.text } }, milk)
+      pour(milk, ml, goes ?? milk!)
     }} />
     {error && <p class="error" role="alert">{error}</p>}
   </>
 }
+/** The bottle of a waking. */
+export const wakingBottle = (w: Waking, entries: Entry[]) =>
+  w.how.includes('lait') ? bottleWith(entries, w.ids, w.end ?? w.start + HOUR, w.startKnown ? w.start : undefined) : undefined
 
 /** The nursery's handover sheet, copied in one go. */
 export function CrecheSheet({ date: initial, onClose: close }: { date: string; onClose: () => void }) {
@@ -233,7 +273,9 @@ export function WakingForm({ waking: w, entries, night, onGone, asked, children 
     if (Math.max(c.start ?? 0, c.end ?? 0) > Date.now() + 60_000) return setError('Cette heure n’est pas encore passée.')
     setError('')
     send(...editWaking(w, entries, c).map(({ entry, set }) => ({ type: 'entry.patch' as const, entryId: entry.id, kind: entry.kind, set })))
+    if (c.start !== undefined) carry(entries, w.ids, w.start, c.start)
   }
+  const milky = w.how.includes('lait')
   const timed = (field: 'start' | 'end') => (h: string) => {
     const ts = inNight(night, h)
     if (exists(ts, h)) change({ [field]: ts })
@@ -246,14 +288,15 @@ export function WakingForm({ waking: w, entries, night, onGone, asked, children 
         <TimeField label="Réveillé" value={w.startKnown ? w.start : null} onCommit={timed('start')} />
         <TimeField label="Rendormi" value={w.end} onCommit={timed('end')} />
       </div>
-      <h3>Rendormi comment ?</h3><Chips label="Rendormi comment" options={SETTLES} value={w.how} onChange={(how) => change({ how })} />
+      <h3>Rendormi comment ?</h3><Chips label="Rendormi comment" options={SETTLES} value={w.how} onChange={(how) => { if (milky && !how.includes('lait')) spill(w.ids); change({ how }) }} />
+      {milky && <MilkField milk={wakingBottle(w, entries)} goes={{ id: w.ids[0]!, start: w.start }} />}
       <h3>Il était comment ?</h3><MoodChips value={w.mood ?? null} onChange={(mood) => change({ mood })} />
       <Kept label={TELL} placeholder={TOLD} rows={2} value={w.text ?? ''} onCommit={(text) => change({ text })} />
       <Say about={w.ids} />
       {error && <p class="error" role="alert">{error}</p>}
       <div class="row-actions">
         {children}
-        <button type="button" class="quiet" onClick={() => { send(...w.ids.map((entryId) => ({ type: 'entry.delete' as const, entryId }))); onGone?.() }}>Supprimer</button>
+        <button type="button" class="quiet" onClick={() => { if (milky) spill(w.ids); send(...w.ids.map((entryId) => ({ type: 'entry.delete' as const, entryId }))); onGone?.() }}>Supprimer</button>
       </div>
     </article>
   )

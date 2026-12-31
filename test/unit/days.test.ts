@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { buildDays, milkTotal } from '../../src/shared/days.ts'
 import { buildNights, type Night } from '../../src/shared/nights.ts'
-import { milkWords, mlOf, onlyQuantity } from '../../src/shared/milk.ts'
+import { bottleOf, bottleWith, milkWords, mlOf, onlyQuantity } from '../../src/shared/milk.ts'
 import { HOUR, MIN, addDays, inNight, instant } from '../../src/shared/time.ts'
 import { describe as say, entryPoints, noteWords } from '../../src/shared/timeline.ts'
 import { dailyText, wakingLine } from '../../src/shared/summary.ts'
@@ -111,4 +111,31 @@ test('a quantity written in the words is not repeated beside them', () => {
   expect(words({ ml: 110, text: '110 ml (fin de son bib)' })).toEqual({ ml: null, text: '110 ml (fin de son bib)' })
   expect(words({ ml: 90, text: 'Bu lentement' })).toEqual({ ml: 90, text: 'Bu lentement' })
   expect(words({ ml: 90, text: '110 ml préparés' })).toEqual({ ml: 90, text: '110 ml préparés' })
+})
+
+test('the bottle he fell asleep with counts with the day, and is not a milk of the night', () => {
+  const slept = night(D, '20:10', '06:40'), told: FoodEntry = { ...milk(D, '20:10', { ml: 120 }), id: bottleOf(slept.id) }
+  const all = [night(Y, '19:30', '07:00'), slept, told, milk(T, '03:00', { ml: 90 })]
+  expect(days(all, later)).toMatchObject({ milk: { ml: 210, bottles: 2 }, nightMilk: { ml: 90, bottles: 1 } })
+  const n = buildNights(D, D, all, [])[0]!
+  expect(n.nightMilks.map((m) => m.data.ml)).toEqual([90])
+  expect(dailyText(n)).toContain('- 20:10 Lait, 120 ml')
+  // At the same minute, the bottle comes before the sleep, in whatever order they were kept.
+  for (const kept of [[slept, told], [told, slept]]) expect(entryPoints(kept).map((p) => p.what).slice(0, 2)).toEqual(['Lait', 'Endormi pour la nuit'])
+  const woke: Entry = { ...base(), kind: 'wake', start: inNight(D, '02:00'), end: inNight(D, '02:30'), data: { how: ['lait'] } }, given = { ...told, start: woke.start }
+  for (const kept of [[woke, given], [given, woke]]) expect(entryPoints(kept).map((p) => p.what)).toEqual(['Réveil', 'Lait'])
+})
+
+test('which bottle he fell asleep with', () => {
+  const at = instant(D, '20:10'), told = (of: string, h: string): FoodEntry => ({ ...milk(D, h, { ml: 60 }), id: bottleOf(of) })
+  const early = milk(D, '18:30'), near = milk(D, '19:45'), dinner: Entry = { ...milk(D, '20:00'), data: { meal: 'diner' } }
+  expect(bottleWith([early, dinner], ['s'], at)).toBeUndefined()
+  expect(bottleWith([early, near, dinner], ['s'], at)).toBe(near)
+  // What was told there wins over any other, and what was told of another sleep is never taken for this one.
+  const own = told('s', '15:00')
+  expect(bottleWith([near, own], ['s'], at)).toBe(own)
+  expect(bottleWith([told('nap', '19:50')], ['s'], at)).toBeUndefined()
+  // From a waking on, nothing given before it.
+  expect(bottleWith([near], ['w'], at, instant(D, '20:00'))).toBeUndefined()
+  expect(bottleWith([near], ['w'], at, instant(D, '19:50'))).toBe(near)
 })

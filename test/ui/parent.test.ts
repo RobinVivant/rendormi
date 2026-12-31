@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Page } from 'playwright'
-import { addDays, dateOf, inNight, instant } from '../../src/shared/time.ts'
+import { addDays, dateOf, hm, inNight, instant } from '../../src/shared/time.ts'
 import type { Snapshot } from '../../src/shared/types.ts'
 import { startServer } from '../server.ts'
 import { closeBrowser, phone, shot } from '../phone.ts'
@@ -429,6 +429,154 @@ test('taking back « Levé » keeps the night, and deleting the night asks first
   await sheet.getByRole('button', { name: 'Oui, supprimer' }).click()
   await sheet.waitFor({ state: 'detached' })
   await holds([])
+  expect(errors).toEqual([])
+  await context.close()
+}, 30_000)
+
+test('« Lait » asks how much, and that bottle counts once with the others', async () => {
+  const day = addDays(lastNight, -30)
+  const { context, page, errors } = await phone({ serviceWorkers: 'block' })
+  const at = (hhmm: string) => page.clock.setFixedTime(inNight(day, hhmm))
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  /** The bottles the server ends up holding. */
+  const holds = async (want: [string, number | undefined][]) => {
+    const milks = async () => ((await (await fetch(`${live.url}/api/state`, { headers: { cookie: `rendormi=${live.tokens.Papa}` } })).json()) as Snapshot).entries
+      .flatMap((e) => e.kind === 'food' && Math.abs(e.start - inNight(day, '20:10')) < 12 * 3600e3 ? [[hm(e.start), e.data.ml]] : [])
+    for (let i = 0; i < 40 && JSON.stringify(await milks()) !== JSON.stringify(want); i++) await Bun.sleep(50)
+    expect(await milks()).toEqual(want)
+  }
+  await at('20:10')
+  await page.goto(`${live.url}/#k=${live.tokens.Papa}`)
+  await button('Il s’endort').click()
+  await page.getByText('La nuit est en cours').waitFor()
+  await at('20:16')
+  await button('Voir la journée').click()
+  await button('Ouvrir Le fil').click()
+  const thread = page.getByRole('dialog', { name: 'Le fil' }), sheet = page.getByRole('dialog', { name: 'Nuit', exact: true })
+  const open = async () => { await thread.getByRole('button', { name: /Endormi pour la nuit.*En cours/i }).first().click(); await sheet.waitFor() }
+  const how = sheet.getByRole('group', { name: 'Endormi comment' }), much = sheet.getByRole('textbox', { name: 'Quantité bue, en ml' })
+  const save = async () => { await sheet.getByRole('button', { name: 'Enregistrer' }).click(); await sheet.waitFor({ state: 'detached' }) }
+  await open()
+  await how.getByRole('button', { name: 'Caresses' }).click()
+  expect(await much.count()).toBe(0)
+  await how.getByRole('button', { name: 'Lait' }).click()
+  await much.fill('beaucoup')
+  await sheet.getByRole('button', { name: 'Enregistrer' }).click()
+  await sheet.getByText('La quantité est un nombre de ml, par exemple 120.').waitFor()
+  await much.fill('120')
+  await page.waitForTimeout(300)
+  await shot(page, '10-lait-nuit')
+  await save()
+  await holds([['20:10', 120]])
+  await thread.getByRole('button', { name: /20:10.*Lait.*120 ml/ }).waitFor()
+  // Under « Endormi » comes the bottle, and between the two he was not asleep yet.
+  expect(await thread.locator('li', { has: page.getByText('20:10', { exact: true }) }).evaluateAll((all) => all.map((li) => li.querySelector('b')!.textContent))).toEqual(['Endormi pour la nuit', 'Lait'])
+  expect(await thread.locator('li', { hasText: '20:10Endormi pour la nuit' }).getAttribute('class')).not.toContain('below-asleep')
+  await shot(page, '10-lait-fil')
+
+  // Opened again it is there, and correcting the bedtime takes it along.
+  await open()
+  expect(await much.inputValue()).toBe('120')
+  await much.fill('150')
+  await sheet.getByLabel('Endormi', { exact: true }).fill('20:05')
+  await save()
+  await holds([['20:05', 150]])
+  // Not milk after all, or milk nobody measured: no bottle is left behind.
+  await open(); await how.getByRole('button', { name: 'Lait' }).click(); await save()
+  await holds([])
+  await open(); await how.getByRole('button', { name: 'Lait' }).click(); await save()
+  await holds([])
+
+  // A bottle already noted by itself is completed, never doubled.
+  await page.reload()
+  await at('20:12'); await button('Lait').click()
+  await holds([['20:12', undefined]])
+  await at('20:13'); await button('Voir la journée').click()
+  if (!await thread.count()) await button('Ouvrir Le fil').click()
+  await open()
+  await sheet.getByRole('textbox', { name: 'Lait de 20:12, en ml' }).fill('90')
+  await save()
+  await holds([['20:12', 90]])
+  await thread.getByRole('button', { name: 'Fermer' }).click()
+  await thread.waitFor({ state: 'detached' })
+
+  // In the morning, the same for a waking.
+  await page.reload()
+  await at('02:00'); await button('Réveillé').click()
+  await at('02:30'); await button('Rendormi').click()
+  await at('07:00'); await page.reload()
+  await button('Levé pour la journée').click()
+  await button('Ouvrir À relire').click()
+  const card = page.locator('.wake-card'), drunk = card.getByRole('textbox', { name: 'Quantité bue, en ml' })
+  await page.getByRole('textbox', { name: 'Lait de 20:12, en ml' }).waitFor()
+  expect(await page.getByRole('textbox', { name: 'Lait de 20:12, en ml' }).count()).toBe(1)
+  await card.getByRole('button', { name: 'Lait' }).click()
+  await drunk.fill('60'); await drunk.blur()
+  await holds([['20:12', 90], ['02:00', 60]])
+  await shot(page, '10-lait-reveil')
+  // Changed under the finger, then the whole answer taken back: nothing returns once the field is gone.
+  await drunk.fill('70')
+  await card.getByRole('button', { name: 'Lait' }).dispatchEvent('click')
+  await drunk.waitFor({ state: 'detached' })
+  await holds([['20:12', 90]])
+  await card.getByRole('button', { name: 'Lait' }).click()
+  await drunk.fill('80')
+  await card.getByRole('button', { name: 'Supprimer' }).dispatchEvent('click')
+  await card.waitFor({ state: 'detached' })
+  await page.waitForLoadState('networkidle')
+  await holds([['20:12', 90]])
+  expect(errors).toEqual([])
+  await context.close()
+}, 40_000)
+
+test('the milk of a nap and of a bedtime told in the morning, gone with the sleep it was told with', async () => {
+  const day = addDays(lastNight, -40), next = addDays(day, 1)
+  const { context, page, errors } = await phone({ serviceWorkers: 'block' })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const holds = async (want: [string, number | undefined, string?][]) => {
+    const milks = async () => ((await (await fetch(`${live.url}/api/state`, { headers: { cookie: `rendormi=${live.tokens.Papa}` } })).json()) as Snapshot).entries
+      .flatMap((e) => e.kind === 'food' && e.start > instant(day, '08:00') && e.start < instant(next, '12:00') ? [[hm(e.start), e.data.ml, ...(e.data.place ? [e.data.place] : [])]] : [])
+    for (let i = 0; i < 40 && JSON.stringify(await milks()) !== JSON.stringify(want); i++) await Bun.sleep(50)
+    expect(await milks()).toEqual(want)
+  }
+  await page.clock.setFixedTime(instant(day, '15:00'))
+  await page.goto(`${live.url}/#k=${live.tokens.Papa}`)
+  await button('Sieste').click()
+  const nap = page.getByRole('dialog', { name: 'Sieste', exact: true })
+  await nap.getByLabel('Endormi', { exact: true }).fill('13:00')
+  await nap.getByLabel('Réveillé', { exact: true }).fill('14:30')
+  await nap.getByRole('button', { name: 'Lait' }).click()
+  await nap.getByRole('textbox', { name: 'Quantité bue, en ml' }).fill('100 ml')
+  await nap.getByRole('button', { name: 'Crèche' }).click()
+  await nap.getByRole('button', { name: 'Enregistrer' }).click()
+  await holds([['13:00', 100, 'creche']])
+
+  await page.clock.setFixedTime(inNight(day, '20:10'))
+  await page.reload()
+  await button('Il s’endort').click()
+  await page.getByText('La nuit est en cours').waitFor()
+  await page.clock.setFixedTime(instant(next, '07:00')); await page.reload()
+  await button('Levé pour la journée').click()
+  await button('Ouvrir À relire').click()
+  const how = page.getByRole('group', { name: 'Endormi comment' }), much = page.getByRole('textbox', { name: 'Quantité bue, en ml' })
+  await how.getByRole('button', { name: 'Lait' }).click()
+  await much.fill('180'); await much.blur()
+  await holds([['13:00', 100, 'creche'], ['20:10', 180]])
+  // It is the evening's bottle, not a milk of the night, even once the bedtime is corrected.
+  await page.getByLabel('Endormi', { exact: true }).fill('19:50'); await page.getByLabel('Endormi', { exact: true }).blur()
+  await holds([['13:00', 100, 'creche'], ['19:50', 180]])
+  expect(await page.locator('pre').innerText()).toContain('- 19:50 Lait, 180 ml')
+  expect(await page.locator('pre').innerText()).not.toContain('Lait la nuit')
+  expect(await page.getByText('de la nuit', { exact: false }).filter({ hasText: /^(Le|L’autre) lait/ }).count()).toBe(0)
+  await page.getByRole('button', { name: 'Fermer' }).click()
+
+  await button('Ouvrir Le fil').click()
+  await page.getByRole('dialog', { name: 'Le fil' }).getByRole('button', { name: /19:50.*Endormi pour la nuit/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Nuit', exact: true })
+  await sheet.getByRole('button', { name: 'Supprimer la nuit' }).click()
+  await sheet.getByText('Toute la nuit sera effacée : le coucher de 19:50, son lait et le lever de 07:00.').waitFor()
+  await sheet.getByRole('button', { name: 'Oui, supprimer' }).click()
+  await holds([['13:00', 100, 'creche']])
   expect(errors).toEqual([])
   await context.close()
 }, 30_000)
