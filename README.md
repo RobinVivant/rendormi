@@ -2,7 +2,7 @@
 
 Rendormi est le journal de sommeil qu'une consultante partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle.
 
-Prototype. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
+Le site d'installation et les modèles de transcription sont en ligne, les ventes sont fermées. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
 
 ## Essayer
 
@@ -29,7 +29,12 @@ Pour travailler sur l'app sans Cloudflare, `bun run dev` la lance sur l'ordinate
 
 ```mermaid
 flowchart LR
-  page["Page d'installation"] -->|"installe, puis met à jour"| app
+  subgraph nous["Notre compte Cloudflare"]
+    page["Site : achat, licence, installation"]
+    modeles["Modèles de transcription"]
+  end
+  paypal["PayPal"] --> page
+  page -->|"installe, puis met à jour"| app
   subgraph compte["Compte Cloudflare de la consultante"]
     app["Un Worker et ses fichiers"] --> cabinet["Cabinet : appareils, liste des familles"]
     app --> f1["Famille 1 : journal et documents"]
@@ -37,13 +42,17 @@ flowchart LR
   end
   parents["Téléphones des parents"] --> app
   coach["Téléphone de la consultante"] --> app
+  modeles -->|"téléchargés une fois"| parents
+  modeles -->|"téléchargés une fois"| coach
 ```
 
 | Dossier | Contenu |
 |---|---|
 | `src/app` | L'app dans le téléphone (Preact). `practice.tsx` est la page de la consultante. |
 | `src/worker` | Le serveur. `practice.ts` tient le cabinet, `family.ts` une famille. |
-| `src/installer` | La page d'installation et ce qui travaille derrière. |
+| `src/site`, `site` | Le site : la page, l'achat, les licences, et le suivi de chaque installation. |
+| `src/installer` | Poser l'app sur un compte Cloudflare, vérifier qu'elle marche, revenir en arrière sinon. |
+| `src/listen`, `modeles` | La transcription dans le téléphone, et l'adresse publique de ses modèles. |
 | `src/shared` | Les règles communes au téléphone et au serveur. |
 | `migrations` | Les étapes de la base. Chaque famille les passe à sa première ouverture. |
 
@@ -51,21 +60,68 @@ Trois choix à connaître avant de modifier :
 
 - **Une base par famille.** Chaque famille est un Durable Object SQLite à part, verrouillé dans l'Union européenne. Aucune requête ne peut en lire deux. L'adresse, le cookie et la mémoire du téléphone sont aussi séparés, par `/f/<id>/`.
 - **Aucun secret à installer.** L'installation et chaque mise à jour donnent un lien d'ouverture à usage unique. L'app n'en reçoit que l'empreinte. C'est aussi le chemin de retour après un téléphone perdu.
-- **La page d'installation ne garde rien.** Elle ne voit aucune famille, et l'autorisation de Cloudflare est rendue à la fin. Si elle disparaît, les apps installées continuent.
+- **Le site ne voit aucune famille.** L'autorisation de Cloudflare est rendue dès que l'installation est finie, et le reste s'efface une heure après. S'il disparaît, les apps installées continuent.
 
-## Installation sur un vrai compte
+## Paiement et licences
 
-Le bouton « Installer sur mon compte » s'allume quand la page est enregistrée auprès de Cloudflare comme client OAuth public, ce qui demande un nom de domaine vérifié. Elle lit alors :
+L'achat se fait une fois, sur la page de PayPal. Le site ne charge rien de PayPal et ne voit ni carte ni compte.
+
+1. « Acheter » crée une commande chez PayPal. La licence attend dans le navigateur de l'acheteuse.
+2. Au retour, le site demande à PayPal si l'argent est là. La licence n'existe qu'à partir de ce moment.
+3. La première installation attache la licence à un compte Cloudflare. Les mises à jour sur ce compte ne demandent plus rien.
+4. Un remboursement complet arrête les installations et les mises à jour. L'app déjà installée continue.
+
+Le site garde un numéro de commande, un montant, des dates et des empreintes. Aucun nom, aucune adresse e-mail : PayPal les a, et le numéro `RDM-…` du reçu y mène.
+
+Le registre se tient depuis notre ordinateur, avec la clé de `~/.secrets/rendormi-registre` :
+
+```bash
+bun scripts/licence.ts                          # toutes les licences
+bun scripts/licence.ts offre "Pilote"           # une licence offerte
+bun scripts/licence.ts remplace RDM-2026-…      # une autre à la place d'une licence perdue
+bun scripts/licence.ts deplace RDM-2026-…       # la même chose, pour un autre compte Cloudflare
+bun scripts/licence.ts arrete RDM-2026-…        # plus d'installation ni de mise à jour
+```
+
+`SITE` indique le site à interroger, `https://rendormi.com` par défaut.
+
+## Mettre en ligne
+
+Deux Workers, sur notre compte. Ces commandes attendent `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
+
+**Les modèles**, 612 Mo en 26 morceaux. Ce sont des fichiers statiques : Cloudflare ne compte ni leurs requêtes ni leur volume.
+
+```bash
+bun scripts/modeles.ts recupere    # depuis la version « modeles » de ce dépôt
+bun run modeles
+```
+
+**Le site**, qui transporte l'app. `ENGINES` est l'adresse des modèles. Absente, l'app ne propose pas la transcription.
+
+```bash
+ENGINES=https://rendormi-modeles.robin-vivant.workers.dev bun run site
+bunx wrangler deploy -c site/wrangler.jsonc
+```
 
 | Variable | Rôle |
 |---|---|
-| `CLOUDFLARE_OAUTH_ID` | Le numéro du client. Absent : seul l'essai est proposé. |
-| `CLOUDFLARE_OAUTH_SECRET` | Son secret, si Cloudflare en donne un. |
-| `CLOUDFLARE_OAUTH_SCOPES` | Les droits demandés, séparés par des espaces. |
-| `ORIGIN` | L'adresse publique de la page. Les apps y cherchent leurs nouvelles versions. |
-| `PORT` | 4600 par défaut. |
+| `SALE` | `fermée`, `essai` (l'argent factice de PayPal) ou `ouverte`. |
+| `SELLER` | Nom, statut, adresse et SIRET du vendeur. Sans elle, `ouverte` reste fermée. |
+| `PRICE` | Le prix en euros, `149.00`. |
+| `CONTACT` | L'adresse e-mail affichée. |
+| `OAUTH_SCOPES` | Les droits demandés à Cloudflare : lire le nom du compte, écrire ses Workers. |
+| `PAYPAL_ID`, `PAYPAL_SECRET` | Secrets. Le compte marchand. |
+| `OAUTH_ID`, `OAUTH_SECRET` | Secrets. L'enregistrement du site auprès de Cloudflare. |
+| `BOOK` | Secret. Ouvre le registre des licences. |
+| `TRIAL` | Sur cet ordinateur seulement : l'essai d'une heure. |
 
-`ENGINES`, lue par `bun run build`, est l'adresse des modèles de transcription. Absente : l'app ne propose pas la transcription des notes vocales.
+Ne mettez jamais `SALE` à `essai` sur le site public : une licence payée en argent factice y serait valable. Pour répéter un achat, gardez le site sur l'ordinateur, avec les clés « sandbox » de PayPal dans `site/.dev.vars` :
+
+```bash
+bun run installe --var SALE:essai
+```
+
+L'essai d'une heure ne marche pas depuis le site en ligne : Cloudflare refuse que ses propres serveurs créent ces comptes.
 
 ## Vérifier
 
@@ -73,13 +129,14 @@ Le bouton « Installer sur mon compte » s'allume quand la page est enregistrée
 bunx playwright install chromium webkit   # la première fois
 bun run check                    # types, puis toutes les suites
 bun run essai                    # sur un vrai compte prêté par Cloudflare
+ENGINES=https://… bun run test:modeles   # les vrais modèles, dans Chrome et Safari
 ```
 
 `bun run essai` installe, fait noter un parent, met à jour, puis envoie exprès une version cassée. Le lancer revient à accepter les conditions de Cloudflare, qui n'accorde que peu de ces comptes par heure : tant qu'il vit, le même est réutilisé.
 
 ## Limites du compte gratuit
 
-- 100 000 requêtes par jour, 5 Go de journaux et de documents.
+- 100 000 requêtes par jour, 5 Go de journaux et de documents. Le quota vaut pour tout le compte Cloudflare, donc aussi pour le nôtre et tout ce qu'il héberge.
 - Un journal ouvert demande des nouvelles toutes les 3 secondes. À 80 minutes d'écran par famille et par jour, cela permet environ 20 familles. C'est un calcul, pas une mesure.
 - L'adresse en `workers.dev` convient à un essai. Cloudflare conseille un nom de domaine pour un usage professionnel, et en changer oblige les familles à réinstaller l'app.
 
@@ -93,6 +150,8 @@ Avant une première vraie famille :
 
 Avant une première vente :
 
-- le nom de domaine, l'enregistrement auprès de Cloudflare et un hébergement pour la page d'installation ;
-- le paiement et la licence ;
-- une adresse publique pour les modèles de transcription.
+- le SIRET, l'identité du vendeur et les conditions générales de vente ;
+- un compte PayPal professionnel et ses vraies clés ;
+- le nom de domaine, puis l'enregistrement public auprès de Cloudflare : aujourd'hui, seul notre propre compte peut autoriser l'installation ;
+- la recherche de la marque « Rendormi » à l'INPI ;
+- de quoi essayer l'app avant d'acheter, à la place de l'essai d'une heure.
