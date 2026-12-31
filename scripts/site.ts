@@ -1,7 +1,7 @@
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { packed, readRelease } from '../src/installer/release.ts'
 
-/** Makes `build/site`: the install page, and the app it carries. Expects a fresh `bun run build`. */
+/** Makes `build/site`: the install page, and the app it carries. `scripts/demo.ts` makes the demo. Expects a fresh `bun run build`. */
 const release = await readRelease('build'), out = 'build/site'
 await rm(out, { recursive: true, force: true })
 await mkdir(`${out}/paquet`, { recursive: true })
