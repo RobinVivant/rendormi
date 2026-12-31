@@ -2,13 +2,13 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Page } from 'playwright'
 import { addDays, dateOf } from '../../src/shared/time.ts'
 import { startServer } from '../server.ts'
-import { demoOps } from '../demo.ts'
+import { demoOps } from '../../src/shared/demo.ts'
 import { closeBrowser, phone, shot } from '../phone.ts'
 
 let demo: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => {
   demo = await startServer({ Papa: 'parent', Coach: 'coach' })
-  await fetch(`${demo.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${demo.tokens.Papa}` }, body: JSON.stringify({ ops: demoOps(dateOf(Date.now())) }) })
+  await fetch(`${demo.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${demo.tokens.Papa}` }, body: JSON.stringify({ ops: demoOps(dateOf(Date.now())) }) })
 }, 60_000)
 afterAll(async () => { await closeBrowser(); await demo.stop() })
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
@@ -52,7 +52,7 @@ for (const [name, opts] of [['clair', {}], ['sombre', { colorScheme: 'dark' }], 
 test('a programme that starts on one night takes one line among the nights', async () => {
   const from = addDays(dateOf(Date.now()), -7)
   const plan = (id: string, text: string) => ({ id: `${id}-op`, at: Date.now(), type: 'plan.put', plan: { id, from, text } })
-  await fetch(`${demo.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${demo.tokens.Papa}` }, body: JSON.stringify({ ops: [plan('b', 'Deux siestes dans le noir'), plan('c', 'Premier biberon après 6 h 30')] }) })
+  await fetch(`${demo.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${demo.tokens.Papa}` }, body: JSON.stringify({ ops: [plan('b', 'Deux siestes dans le noir'), plan('c', 'Premier biberon après 6 h 30')] }) })
   const { context, page, errors } = await phone({ serviceWorkers: 'block' })
   await page.goto(`${demo.url}/#k=${demo.tokens.Coach}`)
   await page.getByRole('button', { name: 'Ouvrir Jours et nuits' }).click()
@@ -72,7 +72,7 @@ test('a programme that starts on one night takes one line among the nights', asy
 test('the consultant adds a plan without looking for the button, even under a long programme', async () => {
   const from = addDays(dateOf(Date.now()), -1)
   const text = 'Le poser éveillé après le rituel, puis rester à côté du lit sans le prendre dans les bras. '.repeat(3).trim()
-  await fetch(`${demo.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${demo.tokens.Papa}` }, body: JSON.stringify({ ops: Array.from({ length: 7 }, (_, i) => ({ id: `long-${i}-op`, at: Date.now(), type: 'plan.put', plan: { id: `long-${i}`, from, text } })) }) })
+  await fetch(`${demo.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${demo.tokens.Papa}` }, body: JSON.stringify({ ops: Array.from({ length: 7 }, (_, i) => ({ id: `long-${i}-op`, at: Date.now(), type: 'plan.put', plan: { id: `long-${i}`, from, text } })) }) })
   const { context, page, errors } = await phone({ serviceWorkers: 'block' })
   await page.goto(`${demo.url}/#k=${demo.tokens.Coach}`)
   const form = page.getByRole('dialog', { name: 'Nouvelle consigne' })

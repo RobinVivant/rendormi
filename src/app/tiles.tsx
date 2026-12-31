@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact'
+import { HOME } from './place.ts'
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
 import { Close, Expand } from './icons.tsx'
 import { useModal } from './ui.tsx'
@@ -64,12 +65,12 @@ export function usePlace() {
   }, [])
   return {
     place,
-    open: (p: Place) => { history.pushState({ dodo: true }, '', `#${p}`); set(p) },
+    open: (p: Place) => { history.pushState({ opened: true }, '', `#${p}`); set(p) },
     close: async () => {
       if (shown?.shut) return
       await shut()
-      if (history.state?.dodo) history.back()
-      else { history.replaceState(null, '', '/'); set(null) }
+      if (history.state?.opened) history.back()
+      else { history.replaceState(null, '', HOME); set(null) }
     },
   }
 }

@@ -9,7 +9,7 @@ let s: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => { s = await startServer({ Papa: 'parent', Maman: 'parent', Coach: 'coach', Raccourci: 'tap' }, { PUSH_KEY: await pushKey(), PUSH_TEST_ORIGIN: push.origin }) }, 60_000)
 afterAll(async () => { await s.stop(); push.stop() })
 
-const as = (who: string) => ({ cookie: `dodo=${s.tokens[who]}` })
+const as = (who: string) => ({ cookie: `rendormi=${s.tokens[who]}` })
 const ask = (who: string, method: string, body?: object) => fetch(`${s.url}/api/push`, { method, headers: as(who), body: body && JSON.stringify(body) })
 const today = dateOf(Date.now())
 const plan = (text: string, id: string = crypto.randomUUID()) => ({ id: crypto.randomUUID(), at: Date.now(), type: 'plan.put', plan: { id, from: today, text } })
@@ -69,10 +69,10 @@ test('an answer and a spoken note tell the others who it is', async () => {
 
 test('every new point of the thread tells the others, whichever way it came', async () => {
   await ask('Coach', 'POST', await push.phone('coach'))
-  const to = (...lines: string[]) => lines.flatMap((l) => [`coach | ${l}`, `papa | ${l}`]).sort()
+  const to = (...lines: string[]) => lines.flatMap((l) => [`coach | Lou : ${l}`, `papa | ${l}`]).sort()
   // From the shortcut of the locked phone, which is its own person here.
   await fetch(`${s.url}/api/tap`, { method: 'POST', headers: { authorization: `Bearer ${s.tokens.Raccourci}` }, body: '{"action":"milk"}' })
-  expect((await arrived(3)).map((l) => l.split(' | ').slice(0, 2).join())).toEqual(['coach,Lait', 'maman,Lait', 'papa,Lait'])
+  expect((await arrived(3)).map((l) => l.split(' | ').slice(0, 2).join())).toEqual(['coach,Lou : Lait', 'maman,Lait', 'papa,Lait'])
 
   const waking = { id: crypto.randomUUID(), kind: 'wake', start: earlier, end: null, data: {} }
   await ops('Maman', op({ type: 'entry.put', entry: waking }))
@@ -99,7 +99,7 @@ test('a night read again is told to the consultant alone, and what she decides t
   await ops('Papa', op({ type: 'entry.put', entry: { id: crypto.randomUUID(), kind: 'sleep', start: inNight(date, '19:30'), end: inNight(date, '06:45'), data: { type: 'nuit' } } }))
   await arrived(2)
   await ops('Papa', night('complete'))
-  expect(await arrived(1)).toEqual([`coach | Nuit relue | Papa : ${nightName(date)}, aucun réveil`])
+  expect(await arrived(1)).toEqual([`coach | Lou : Nuit relue | Papa : ${nightName(date)}, aucun réveil`])
   await ops('Papa', night('partial'))
   expect(await arrived(0)).toEqual([])
   const [a, b] = [plan('Volets fermés'), plan('Lumière rouge')]

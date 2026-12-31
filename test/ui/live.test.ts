@@ -9,7 +9,7 @@ let live: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => { live = await startServer({ Papa: 'parent', Maman: 'parent', Coach: 'coach' }) }, 60_000)
 afterAll(async () => { await closeBrowser(); await live.stop() })
 
-const cookie = () => ({ cookie: `dodo=${live.tokens.Maman}` })
+const cookie = () => ({ cookie: `rendormi=${live.tokens.Maman}` })
 /** The other parent notes something on her own phone. */
 const maman = async (...ops: object[]) => {
   const r = await fetch(`${live.url}/api/ops`, { method: 'POST', headers: cookie(), body: JSON.stringify({ ops: ops.map((o) => ({ id: crypto.randomUUID(), ...o })) }) })

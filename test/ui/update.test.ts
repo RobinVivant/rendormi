@@ -3,17 +3,19 @@ import type { Page } from 'playwright'
 import { closeBrowser, drag, phone } from '../phone.ts'
 
 /** Serves the built app as version `now`, and can mix versions like a release still spreading. */
-const build = (await Bun.file('dist/index.html').text()).match(/name="build" content="(\w+)"/)![1]!
+const build = (await Bun.file('build/app/index.html').text()).match(/name="build" content="(\w+)"/)![1]!
+/** Where this family lives. */
+const AT = '/f/abcdefghijklmnop/'
 let pageIs = 'un', workerIs = 'un', down = false, signedIn = false
 const server = Bun.serve({
   port: 0,
   async fetch(r) {
-    const { pathname } = new URL(r.url)
+    const pathname = new URL(r.url).pathname.replace(AT, '/')
     if (down) return new Response('', { status: 503 })
     // As the server answered before documents and versions of plans: a new app can meet it for a moment.
     if (signedIn && pathname === '/api/state') return Response.json({ me: { person: 'Papa', role: 'parent' }, v: '1', entries: [], days: [], plans: [{ id: 'p', from: '2026-12-29', text: 'Deux siestes', author: 'Coach' }] })
     if (pathname.startsWith('/api/')) return Response.json({ error: 'session' }, { status: 401 })
-    const file = Bun.file(`dist${pathname === '/' ? '/index.html' : pathname}`)
+    const file = Bun.file(`build/app${pathname === '/' ? '/index.html' : pathname}`)
     if (!(await file.exists())) return new Response('', { status: 404 })
     if (pathname !== '/' && pathname !== '/sw.js') return new Response(file)
     return new Response((await file.text()).replaceAll(build, pathname === '/' ? pageIs : workerIs), { headers: { 'content-type': file.type, 'cache-control': 'no-cache' } })
@@ -31,11 +33,11 @@ async function until(what: () => Promise<boolean>) {
 
 test('the app opens from the phone, and a new version arrives when it comes back on screen', async () => {
   const { context, page, errors } = await phone()
-  await page.goto(server.url.href)
+  await page.goto(server.url.origin + AT)
   await page.getByRole('button', { name: 'Ouvrir' }).waitFor()
   // The cache exists before it is filled. In charge means everything is on the phone.
   await until(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-  expect(await caches(page)).toEqual(['dodo-un'])
+  expect(await caches(page)).toEqual(['rendormi-un'])
 
   // The server is out of reach: the app opens all the same.
   down = true
@@ -54,7 +56,7 @@ test('the app opens from the phone, and a new version arrives when it comes back
   // Once it is complete, it installs behind the screen, and shows at the next return.
   pageIs = 'deux'
   await back(page)
-  await until(async () => (await caches(page)).join() === 'dodo-deux')
+  await until(async () => (await caches(page)).join() === 'rendormi-deux')
   expect(await shown(page)).toBe('un')
   await Bun.sleep(200)
   await back(page)
@@ -68,7 +70,7 @@ test('pulling down also brings a new version of the app', async () => {
   pageIs = workerIs = 'quatre'
   signedIn = true
   const { context, page, errors } = await phone()
-  await page.goto(server.url.href)
+  await page.goto(server.url.origin + AT)
   await page.locator('.t-consigne').getByText('Deux siestes').waitFor()
   await until(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
   await drag(page, '.board', 180)
@@ -90,7 +92,7 @@ async function leftOpen(version: string, time?: string) {
   signedIn = true
   const p = await phone()
   await p.page.clock.install(time ? { time: new Date(time) } : undefined)
-  await p.page.goto(server.url.href)
+  await p.page.goto(server.url.origin + AT)
   await p.page.locator('.t-consigne, .night').first().waitFor()
   await until(() => p.page.evaluate(() => navigator.serviceWorker.controller !== null))
   return p
@@ -99,7 +101,7 @@ async function leftOpen(version: string, time?: string) {
 async function release(page: Page, version: string) {
   pageIs = workerIs = version
   await page.clock.fastForward(60_000)
-  await until(async () => (await caches(page)).join() === `dodo-${version}`)
+  await until(async () => (await caches(page)).join() === `rendormi-${version}`)
 }
 
 test('an app left open updates by itself, and never goes back', async () => {

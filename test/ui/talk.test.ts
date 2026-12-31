@@ -12,10 +12,10 @@ afterAll(async () => { await closeBrowser(); await live.stop() })
 const today = dateOf(Date.now()), D = addDays(today, -3)
 /** Written before the hour shown on the phones: the latest word on a point wins. */
 const ops = async (who: string, at: number, ...list: object[]) => {
-  const r = await fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `dodo=${live.tokens[who]}` }, body: JSON.stringify({ ops: list.map((o) => ({ id: crypto.randomUUID(), at, ...o })) }) })
+  const r = await fetch(`${live.url}/api/ops`, { method: 'POST', headers: { cookie: `rendormi=${live.tokens[who]}` }, body: JSON.stringify({ ops: list.map((o) => ({ id: crypto.randomUUID(), at, ...o })) }) })
   expect((await r.json() as { results: { ok: boolean }[] }).results.every((x) => x.ok)).toBe(true)
 }
-const state = async () => (await (await fetch(`${live.url}/api/state`, { headers: { cookie: `dodo=${live.tokens.Papa}` } })).json()) as Snapshot
+const state = async () => (await (await fetch(`${live.url}/api/state`, { headers: { cookie: `rendormi=${live.tokens.Papa}` } })).json()) as Snapshot
 const put = (id: string, kind: string, start: number, end: number | null, data: object) => ({ type: 'entry.put', entry: { id, kind, start, end, data } })
 
 const fake = { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] }
@@ -270,7 +270,7 @@ test('a plan and an answer can be spoken, and the consultant hears what was said
 test('a phone keeps the light model until its owner asks for the precise one, and goes back if it does not hold', async () => {
   const id = crypto.randomUUID(), sound = new Uint8Array(64)
   sound.set([0, 0, 0, 24, ...new TextEncoder().encode('ftypM4A ')])
-  expect((await fetch(`${live.url}/api/files/${id}?seconds=4`, { method: 'PUT', headers: { cookie: `dodo=${live.tokens.Papa}` }, body: sound })).status).toBe(200)
+  expect((await fetch(`${live.url}/api/files/${id}?seconds=4`, { method: 'PUT', headers: { cookie: `rendormi=${live.tokens.Papa}` }, body: sound })).status).toBe(200)
   await ops('Papa', Date.now() - 60_000, { type: 'voice.text', voiceId: id, text: 'Il a dort bien.', engine: 'fr' })
   const chrome = await microphone()
   const page = await (await chrome.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'block', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage()
@@ -315,8 +315,8 @@ test('a phone keeps the light model until its owner asks for the precise one, an
   await settings.getByRole('button', { name: 'Précis' }).click()
   await settings.getByText('Premier essai du modèle…').waitFor()
   // Its first words come before the engine has answered.
-  await page.waitForFunction(() => localStorage.getItem('dodo.ecoute') === 'nano')
-  await page.evaluate(() => { const set = Storage.prototype.setItem, gone = Storage.prototype.removeItem; Storage.prototype.setItem = function (k, v) { if (k !== 'dodo.ecoute') set.call(this, k, v) }; Storage.prototype.removeItem = function (k) { if (k !== 'dodo.ecoute') gone.call(this, k) } })
+  await page.waitForFunction(() => localStorage.getItem('rendormi.ecoute@' + location.pathname.split('/')[2]) === 'nano')
+  await page.evaluate(() => { const set = Storage.prototype.setItem, gone = Storage.prototype.removeItem; Storage.prototype.setItem = function (k, v) { if (k !== 'rendormi.ecoute@' + location.pathname.split('/')[2]) set.call(this, k, v) }; Storage.prototype.removeItem = function (k) { if (k !== 'rendormi.ecoute@' + location.pathname.split('/')[2]) gone.call(this, k) } })
   await page.goto('about:blank'); await page.goto(live.url)
   await page.getByRole('button', { name: 'Réglages' }).click()
   await settings.getByText('n’a pas tenu en mémoire').waitFor()

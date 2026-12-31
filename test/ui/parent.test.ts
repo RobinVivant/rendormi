@@ -148,7 +148,7 @@ test('a note on the nap under way, while the other parent notes its end', async 
   // The answer brings the end noted meanwhile, and the note changed nothing but itself.
   await page.getByText('Éveillé').first().waitFor()
   await shot(page, '4-note-tableau')
-  const state = await (await fetch(`${live.url}/api/state`, { headers: { cookie: `dodo=${live.tokens.Maman}` } })).json() as Snapshot
+  const state = await (await fetch(`${live.url}/api/state`, { headers: { cookie: `rendormi=${live.tokens.Maman}` } })).json() as Snapshot
   expect(state.entries.find((e) => e.start === start)).toMatchObject({ end: instant(day, '14:52') + 12_000, data: { type: 'sieste', text: 'Dans la poussette, au bout de 10 min.' } })
 
   // It reads in the thread and in the message of the day, and can be taken back.
@@ -213,7 +213,7 @@ test('a visit cut short right after signing in keeps what was waiting', async ()
   await page.getByText('1 saisie en attente de réseau').waitFor()
   await open('Maman')
   // His journal stays on screen until hers arrives, so the buttons do not prove that she is in.
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('dodo.base') ?? 'null')?.me.person === 'Maman')
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('rendormi.base@' + location.pathname.split('/')[2]) ?? 'null')?.me.person === 'Maman')
   // Papa's link is accepted, then the network drops before his journal arrives.
   await page.route('**/api/state', (r) => r.abort())
   await open('Papa')
@@ -359,7 +359,7 @@ test('milk pressed five times at night, then written by hand, is one milk', asyn
   await form.getByRole('button', { name: 'Enregistrer' }).click()
   await form.waitFor({ state: 'detached' })
   await page.waitForLoadState('networkidle')
-  const milks = async () => ((await (await fetch(`${live.url}/api/state`, { headers: { cookie: `dodo=${live.tokens.Papa}` } })).json()) as Snapshot).entries
+  const milks = async () => ((await (await fetch(`${live.url}/api/state`, { headers: { cookie: `rendormi=${live.tokens.Papa}` } })).json()) as Snapshot).entries
     .filter((e) => e.kind === 'food' && Math.abs(e.start - inNight(day, '20:46')) < 6 * 3600e3)
   expect((await milks()).map((e) => e.data)).toEqual([{ meal: 'lait', ml: 90, place: 'maison' }])
 
@@ -380,7 +380,7 @@ test('taking back « Levé » keeps the night, and deleting the night asks first
   const at = (hhmm: string) => page.clock.setFixedTime(inNight(day, hhmm))
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const nights = async () => {
-    const state = await (await fetch(`${live.url}/api/state`, { headers: { cookie: `dodo=${live.tokens.Papa}` } })).json() as Snapshot
+    const state = await (await fetch(`${live.url}/api/state`, { headers: { cookie: `rendormi=${live.tokens.Papa}` } })).json() as Snapshot
     return state.entries.filter((e) => e.kind === 'sleep' && Math.abs(e.start - inNight(day, '19:30')) < 3600e3).map((e) => [e.start, e.end])
   }
   /** What the server ends up holding: the press is sent just after the screen changes. */

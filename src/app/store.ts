@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'preact/hooks'
 import type { Entry, EntryInput, Me, Op, OpResult, Snapshot } from '../shared/types.ts'
 import { diff } from '../shared/entry.ts'
 import { project } from '../shared/project.ts'
+import { HOME, api, keyOf } from './place.ts'
 
 type OpInput = Op extends infer O ? (O extends Op ? Omit<O, 'id' | 'at'> & { at?: number } : never) : never
 export type Link = 'starting' | 'online' | 'offline' | 'signed-out'
@@ -9,9 +10,9 @@ export type Link = 'starting' | 'online' | 'offline' | 'signed-out'
 /** `kept` is false when the phone refuses to store what is waiting: closing the app would lose it. */
 interface State { link: Link; data: Snapshot | null; waiting: number; kept: boolean; problem: string | null }
 
-const BASE = 'dodo.base'
+const BASE = keyOf('base')
 /** One queue per person, so signing in as someone else never drops or misattributes what is waiting. */
-const queueOf = (person: string) => `dodo.queue.${person}`
+const queueOf = (person: string) => keyOf(`queue.${person}`)
 const load = <T,>(k: string): T | null => {
   try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T } catch { return null }
 }
@@ -130,6 +131,9 @@ export function refresh(): Promise<boolean> {
   return new Promise((done) => { asked.push(done); hurry(true) })
 }
 
+let entered = false
+const enter = () => call(api('enter'), { method: 'POST' }).then((r) => r.ok)
+
 /** Sends what is waiting, or just refreshes. The queue only shrinks once the server answered. */
 export async function flush(): Promise<void> {
   if (sending || link === 'signed-out') return
@@ -147,9 +151,14 @@ export async function flush(): Promise<void> {
       limit = setTimeout(() => mine.abort(), reading && base ? 6_000 : 15_000)
       const sent = new Set(batch.map((o) => o.id))
       const r = batch.length
-        ? await call('/api/ops', { method: 'POST', body: JSON.stringify({ ops: batch }), signal: mine.signal })
-        : await call(`/api/state${base?.v ? `?v=${encodeURIComponent(base.v)}` : ''}`, { signal: mine.signal })
-      if (r.status === 401) { link = 'signed-out'; return }
+        ? await call(api('ops'), { method: 'POST', body: JSON.stringify({ ops: batch }), signal: mine.signal })
+        : await call(api(`state${base?.v ? `?v=${encodeURIComponent(base.v)}` : ''}`), { signal: mine.signal })
+      if (r.status === 401) {
+        // The consultant opens a family with the session of her practice, on her first visit or after a year.
+        if (!entered && await enter()) { entered = again = true; return }
+        link = 'signed-out'
+        return
+      }
       if (!r.ok) throw new Error(String(r.status))
       link = 'online'
       misses = 0
@@ -188,7 +197,7 @@ export async function flush(): Promise<void> {
 export async function signIn(input: string): Promise<string | null> {
   const token = input.trim().split('#').at(-1)!.replace(/^k=/, '')
   try {
-    const r = await call('/api/session', { method: 'POST', body: JSON.stringify({ token }) })
+    const r = await call(api('session'), { method: 'POST', body: JSON.stringify({ token }) })
     if (r.status === 401) return 'Ce lien n’est pas reconnu. Vérifie qu’il est complet.'
     if (!r.ok) return 'Le serveur ne répond pas, réessaie dans un instant.'
     const me = (await r.json()) as Me
@@ -204,7 +213,7 @@ export async function signIn(input: string): Promise<string | null> {
 }
 
 export async function signOut(): Promise<void> {
-  await call('/api/session', { method: 'DELETE' }).catch(() => undefined)
+  await call(api('session'), { method: 'DELETE' }).catch(() => undefined)
   try {
     localStorage.removeItem(BASE)
     if (owner) localStorage.removeItem(queueOf(owner))
@@ -220,7 +229,7 @@ export async function signOut(): Promise<void> {
 export function start() {
   const hash = location.hash.match(/^#k=(\S+)$/)?.[1]
   // The secret leaves the address bar and the history at once.
-  if (hash) history.replaceState(null, '', '/')
+  if (hash) history.replaceState(null, '', HOME)
   const wake = () => { if (document.visibilityState === 'visible') hurry(true) }
   document.addEventListener('visibilitychange', wake)
   addEventListener('online', wake)

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks'
+import { keyOf } from './place.ts'
 import type { Plan, Snapshot } from '../shared/types.ts'
 import { loose } from '../shared/voices.ts'
 import type { Place } from './tiles.tsx'
 
-const keyOf = (person: string) => `dodo.lues.${person}`
-const load = (person: string): string[] => { try { return JSON.parse(localStorage.getItem(keyOf(person)) ?? '[]') as string[] } catch { return [] } }
+const seenBy = (person: string) => keyOf(`lues.${person}`)
+const load = (person: string): string[] => { try { return JSON.parse(localStorage.getItem(seenBy(person)) ?? '[]') as string[] } catch { return [] } }
 
 /** What someone else said last, about one plan or in one spoken note. `mark` changes when it is news again. */
 export interface Fresh { id: string; mark: string; author: string; kind: 'plan' | 'reply' | 'done' | 'voice'; asks?: boolean; changed?: boolean; /** All there is about it: read once, none of it comes back when what was said after is taken back. */ marks: string[]; /** Those not read yet, in the order they were said. */ left: string[] }
@@ -44,7 +45,7 @@ export function useNews(data: Snapshot | null, place: Place | null, one: string 
     // Only what still exists is kept, so the list never grows for nothing.
     const there = [...data.plans.flatMap(saidOf).map((x) => x.mark), ...data.voices.map((v) => v.id)], known = new Set([...ids, ...seen.flatMap((f) => f.marks)])
     const next = there.filter((m) => known.has(m))
-    try { localStorage.setItem(keyOf(person), JSON.stringify(next)) } catch { /* shown again next time */ }
+    try { localStorage.setItem(seenBy(person), JSON.stringify(next)) } catch { /* shown again next time */ }
     setRead({ person, ids: next })
     setLately((was) => [...was, ...seen.flatMap((f) => f.left)])
   }

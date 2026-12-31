@@ -1,12 +1,19 @@
-import { cp, mkdir, rm } from 'node:fs/promises'
+import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { deflateSync } from 'node:zlib'
 
-const out = 'dist'
+/**
+ * Makes `build/`: the app's files, the server in one piece, and what the installer must know to put them on an account.
+ * ENGINES: where the models are downloaded from. Without it, the app offers no transcription.
+ */
+const { version } = await Bun.file('package.json').json() as { version: string }
+const engines = process.env.ENGINES ?? ''
+const out = 'build/app'
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 await cp('public', out, { recursive: true })
+const define = { 'process.env.NODE_ENV': '"production"', __ENGINES__: JSON.stringify(engines) }
 
-const js = await Bun.build({ entrypoints: ['src/app/main.tsx'], target: 'browser', minify: true, external: ['__PDF__'], define: { 'process.env.NODE_ENV': '"production"' } })
+const js = await Bun.build({ entrypoints: ['src/app/main.tsx'], target: 'browser', minify: true, external: ['__PDF__'], define })
 if (!js.success) { console.error(js.logs); process.exit(1) }
 const hash = (x: string) => Bun.hash(x).toString(36).slice(0, 10)
 // The PDF reader stays apart from the app: it is only fetched to open a PDF.
@@ -16,7 +23,7 @@ const more = `/a/pdf-${hash(pdf.join(''))}/`
 // The ones that listen come from the network only when a note has to be written down.
 const ear1 = async (file: string, jspi = false) => {
   const r = await Bun.build({
-    entrypoints: [`src/listen/${file}.ts`], target: 'browser', minify: true, define: { 'process.env.NODE_ENV': '"production"', JSPI: String(jspi) },
+    entrypoints: [`src/listen/${file}.ts`], target: 'browser', minify: true, define: { ...define, JSPI: String(jspi) },
     plugins: jspi ? [{ name: 'jspi', setup(b) { b.onResolve({ filter: /^onnxruntime-web/ }, () => ({ path: `${process.cwd()}/node_modules/onnxruntime-web/dist/ort.jspi.bundle.min.mjs` })) } }] : [],
   })
   if (!r.success) { console.error(r.logs); process.exit(1) }
@@ -71,4 +78,13 @@ function icon(size: number): Uint8Array {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(px)), chunk('IEND', Buffer.alloc(0))])
 }
 for (const s of [180, 192, 512]) await Bun.write(`${out}/icon-${s}.png`, icon(s))
-console.log(`dist ready, build ${build}, app.js ${(app.length / 1024).toFixed(0)} kB`)
+// The listeners fetch the models themselves, so only they may reach that place.
+if (engines.startsWith('https://')) await Bun.write(`${out}/_headers`, (await Bun.file(`${out}/_headers`).text()).replace("'wasm-unsafe-eval'; connect-src 'self'", `'wasm-unsafe-eval'; connect-src 'self' ${new URL(engines).origin}`))
+
+const steps = process.env.MIGRATIONS ?? 'migrations'
+const migrations = await Promise.all((await readdir(steps)).filter((f) => f.endsWith('.sql')).sort().map((f) => Bun.file(`${steps}/${f}`).text()))
+const server = await Bun.build({ entrypoints: ['src/worker/index.ts'], target: 'browser', format: 'esm', external: ['cloudflare:workers'], define: { MIGRATIONS: JSON.stringify(migrations), VERSION: JSON.stringify(process.env.VERSION ?? version) } })
+if (!server.success) { console.error(server.logs); process.exit(1) }
+await Bun.write('build/worker.js', server.outputs[0]!)
+await Bun.write('build/release.json', JSON.stringify({ version: process.env.VERSION ?? version }))
+console.log(`build ready, ${process.env.VERSION ?? version}, page ${build}, app.js ${(app.length / 1024).toFixed(0)} kB, server ${(server.outputs[0]!.size / 1024).toFixed(0)} kB`)

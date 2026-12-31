@@ -7,7 +7,7 @@ let s: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => { s = await startServer({ Papa: 'parent', Maman: 'parent', Coach: 'coach', Raccourci: 'tap' }) }, 60_000)
 afterAll(async () => { await s.stop() })
 
-const as = (who?: string): Record<string, string> => (who ? { cookie: `dodo=${s.tokens[who]}` } : {})
+const as = (who?: string): Record<string, string> => (who ? { cookie: `rendormi=${s.tokens[who]}` } : {})
 const put = async (who: string | undefined, id: string, body: BodyInit, name = 'Plan de sommeil') =>
   (await fetch(`${s.url}/api/files/${id}?name=${encodeURIComponent(name)}`, { method: 'PUT', headers: as(who), body })).status
 const get = (who: string | undefined, id: string) => fetch(`${s.url}/api/files/${id}`, { headers: as(who) })

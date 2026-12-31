@@ -1,5 +1,5 @@
-import type { Op, Settle } from '../src/shared/types.ts'
-import { addDays, inNight, instant } from '../src/shared/time.ts'
+import type { Op, Settle } from './types.ts'
+import { addDays, inNight, instant } from './time.ts'
 
 /** Fictional fortnight ending with last night: four wakings a night, then a plan, then fewer. */
 export function demoOps(today: string): Op[] {

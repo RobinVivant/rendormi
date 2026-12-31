@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks'
-import { PACKS, RATE, megabytes, shelf, type Pack } from '../shared/engines.ts'
+import { ENGINES, PACKS, RATE, megabytes, shelf, type Pack } from '../shared/engines.ts'
 import { cueNow } from '../shared/cues.ts'
 import type { Engine, Snapshot, Voice } from '../shared/types.ts'
 import type { Heard } from '../listen/serve.ts'
 import { endOf } from '../listen/cut.ts'
+import { api, keyOf } from './place.ts'
 import { send } from './store.ts'
 
 /** What this device is writing down, what waits for its turn, and why some did not work. `done`, `of`: pieces of the model, or how far in the sound. */
@@ -22,12 +23,12 @@ export function useListening(): State {
   return seen
 }
 
-export const able = 'caches' in window && 'Worker' in window && 'WebAssembly' in window && 'OfflineAudioContext' in window && Boolean(navigator.storage?.getDirectory)
+export const able = ENGINES !== '' && 'caches' in window && 'Worker' in window && 'WebAssembly' in window && 'OfflineAudioContext' in window && Boolean(navigator.storage?.getDirectory)
 let busy = false
 export const listening = () => busy
 
 /** `CHOSEN`: the model asked for on this device. `STARTED`: the one in memory. `HEAVY`: the one that did not hold. `STOPPED`: where it last stopped, and what it said. `HALF`: the note being written. */
-const CHOSEN = 'dodo.modele', STARTED = 'dodo.ecoute', HEAVY = 'dodo.lourd', STOPPED = 'dodo.arret', HALF = 'dodo.encours'
+const CHOSEN = 'rendormi.modele', HEAVY = 'rendormi.lourd', STOPPED = 'rendormi.arret', STARTED = keyOf('ecoute'), HALF = keyOf('encours')
 const read = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
 const note = (k: string, v: string) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k) } catch { /* asked again next time */ } }
 const giveUp = (e: string) => { if (e === 'nano') note(CHOSEN, 'fr'); note(HEAVY, e) }
@@ -82,7 +83,7 @@ async function agreed(e: Engine): Promise<boolean> {
 }
 
 async function soundOf(id: string): Promise<Float32Array> {
-  const r = await fetch(`/api/files/${id}`)
+  const r = await fetch(api(`files/${id}`))
   if (!r.ok) throw new Error('réseau')
   const bytes = await r.arrayBuffer()
   const sound = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(bytes).catch(() => { throw new Error('son') })

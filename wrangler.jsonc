@@ -1,15 +1,14 @@
+// Only to run the app on this computer, for the tests. Nobody deploys with this: `src/installer` does, on each account.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "dodo-journal",
-  "main": "src/worker/index.ts",
+  "name": "rendormi",
+  "main": "build/worker.js",
+  "no_bundle": true,
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
-  "preview_urls": false,
-  // Family data: no request logs are kept.
+  // This computer has no countries. On a real account the journals are locked in the European Union.
+  "vars": { "ANYWHERE": "1" },
   "observability": { "enabled": false },
-  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "d1_databases": [
-    { "binding": "DB", "database_name": "dodo-journal", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
-  ],
-  "kv_namespaces": [{ "binding": "FILES", "id": "00000000000000000000000000000000" }]
+  "assets": { "directory": "build/app", "binding": "ASSETS", "run_worker_first": ["/api/*", "/f/*"] },
+  "durable_objects": { "bindings": [{ "name": "FAMILY", "class_name": "Family" }, { "name": "PRACTICES", "class_name": "Practice" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Family", "Practice"] }]
 }

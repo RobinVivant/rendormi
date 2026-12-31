@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { keyOf } from './place.ts'
 import type { Snapshot } from '../shared/types.ts'
 import { FOLLOWED, SETTLES } from '../shared/types.ts'
 import { MIN, addDays, dateOf, dayMonth, hm, nightName } from '../shared/time.ts'
@@ -8,10 +9,10 @@ import { heard } from '../shared/voices.ts'
 import { allNights } from './nights.tsx'
 import { Answer, Asker } from './plans.tsx'
 
-const keyOf = (person: string) => `dodo.visite.${person}`
+const visitOf = (person: string) => keyOf(`visite.${person}`)
 /** Kept on this device only: nobody is told when she reads. */
 function mark(data: Snapshot): Visits {
-  const key = keyOf(data.me.person)
+  const key = visitOf(data.me.person)
   let kept: Visits | null = null
   try { kept = JSON.parse(localStorage.getItem(key) ?? 'null') as Visits | null } catch { /* a first visit */ }
   const next = visited(kept, Date.now(), data)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Ring } from '../shared/types.ts'
+import { api, keyOf } from './place.ts'
 
 /** `absent`: this browser has none, as Safari on an iPhone before the app is on the Home Screen. */
 type Status = 'absent' | 'refused' | 'off' | 'on'
@@ -7,19 +8,19 @@ type Status = 'absent' | 'refused' | 'off' | 'on'
 /** Never waits for a background part that did not install. */
 const subscription = async () => (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()) ?? null
 const ask = (method: string, body?: object) =>
-  fetch('/api/push', { method, credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15_000) })
+  fetch(api('push'), { method, credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15_000) })
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
 async function status(): Promise<Status> {
   if (!supported()) return 'absent'
   if (Notification.permission === 'denied') return 'refused'
-  return Notification.permission === 'granted' && await subscription() ? 'on' : 'off'
+  return Notification.permission === 'granted' && known.get() && await subscription() ? 'on' : 'off'
 }
 
 /** What was last told to the server: for whom, at which address, and what stays silent. */
-const KNOWN = 'dodo.push'
+const KNOWN = keyOf('push')
 /** Decided on this phone, so it holds without network and follows the phone when its address changes. */
-const MUTES = 'dodo.push.muets'
+const MUTES = keyOf('push.muets')
 /** Until someone chooses: a waking noted by one parent must not wake the other. */
 const QUIET: Ring[] = ['nuit']
 const muted = (): Ring[] => { try { return (JSON.parse(localStorage.getItem(MUTES) ?? 'null') as Ring[] | null) ?? QUIET } catch { return QUIET } }
@@ -36,7 +37,8 @@ export async function followPhone(person: string): Promise<void> {
   if (!sub) return
   const mutes = muted()
   const mark = markOf(person, sub, mutes)
-  if (known.get() === mark) return
+  // The consultant chooses family by family: a phone that rings for one stays silent for the next until she says so.
+  if (!known.get() || known.get() === mark) return
   if (!(await ask('POST', { ...sub.toJSON(), mutes })).ok) throw new Error('push')
   known.set(mark)
 }
@@ -45,9 +47,11 @@ export async function turnOff(): Promise<void> {
   if (!supported()) return
   const sub = await subscription()
   if (!sub) return
-  await sub.unsubscribe()
+  try { localStorage.removeItem(KNOWN) } catch { /* nothing stored */ }
+  const others = Object.keys(localStorage).some((k) => k.startsWith('rendormi.push@'))
+  if (!others) await sub.unsubscribe()
   // Without network the server finds out by itself: this address no longer answers.
-  await ask('DELETE', { endpoint: sub.endpoint }).catch(() => undefined)
+  await ask('DELETE', { endpoint: sub.endpoint }).catch((e) => { if (others) throw e })
 }
 
 /** The browser's own push service can stay silent for ever. */

@@ -9,7 +9,7 @@ afterAll(async () => { await closeBrowser(); await live.stop() })
 
 const today = dateOf(Date.now())
 const put = (who: string, at: number, text: string, from = today) => fetch(`${live.url}/api/ops`, {
-  method: 'POST', headers: { cookie: `dodo=${live.tokens[who]}` },
+  method: 'POST', headers: { cookie: `rendormi=${live.tokens[who]}` },
   body: JSON.stringify({ ops: [{ id: crypto.randomUUID(), at, type: 'plan.put', plan: { id: 'plan-du-soir', from, text } }] }),
 })
 

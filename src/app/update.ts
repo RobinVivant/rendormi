@@ -1,5 +1,6 @@
 import { leaving } from './files.ts'
 import { listening } from './listen.ts'
+import { HOME } from './place.ts'
 import { flush, unkept } from './store.ts'
 
 /**
@@ -10,11 +11,11 @@ const EVERY = 60_000
 const CALM = 10_000
 /** A release takes about a minute to reach every server. */
 const SPREADING = 5 * 60_000
-const LEFT = 'dodo.version'
+const LEFT = 'rendormi.version'
 /** Views that open again as they were, from their address. The others hold a night, a file being chosen or a permission. */
 const READING = ['', '#fil', '#nuits', '#consigne']
 
-const mine = `dodo-${document.querySelector<HTMLMetaElement>('meta[name=build]')!.content}`
+const mine = `rendormi-${document.querySelector<HTMLMetaElement>('meta[name=build]')!.content}`
 let touched = Date.now()
 /** The version this page took over from, when, and what was on screen then. */
 let left: { build?: string; at: number; day?: boolean; y?: number } = { at: 0 }
@@ -35,7 +36,7 @@ const tidy = () => new Promise<void>((done) => {
 /** Another version is in charge on this phone. */
 async function ready(): Promise<boolean> {
   await tidy()
-  const there = (await caches.keys()).filter((k) => k.startsWith('dodo-'))
+  const there = (await caches.keys()).filter((k) => k.startsWith('rendormi-'))
   if (there.includes(mine)) return false
   // Meanwhile a server can still hand out the version just left: this never goes back to it.
   return there.some((k) => k !== left.build || Date.now() - left.at > SPREADING)
@@ -66,7 +67,7 @@ export function keepUpdated(): void {
   for (const type of ['pointerdown', 'touchstart', 'touchend', 'keydown', 'scroll']) addEventListener(type, touch, { capture: true, passive: true })
   // A notification was pressed while the app was already open. Words being typed are never thrown away.
   sw.addEventListener('message', (e) => {
-    void flush()
+    if (HOME !== '/') void flush()
     if (e.data?.to && !document.querySelector('.sheet[open]')) location.hash = e.data.to
   })
   let waiting: ReturnType<typeof setTimeout> | undefined

@@ -4,7 +4,7 @@ import { once } from '../../src/shared/once.ts'
 import { project } from '../../src/shared/project.ts'
 import { addDays } from '../../src/shared/time.ts'
 import type { Entry } from '../../src/shared/types.ts'
-import { demoOps } from '../demo.ts'
+import { demoOps } from '../../src/shared/demo.ts'
 
 test('a list is worked out once, and a changed one again', () => {
   let n = 0

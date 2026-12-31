@@ -7,7 +7,7 @@ import type { Database } from './store.ts'
 export interface Device { endpoint: string; p256dh: string; auth: string }
 /** `to`: what opens when the notification is pressed. */
 export interface Message { title: string; body: string; to: string }
-export interface PushEnv { DB: Database; /** x.y.d of a P-256 key, see `scripts/cle-notifications.ts`. */ PUSH_KEY?: string; /** Tests only: a push service on this computer. */ PUSH_TEST_ORIGIN?: string }
+export interface PushEnv { DB: Database; /** x.y.d of a P-256 key, made by the practice on its first day. */ PUSH_KEY?: string; /** Where this family lives, and what the consultant calls it. */ HOME: string; CHILD?: string; /** Tests only: a push service on this computer. */ PUSH_TEST_ORIGIN?: string }
 
 type Bytes = Uint8Array<ArrayBuffer>
 const utf8 = (s: string): Bytes => new TextEncoder().encode(s)
@@ -136,9 +136,12 @@ export async function tell(env: PushEnv, points: Point[], author: string, contac
     "SELECT endpoint, p256dh, auth, mutes, role FROM devices JOIN access ON access.token_hash = devices.token_hash WHERE role <> 'tap' AND person <> ?").bind(author)])
   const devices = found!.results as (Device & { mutes: string; role: string })[]
   await Promise.all([...new Set(points.map(sectionOf))].flatMap((section) => {
-    const message = messageOf(points.filter((p) => sectionOf(p) === section), section, author, now)
+    const plain = messageOf(points.filter((p) => sectionOf(p) === section), section, author, now)
+    const message = { ...plain, to: env.HOME + plain.to }
+    // She follows several families: hers say which one.
+    const named = { ...message, title: `${env.CHILD} : ${plain.title}` }
     const ring = ringOf(section, now)
     // Whoever reads the night again knows it already, and so does the other parent.
-    return devices.filter((d) => !d.mutes.split(',').includes(ring) && (section !== 'nuits' || d.role === 'coach')).map((d) => send(env, d, message, contact, section))
+    return devices.filter((d) => !d.mutes.split(',').includes(ring) && (section !== 'nuits' || d.role === 'coach')).map((d) => send(env, d, d.role === 'coach' && env.CHILD ? named : message, contact, section))
   }))
 }

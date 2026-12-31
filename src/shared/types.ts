@@ -69,7 +69,12 @@ export const SPOKEN = 'Note vocale'
 export const MAX_SECONDS = 10 * 60
 export interface Me { person: string; role: Role }
 
-export interface Snapshot { me: Me; entries: Entry[]; days: DayStatus[]; plans: Plan[]; docs: Doc[]; voices: Voice[]; cues: Cue[]; needs: Need[] }
+export interface Snapshot {
+  me: Me
+  /** Whose journal it is. The consultant opens several, and must never write in the wrong one. */
+  child?: string
+  entries: Entry[]; days: DayStatus[]; plans: Plan[]; docs: Doc[]; voices: Voice[]; cues: Cue[]; needs: Need[]
+}
 
 /** Only what changed. A null inside `data` removes that detail. */
 export interface Patch { start?: number; end?: number | null; data?: Record<string, unknown> }
