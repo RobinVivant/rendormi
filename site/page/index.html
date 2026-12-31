@@ -155,7 +155,15 @@
   <section class="mine" id="mine" hidden>
     <h2 id="mine-title">Votre licence</h2>
     <code id="mine-code"></code>
-    <p class="note">Gardez-la : elle ouvre un compte Cloudflare, pour toujours, mises à jour comprises. <button type="button" class="plain" id="copy">Copier</button></p>
+    <p class="note">Gardez-la : elle ouvre un compte Cloudflare, pour toujours, mises à jour comprises. <button type="button" class="plain copy">Copier</button></p>
+  </section>
+  <section id="chez" hidden>
+    <p class="notice" id="chez-maj" hidden>Une nouvelle version est prête. <a id="chez-va">Mettre à jour</a></p>
+    <a class="go" id="chez-ouvre">Ouvrir mon app</a>
+    <div class="secours">
+      <details id="chez-licence"><summary>Ma licence</summary><div class="mine"><code></code><p class="note">Elle est liée à votre compte Cloudflare, mises à jour comprises. <button type="button" class="plain copy">Copier</button></p></div></details>
+      <details><summary>Installer une autre app</summary><p>Une licence ouvre un seul compte Cloudflare. Pour un autre compte, il en faut une autre.</p><button type="button" class="other" id="chez-autre">J’ai une autre licence</button></details>
+    </div>
   </section>
   <form id="form">
     <label id="practice-field"><span>Votre nom, comme les parents le liront</span><input id="practice" name="practice" autocomplete="organization" maxlength="40" required placeholder="Le cabinet de Camille"></label>

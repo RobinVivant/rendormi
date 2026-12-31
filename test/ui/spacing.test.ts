@@ -62,8 +62,8 @@ for (const [size, opts] of [['iPhone', { colorScheme: 'dark' }], ['petit', { vie
     await page.goto(demo.url)
     await button('Ouvrir').waitFor()
     await look('ouverture')
+    // The app opens the link by itself: a second reload from here would cut the first.
     await page.goto(`${demo.url}/#k=${demo.tokens.Papa}`)
-    await page.reload()
     await button('Modifier la note de la sieste').waitFor()
     await look('Le tableau')
 

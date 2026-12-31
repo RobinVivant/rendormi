@@ -149,6 +149,22 @@ test('she buys first: the licence is shown once more each time, and installing i
   await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
   await page.getByRole('heading', { name: 'C’est prêt.' }).waitFor({ timeout: 15_000 })
   expect(await page.locator('#keep-box').isVisible()).toBe(false)
+  // Back on the first page: she has her app, so nothing offers to install it. Known by this browser, or by the licence alone.
+  for (const forgets of [[], ['rendormi.adresse', 'rendormi.nom']]) {
+    await page.evaluate((keys) => { for (const k of keys) localStorage.removeItem(k) }, forgets)
+    await page.goto('about:blank'); await page.goto(shop.origin)
+    await page.getByRole('heading', { name: 'Votre app est déjà installée.' }).waitFor()
+    await page.getByText('«\u00a0Camille\u00a0» est sur votre compte').waitFor()
+    expect(await page.getByRole('link', { name: 'Ouvrir mon app' }).getAttribute('href')).toMatch(/^https:\/\/rendormi\.[a-z0-9-]+\.workers\.dev$/)
+    expect([await page.locator('#form').isVisible(), await page.locator('#mine-code').isVisible(), await page.locator('#chez-maj').isVisible(), await page.getByRole('link', { name: 'Mon app', exact: true }).count()]).toEqual([false, false, false, 1])
+  }
+  await page.getByText('Ma licence').click()
+  await page.locator('#chez-licence code').filter({ hasText: /^RDM-/ }).waitFor()
+  await page.locator('#ask').scrollIntoViewIfNeeded()
+  await shot(page, 'site-installee')
+  await page.getByText('Installer une autre app').click()
+  await page.getByRole('button', { name: 'J’ai une autre licence' }).click()
+  expect([await page.getByRole('textbox', { name: 'Votre licence' }).inputValue(), await page.locator('#mine').isVisible(), await page.locator('#chez').isVisible()]).toEqual(['', false, false])
   // Later, from her app: nothing to type.
   await page.goto(`${shop.origin}/?maj=https%3A%2F%2Frendormi.camille.workers.dev`)
   await page.getByRole('heading', { name: 'Une nouvelle version' }).waitFor()

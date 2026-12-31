@@ -75,6 +75,8 @@ C'est une clé d'accès (*passkey*), créée à la fin de l'installation ou depu
 
 Le site conduit donc à l'app sans pouvoir l'ouvrir. Si tout est perdu, « Passer par Cloudflare » refait une mise à jour, qui donne un nouveau lien d'ouverture. « Déconnecter les autres », dans l'app, efface aussi les clés.
 
+Quand le navigateur connaît déjà une app, ou que sa licence a déjà servi (`POST /licence`), l'accueil dit « Votre app est déjà installée » et l'ouvre, au lieu de proposer une installation.
+
 Un navigateur ne garde qu'une identité par famille. Quand la consultante y essaie le lien d'un parent, un bandeau lui rend sa vue, et sa liste de familles l'ouvre toujours à son nom.
 
 ## Administration
