@@ -25,6 +25,9 @@ export const Mic = () => <Icon><path d="M12 3.500a2.700 2.700 0 0 0-2.700 2.700v
 export const Play = () => <Icon><path d="M8.500 5.500v13l10-6.500Z" fill="currentColor" /></Icon>
 export const Pause = () => <Icon><path d="M9 6v12M15 6v12" stroke-width="3" /></Icon>
 export const Flag = () => <Icon><path d="M6 21V4.500M6 5c4-2.5 7 2.5 12 0v8.500c-5 2.5-8-2.5-12 0" /></Icon>
+export const Phone = () => <Icon><path d="M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3ZM11 18h2" /></Icon>
+export const Laptop = () => <Icon><path d="M5.500 5.500h13V16h-13ZM2.500 19h19" /></Icon>
+export const Key = () => <Icon><circle cx="8" cy="15.500" r="4" /><path d="m11 12.500 8.500-8.500M16.500 7l3 3M13.500 10l2 2" /></Icon>
 
 /** A moon and a small sun: asleep, awake. */
 export const Mark = () => (

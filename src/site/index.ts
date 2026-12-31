@@ -96,7 +96,7 @@ export default {
 
     if (route === 'POST /admin/entree') {
       const token = await sales().enter(origin, await body(r) ?? {})
-      return token ? json({}, 200, { 'set-cookie': setCookie(r, DESK, token, MONTH, '/') }) : json({ message: 'Cet accès n’ouvre pas cette page.' }, 401)
+      return token ? json({}, 200, { 'set-cookie': setCookie(r, DESK, token, MONTH, '/') }) : json({ message: 'Cette clé n’ouvre pas cette page.' }, 401)
     }
     if (route === 'POST /admin/sortie') {
       await sales().leave(cookieOf(r, DESK) ?? '')

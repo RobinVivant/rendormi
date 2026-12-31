@@ -17,25 +17,30 @@
 <section id="entrer" hidden>
   <img class="icone" src="/icon-192.png" width="84" height="84" alt="">
   <h1>Retrouver <em>votre app.</em></h1>
-  <p class="lead" id="lead">Votre visage, votre empreinte ou le code de votre appareil suffit. Pas de mot de passe, pas d’adresse à retenir.</p>
+  <p class="lead" id="lead">Votre clé, c’est votre visage, votre empreinte ou le code de votre appareil. Pas de mot de passe, pas d’adresse à retenir.</p>
   <a class="go" id="ici" hidden></a>
   <button type="button" class="go" id="entre">Se connecter</button>
   <p class="error" id="error" role="alert"></p>
   <div class="secours">
     <h2>Si cela ne marche pas</h2>
-    <details><summary>Je n’ai pas encore créé mon accès</summary><p>Sur un appareil où votre app est ouverte, allez dans « Mon app », puis « Créer mon accès ».</p></details>
-    <details><summary>Mon accès est sur un autre appareil</summary><p>Sur cet autre appareil, ouvrez votre app, puis « Mon app » et « Créer un lien d’ouverture ». Envoyez-vous ce lien, et ouvrez-le ici.</p></details>
+    <details><summary>Je n’ai pas encore créé ma clé</summary><p>Sur un appareil où votre app est ouverte, touchez « Créer ma clé ».</p></details>
+    <details><summary>Ma clé est sur un autre appareil</summary><p>Sur cet autre appareil, ouvrez votre app et touchez « Ajouter un appareil ». Un carré s’affiche : visez-le avec l’appareil photo de celui-ci. Sur un ordinateur, envoyez-vous plutôt le lien.</p></details>
     <details id="perdu"><summary>J’ai tout perdu</summary><p>Votre compte Cloudflare suffit. Connectez-vous chez eux, appuyez sur « Autoriser », et votre app se rouvre ici avec toutes vos familles. Elle est mise à jour au passage.</p><button type="button" class="other" id="cloudflare">Passer par Cloudflare</button></details>
   </div>
 </section>
 <section id="creer" hidden>
   <img class="icone" src="/icon-192.png" width="84" height="84" alt="">
-  <h1>Créer <em>votre accès.</em></h1>
-  <p class="lead">Ensuite, rendormi.com et votre visage ou votre empreinte suffiront pour ouvrir votre app, sur tous vos appareils reliés au même compte Apple ou Google.</p>
-  <button type="button" class="go" id="cree">Créer mon accès</button>
+  <h1>Créer <em>votre clé.</em></h1>
+  <p class="lead">Votre visage, votre empreinte ou le code de votre appareil ouvrira votre app. Rien à retenir.</p>
+  <ol class="marches">
+    <li>Touchez « Créer ma clé ».</li>
+    <li>Votre appareil propose d’enregistrer une « clé d’identification » ou une « clé d’accès » : c’est elle. Acceptez.</li>
+    <li>Votre app se rouvre toute seule.</li>
+  </ol>
+  <button type="button" class="go" id="cree">Créer ma clé</button>
   <p class="error" id="cree-error" role="alert"></p>
   <a class="plain" id="retour">Revenir à mon app</a>
-  <p class="note">Le secret reste dans vos appareils. Rendormi ne le voit pas, et ne peut pas ouvrir votre app à votre place.</p>
+  <p class="note">Votre clé vous suit sur les appareils reliés au même compte Apple ou Google. Elle y reste : Rendormi ne la voit pas, et ne peut pas ouvrir votre app à votre place.</p>
 </section>
 </main>
 <footer><a href="/">Accueil</a> <a href="/confidentialite">Confidentialité</a> <a href="/mentions">Mentions</a></footer>

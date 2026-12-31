@@ -52,7 +52,7 @@ function access(link, name) {
     const pass = await make(place, name || kept.get('nom') || 'Mon cabinet').catch(() => null)
     el('pass').disabled = false
     if (pass) location.href = `${link}&p=${pass}`
-    else el('pass-error').textContent = 'Rien n’a été créé. Réessayez, ou ouvrez votre app : vous pourrez le faire plus tard, dans « Mon app ».'
+    else el('pass-error').textContent = 'Rien n’a été créé. Réessayez, ou ouvrez votre app : elle vous le proposera.'
   }
 }
 

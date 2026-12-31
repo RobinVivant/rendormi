@@ -35,30 +35,36 @@ async function device(opts: BrowserContextOptions = {}) {
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
 const book = async (body?: object) => (await fetch(`${site.origin}/registre`, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer cahier' }, body: body && JSON.stringify(body) })).json()
 
-test('she makes her access from her app, and rendormi.com opens it on another device', async () => {
+test('she makes her key from her app, and rendormi.com opens it on another device', async () => {
   const one = await device()
   await one.page.goto(`${box.origin}/#c=${box.code}`)
-  await one.page.getByRole('status').getByRole('button', { name: 'Créer mon accès' }).click()
-  await one.page.getByRole('heading', { name: 'Créer votre accès.' }).waitFor()
+  await one.page.getByRole('heading', { name: 'Crée ta clé' }).waitFor()
+  await shot(one.page, 'cle-a-creer')
+  await one.page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await one.page.getByRole('heading', { name: 'Créer votre clé.' }).waitFor()
   // The link that brings her back is not left in the address.
   expect(one.page.url()).not.toContain('#')
   // The wrong finger: nothing is made, nothing is lost.
   await one.known(false)
-  await one.page.getByRole('button', { name: 'Créer mon accès' }).click()
+  await one.page.getByRole('button', { name: 'Créer ma clé' }).click()
   await one.page.getByText('Rien n’a été créé').waitFor()
   await shot(one.page, 'acces-creer')
   await one.known(true)
-  await one.page.getByRole('button', { name: 'Créer mon accès' }).click()
+  await one.page.getByRole('button', { name: 'Créer ma clé' }).click()
   await one.page.getByRole('heading', { name: 'Le cabinet' }).waitFor()
   expect(one.page.url()).toBe(`${box.origin}/`)
-  expect(await one.page.getByRole('status').count()).toBe(0)
+  // She is told it worked, and how to use it. Then it is one quiet line.
+  await one.page.getByRole('heading', { name: 'Ta clé est prête' }).waitFor()
+  await shot(one.page, 'cle-prete')
+  await one.page.getByRole('button', { name: 'J’ai compris' }).click()
+  await one.page.locator('.key li', { hasText: /^Visage, empreinte ou codeCréée aujourd’hui sur (Mac|Ordinateur Linux|PC Windows)$/ }).waitFor()
 
   // Another computer, that never saw her app. It has her access, as two devices of the same account do.
   const two = await device()
   await two.page.goto(site.origin)
   await two.page.getByRole('link', { name: 'Se connecter' }).click()
   await two.page.getByRole('button', { name: 'Se connecter' }).click()
-  await two.page.getByText('Aucun accès n’a répondu ici').waitFor()
+  await two.page.getByText('Aucune clé n’a répondu ici').waitFor()
   await shot(two.page, 'acces-connexion')
   await two.carry(await one.keys())
   let proof = ''
@@ -77,25 +83,40 @@ test('she makes her access from her app, and rendormi.com opens it on another de
   await two.page.getByRole('link', { name: 'Ouvrir mon app' }).click()
   await two.page.getByRole('heading', { name: 'Le cabinet' }).waitFor()
 
-  // A lost phone: the others are closed, and the access with them. The page says so, and she makes another.
-  await two.page.getByText('Mon app', { exact: true }).click()
-  await two.page.getByRole('button', { name: 'Déconnecter les autres' }).click()
-  await two.page.getByRole('status').getByRole('button', { name: 'Créer mon accès' }).waitFor()
+  // The other one is lost, and someone knows its code: it is closed, and the key with it. The page says so, and she makes another.
+  await two.page.locator('.devices:not(.key) li button').nth(1).click()
+  const lost = two.page.getByRole('dialog')
+  await lost.getByText('Perdu ou volé ?').waitFor()
+  await lost.getByLabel('Supprimer aussi ma clé').check()
+  await shot(two.page, 'appareil-perdu')
+  await lost.getByRole('button', { name: 'Déconnecter cet appareil' }).click()
+  await two.page.getByRole('heading', { name: 'Crée ta clé' }).waitFor()
+  expect(await two.page.locator('.devices:not(.key) li').count()).toBe(1)
   await one.page.reload()
   await one.page.getByRole('link', { name: 'Se connecter' }).click()
   await one.page.getByRole('button', { name: 'Se connecter' }).click()
-  await one.page.getByText('Cet accès n’ouvre plus ce cabinet').waitFor()
-  await one.page.getByRole('button', { name: 'J’ai un lien d’ouverture' }).waitFor()
+  await one.page.getByText('Cette clé n’ouvre plus ce cabinet').waitFor()
+  await one.page.getByRole('button', { name: 'J’ai un lien' }).waitFor()
+  // She makes another, then wants none: the devices already open stay so.
+  await two.page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await two.page.getByRole('heading', { name: 'Créer votre clé.' }).waitFor()
+  await two.page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await two.page.getByRole('button', { name: 'J’ai compris' }).click()
+  await two.page.locator('.key li button').click()
+  await two.page.getByRole('button', { name: 'Supprimer cette clé' }).click()
+  await two.page.getByRole('heading', { name: 'Crée ta clé' }).waitFor()
+  await two.page.reload()
+  await two.page.getByRole('heading', { name: 'Crée ta clé' }).waitFor()
   expect([...one.errors, ...two.errors]).toEqual([])
   await one.close(); await two.close()
 }, 60_000)
 
-test('the page that makes an access only ever leads to one of our apps', async () => {
+test('the page that makes a key only ever leads to one of our apps', async () => {
   const { page, close } = await device()
   for (const app of ['https://ailleurs.example', 'https://rendormi.x.workers.dev.ailleurs.example', 'javascript:alert(1)']) {
     await page.goto(`${site.origin}/connexion?app=${encodeURIComponent(app)}#c=${'x'.repeat(43)}`)
     await page.getByRole('heading', { name: 'Retrouver votre app.' }).waitFor()
-    expect(await page.getByRole('button', { name: 'Créer mon accès' }).isVisible()).toBe(false)
+    expect(await page.getByRole('button', { name: 'Créer ma clé' }).isVisible()).toBe(false)
   }
   await close()
 }, 20_000)
@@ -115,12 +136,12 @@ test('the desk: a link opens it once, then a finger. Practices and sales are the
   await her.page.getByLabel('Votre nom, comme les parents le liront').fill('Le cabinet de Camille')
   await her.page.getByLabel(/Votre e-mail/).fill('camille@exemple.fr')
   await her.page.getByRole('button', { name: 'Installer sur mon compte' }).click()
-  await her.page.getByRole('button', { name: 'Créer mon accès et ouvrir' }).waitFor({ timeout: 15_000 })
+  await her.page.getByRole('button', { name: 'Créer ma clé et ouvrir' }).waitFor({ timeout: 15_000 })
   await shot(her.page, 'acces-installee')
   // Her app gets the link and the public half of her access, both at once.
   let led = ''
   await her.page.route('https://rendormi.*.workers.dev/**', (r) => r.fulfill({ contentType: 'text/html', body: 'son app' }))
-  await her.page.getByRole('button', { name: 'Créer mon accès et ouvrir' }).click()
+  await her.page.getByRole('button', { name: 'Créer ma clé et ouvrir' }).click()
   await her.page.getByText('son app').waitFor()
   led = her.page.url()
   expect(led).toMatch(/^https:\/\/rendormi\.[\w-]+\.workers\.dev\/#c=[\w-]{43}&p=[\w-]+\.-7\.[\w-]+$/)
@@ -138,7 +159,7 @@ test('the desk: a link opens it once, then a finger. Practices and sales are the
   expect(await me.page.locator('#fiches li').count()).toBe(0)
   const { code } = await book({ door: true }) as { code: string }
   await me.page.goto('about:blank'); await me.page.goto(`${site.origin}/admin#c=${code}`)
-  await me.page.getByRole('button', { name: 'Créer mon accès' }).click()
+  await me.page.getByRole('button', { name: 'Créer ma clé' }).click()
   await me.page.getByText('Le cabinet de Camille').click()
   expect(me.page.url()).toBe(`${site.origin}/admin`)
   await me.page.getByRole('link', { name: 'camille@exemple.fr' }).waitFor()
@@ -177,7 +198,56 @@ test('the desk: a link opens it once, then a finger. Practices and sales are the
   // The link is spent, and an access made for an app is not one for the desk.
   const other = await device()
   await other.page.goto(`${site.origin}/admin#c=${code}`)
-  await other.page.getByRole('button', { name: 'Créer mon accès' }).click()
-  await other.page.getByText('Cet accès n’ouvre pas cette page').waitFor()
+  await other.page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await other.page.getByText('Cette clé n’ouvre pas cette page').waitFor()
   await other.close(); await me.close()
 }, 90_000)
+
+test('one more phone: she points it at the square, and is told when it is in. Then each device closes alone', async () => {
+  const own = await startBox({ INSTALLER: site.origin }), one = await device(), two = await device({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1' })
+  try {
+    await one.page.goto(`${own.origin}/#c=${own.code}`)
+    await one.page.getByRole('button', { name: 'Ajouter un appareil' }).click()
+    const square = one.page.getByRole('img', { name: 'Carré à viser avec l’appareil photo' })
+    await square.waitFor()
+    await shot(one.page, 'appareil-ajouter')
+    // Read as a phone's camera does, from the picture and nothing else.
+    const seen = (await square.screenshot()).toString('base64')
+    const link = await one.page.evaluate(async (png) => {
+      const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))])), Reader = (window as unknown as { BarcodeDetector: new (o: object) => { detect(p: ImageBitmap): Promise<{ rawValue: string }[]> } }).BarcodeDetector
+      return (await new Reader({ formats: ['qr_code'] }).detect(picture))[0]?.rawValue
+    }, seen)
+    expect(link).toMatch(new RegExp(`^${own.origin}/#c=[\\w-]{43}$`))
+    await two.page.goto(link!)
+    await two.page.getByRole('heading', { name: 'Le cabinet' }).waitFor()
+    await one.page.getByRole('heading', { name: 'C’est fait' }).waitFor()
+    await one.page.getByText('iPhone est ouvert sur ton cabinet').waitFor()
+    await one.page.getByRole('button', { name: 'Terminé' }).click()
+    const list = one.page.locator('.devices:not(.key) li')
+    await list.filter({ hasText: /^iPhoneSafari, aujourd’hui à/ }).waitFor()
+    expect(await list.count()).toBe(2)
+    await shot(one.page, 'appareils')
+    await list.filter({ hasText: 'iPhone' }).click()
+    // Without a key, nothing is said about one.
+    expect(await one.page.getByText('Perdu ou volé ?').count()).toBe(0)
+    await one.page.getByRole('button', { name: 'Déconnecter cet appareil' }).click()
+    await one.page.waitForFunction(() => document.querySelectorAll('.devices:not(.key) li').length === 1)
+    await two.page.reload()
+    await two.page.getByRole('button', { name: 'J’ai un lien' }).waitFor()
+    // Two more, then all of them at once. Escape changes nothing.
+    const cookie = (await one.page.context().cookies(own.origin)).map((k) => `${k.name}=${k.value}`).join('; '), more: string[] = []
+    for (const _ of [1, 2]) more.push((await own.claim(((await (await fetch(`${own.origin}/api/device`, { method: 'POST', headers: { cookie } })).json()) as { url: string }).url.split('#c=')[1]!)).cookie)
+    await one.page.reload()
+    const all = one.page.getByRole('button', { name: 'Déconnecter tous les autres' })
+    await all.click()
+    await one.page.getByRole('heading', { name: 'Tes 2 autres appareils' }).waitFor()
+    await one.page.keyboard.press('Escape')
+    expect(await list.count()).toBe(3)
+    await all.click()
+    await one.page.getByRole('button', { name: 'Les déconnecter tous' }).click()
+    await one.page.waitForFunction(() => document.querySelectorAll('.devices:not(.key) li').length === 1)
+    expect(await Promise.all(more.map((c) => fetch(`${own.origin}/api/practice`, { headers: { cookie: c } }).then((r) => r.status)))).toEqual([401, 401])
+    for (const width of [320, 390, 768, 1440]) { await one.page.setViewportSize({ width, height: 800 }); expect([width, await fits(one.page)]).toEqual([width, 0]) }
+    expect([...one.errors, ...two.errors]).toEqual([])
+  } finally { await one.close(); await two.close(); await own.stop() }
+}, 40_000)
