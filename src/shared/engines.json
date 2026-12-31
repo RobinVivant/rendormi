@@ -1,0 +1,127 @@
+{
+ "nano": {
+  "id": "nano-0df99f3e",
+  "size": 404892855,
+  "piece": 25165824,
+  "hashes": [
+   "1c44d907c7bb290cc2876b207038508fc2c94abfbb94d45c3fca6c0b580d9b09",
+   "c8d27b0eebabc821c0be45e229cf46a58350b3ad51bb9c34c62634e9129a3f5d",
+   "edd1428971de50fe2d13cf197a0650f33e63c0cc3a7c3bee97a678658d0483de",
+   "f242d974f780dbc1aea4e42936759827eadc44f990d7cfca14f8d34edb66b610",
+   "634976fdef50d66738ee4c0bb66569655b46fc80d54db9b634b9e6ffe1939c30",
+   "7bf8bff431a12799dd53617c32998a4d04b99d0b291a610a2a293d1c57ace2c7",
+   "bede916231a07e0b7d75fae3ddd4582f56a0930bc91d488d5a8a48c3bd51f182",
+   "43e3501d599e26806828651e3e3ab6921f01c4cc9145707c5a0f4febcf264958",
+   "f56e6dbfdb76281c1ee0ab04357b3842126ff8369c321fd1438d8f50116f0f99",
+   "8b833f94b00202b601ee046c249d38c274c72466e80bca5efca8e5a65a81e83b",
+   "0a2c5518e17be896ffc040edd5d9c360d2f1a29137682b6c322fb3e64bc198d3",
+   "dd867eec97c56faed153da3d89ef236d1b6e27955d3dc691588075770e28cb5d",
+   "5470447a72ca373635e16811c3f1193e32f5a50187274f1b75506c8771ebad76",
+   "9e8e721326e727b80de15aea238dff6eb2c11d904129abe8e221ca4e944f003a",
+   "fda86240b6e1fc573b831d24a06918504c62eab48ec3ae292ba45a0f345766ea",
+   "5d85f0d19cada38d6ab7d5eba79db352ed81dc6ea4c7325de7c44a88d50ccba3",
+   "d9ce24290501d09cf1cd67c35b4b94bb9ac713b17931f557525dfe35b208347e"
+  ],
+  "files": {
+   "ort.wasm": [
+    0,
+    28747738
+   ],
+   "config.json": [
+    28747738,
+    2312
+   ],
+   "generation_config.json": [
+    28750050,
+    250
+   ],
+   "preprocessor_config.json": [
+    28750300,
+    393
+   ],
+   "processor_config.json": [
+    28750693,
+    1187
+   ],
+   "tokenizer.json": [
+    28751880,
+    1816684
+   ],
+   "tokenizer_config.json": [
+    30568564,
+    4238
+   ],
+   "alignment_tokenizer/tokenizer.json": [
+    30572802,
+    1640211
+   ],
+   "alignment_tokenizer/tokenizer_config.json": [
+    32213013,
+    269
+   ],
+   "onnx/encoder_model_q4f16.onnx": [
+    32213282,
+    1393159
+   ],
+   "onnx/encoder_model_q4f16.onnx_data": [
+    33606441,
+    290239210
+   ],
+   "onnx/decoder_model_merged_q4f16.onnx": [
+    323845651,
+    306852
+   ],
+   "onnx/decoder_model_merged_q4f16.onnx_data": [
+    324152503,
+    80740352
+   ]
+  }
+ },
+ "jspi": {
+  "id": "jspi-b89a3efc",
+  "size": 17920659,
+  "piece": 25165824,
+  "hashes": [
+   "b89a3efceeb6df2ba29a66fef59f48fd7b7c22a62af54c3cfe05e63863a07fd5"
+  ],
+  "files": {
+   "ort.wasm": [
+    0,
+    17920659
+   ]
+  }
+ },
+ "fr": {
+  "id": "fr-cb2f85f7",
+  "size": 188785177,
+  "piece": 25165824,
+  "hashes": [
+   "582c75f8a20155c7d09edd5304c05e43a543651fc285383f056412bc3ccce402",
+   "18742564f2b9cedcac1bb47949d867d4aaffb24d6982798d2b13dba0cfc6e171",
+   "b659bf821cc68ee55f46b7ce5caf97b76d081f1719a23803c8ce9c398d6c20ed",
+   "2b0ff1154589c6cbd6fc02fd109e6fba1924c0bc0842d1bd0e6b7cb6f3529a08",
+   "8aa5063609493f33dfc0da680baf77a7fc3c7617f66b8930a6a01964d1757b4c",
+   "78e5b02b254fb58ce3ca9e2164c805b59874e6cb790c4196574f9fcc377b3576",
+   "abd1fb30154b1bb74d59a4ba7608be592b4eb8e4fac4b6210e901d18025098c1",
+   "98d145c48f6daac78835d1568c3af085e2e113c75e5410873092d5a3d42f5143"
+  ],
+  "files": {
+   "ort.wasm": [
+    0,
+    14848852
+   ],
+   "vocab.txt": [
+    14848852,
+    10943
+   ],
+   "model.onnx": [
+    14859795,
+    1053698
+   ],
+   "model.onnx_data": [
+    15913493,
+    172871684
+   ]
+  }
+ }
+}
