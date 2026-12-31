@@ -15,6 +15,9 @@ else {
     return ours(url) ? around.serve(me, new URL(url, location.href).href, init) : network(what, init)
   }) as typeof fetch
   for (const kind of ['localStorage', 'sessionStorage'] as const) Object.defineProperty(window, kind, { value: around.shelf(me, kind) })
+  const dress = () => { document.documentElement.dataset.theme = parent.document.documentElement.dataset.theme }
+  dress()
+  addEventListener('theme', dress)
   // The demo is always the latest version, and never rings.
   delete (Navigator.prototype as { serviceWorker?: unknown }).serviceWorker
 

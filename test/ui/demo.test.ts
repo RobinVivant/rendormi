@@ -9,7 +9,7 @@ beforeAll(async () => { [files, safari, chrome] = await Promise.all([serve('demo
 afterAll(async () => { await Promise.all([safari.close(), chrome.close(), files.stop()]) })
 const { defaultBrowserType: _, ...iphone } = devices['iPhone 14']!
 
-async function visit(browser: Browser, options: BrowserContextOptions) {
+async function visit(browser: Browser, options: BrowserContextOptions, hour = 11) {
   const context = await browser.newContext({ ...options, locale: 'fr-FR', timezoneId: 'Europe/Paris', reducedMotion: 'reduce' }), page = await context.newPage()
   page.setDefaultTimeout(8_000)
   const errors: string[] = [], asked = new Set<string>()
@@ -17,9 +17,9 @@ async function visit(browser: Browser, options: BrowserContextOptions) {
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('stylesheet')) errors.push(m.text()) })
   page.on('dialog', (d) => void d.accept())
   context.on('request', (r) => asked.add(`${r.method()} ${new URL(r.url()).pathname.replace(/^\/f\/[\w-]{16}\//, '/f/…/')}`))
-  // By day, so that both sides open on the day.
-  const noon = new Date(); noon.setHours(11, 0, 0, 0)
-  await page.clock.install({ time: noon })
+  // By day unless said otherwise, so that both sides open on the day. The tests count in UTC, an hour or two behind the page.
+  const time = new Date(); time.setHours(hour, 0, 0, 0)
+  await page.clock.install({ time })
   await page.goto(files.origin)
   await page.locator('body[data-state=ready]').waitFor()
   return { page, errors, asked, coach: page.frameLocator('iframe[name=cabinet]'), papa: page.frameLocator('iframe[name=parent]'), close: () => context.close() }
@@ -69,6 +69,10 @@ test('on a phone, one side at a time, and starting again forgets everything', as
   await coach.getByText('Posé éveillé au coucher').first().waitFor()
   await shot(page, 'demo-telephone')
   expect(await page.locator('iframe[name=parent]').isVisible()).toBe(false)
+  // The smallest phone still holds the name and both buttons on one line.
+  await page.setViewportSize({ width: 320, height: 568 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+  await page.setViewportSize(iphone.viewport)
   await page.getByRole('button', { name: 'Côté parent' }).click()
   await papa.getByRole('button', { name: /s’endort/ }).first().waitFor()
   expect(await page.locator('iframe[name=cabinet]').isVisible()).toBe(false)
@@ -94,4 +98,45 @@ test('a parent’s link opened elsewhere leads to the demo, not to a dead page',
   await page.waitForURL(`${files.origin}/`)
   await page.locator('body[data-state=ready]').waitFor()
   await page.close()
+}, 20_000)
+
+test('light or dark: one button for the page and both screens, kept nowhere but in the address', async () => {
+  const { page, errors, coach, papa, close } = await visit(chrome, { viewport: { width: 1440, height: 900 }, colorScheme: 'light' })
+  const look = () => Promise.all([page.locator('html'), coach.locator('html'), papa.locator('html')].map((x) => x.evaluate((e) => `${getComputedStyle(e).colorScheme} ${getComputedStyle(e).backgroundColor}`)))
+  const LIGHT = ['light rgb(237, 242, 248)', 'light rgb(233, 236, 240)', 'light rgb(233, 236, 240)'], DARK = ['dark rgb(0, 0, 0)', 'dark rgb(10, 12, 16)', 'dark rgb(10, 12, 16)']
+  await coach.getByText('Posé éveillé au coucher').first().waitFor()
+  expect(await look()).toEqual(LIGHT)
+  await shot(page, 'demo-clair')
+  await page.getByRole('button', { name: 'Passer en sombre' }).click()
+  expect(await look()).toEqual(DARK)
+  await shot(page, 'demo-sombre')
+  // Another page of the app, then everything anew: both come up as chosen.
+  await coach.getByRole('link', { name: 'Toutes les familles' }).click()
+  await coach.getByRole('link', { name: /Exemple/ }).waitFor()
+  expect(await look()).toEqual(DARK)
+  await page.getByRole('button', { name: 'Recommencer' }).click()
+  await page.locator('body[data-state=ready]').waitFor()
+  await coach.getByText('Posé éveillé au coucher').first().waitFor()
+  expect(await look()).toEqual(DARK)
+  expect(await page.getByRole('link', { name: 'Avoir la mienne' }).getAttribute('href')).toBe('https://rendormi.com/#sombre')
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie, location.hash])).toEqual([0, 0, '', '#sombre'])
+  // On paper, always black on white.
+  await page.emulateMedia({ media: 'print' })
+  expect(await coach.locator('html').evaluate((e) => getComputedStyle(e).getPropertyValue('--ink').trim())).toMatch(/^#0{3}$/)
+  await page.emulateMedia({ media: 'screen' })
+  await page.getByRole('button', { name: 'Passer en clair' }).click()
+  expect(await look()).toEqual(LIGHT)
+  expect(await page.evaluate(() => location.hash)).toBe('')
+  expect(errors).toEqual([])
+  await close()
+}, 40_000)
+
+test('by night the parent’s phone stays black, even with everything else light', async () => {
+  const { page, errors, coach, papa, close } = await visit(safari, { viewport: { width: 1440, height: 900 }, colorScheme: 'light' }, 21)
+  await papa.locator('.night').waitFor()
+  const look = (x: typeof coach) => x.locator('html').evaluate((e) => `${getComputedStyle(e).colorScheme} ${getComputedStyle(e).backgroundColor}`)
+  expect([await look(coach), await look(papa)]).toEqual(['light rgb(233, 236, 240)', 'dark rgb(0, 0, 0)'])
+  await shot(page, 'demo-clair-nuit')
+  expect(errors).toEqual([])
+  await close()
 }, 20_000)
