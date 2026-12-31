@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { MOODS, NEEDS, type Entry, type SleepEntry, type Snapshot } from '../shared/types.ts'
-import { HOUR, dateOf, duration, hm } from '../shared/time.ts'
+import { HOUR, dateOf, duration, hm, local } from '../shared/time.ts'
+import { isBedtime } from '../shared/tap.ts'
 import { momentAt } from '../shared/moment.ts'
 import { needNow, needWords } from '../shared/cues.ts'
 import { saidAbout } from '../shared/voices.ts'
@@ -18,22 +19,28 @@ function lastNap(entries: Entry[], now: number) {
   return last?.kind === 'sleep' && last.data.type === 'sieste' ? last : undefined
 }
 
-/** The state of the moment, and the one press that changes it. */
-export function NowTile({ data, now }: { data: Snapshot; now: number }) {
+/** From half past four to half past eight, the hour alone could take a bedtime for a nap: the button says which it starts, and the other is one press away. */
+const doubtful = (now: number) => { const h = local(now).minutes / 60; return h >= 16.5 && h < 20.5 }
+
+/** The state of the moment, and the one press that changes it. `first`: nothing was asked of this parent yet. */
+export function NowTile({ data, now, first }: { data: Snapshot; now: number; first: boolean }) {
   const { state, night, since } = momentAt(data.entries, now)
   const up = night && state === 'awake'
   const single = useSingle(`${state} ${night}`)
   const [noting, note] = useState<Editing | null>(null)
   const woke = state === 'awake' && !night && since !== null && now - since < FRESH ? data.entries.find((e): e is SleepEntry => e.kind === 'sleep' && e.end === since) : undefined
   const nap = state === 'unknown' ? undefined : lastNap(data.entries, now)
+  const starts = !night && state !== 'asleep', either = starts && doubtful(now), bed = isBedtime(now), begin = first && state === 'unknown'
   return (
     <><section class={`tile now-tile is-${state}`}>
-      <p class="say">{state === 'asleep' ? (night ? 'Il dort' : 'Il fait la sieste') : state === 'awake' ? 'Éveillé' : 'En ce moment'}{since !== null && <span> depuis {hm(since)}</span>}</p>
-      <p class="big">{since === null ? 'Dernier réveil non noté' : duration(Math.max(0, now - since))}</p>
+      <p class="say">{state === 'asleep' ? (night ? 'Il dort' : 'Il fait la sieste') : state === 'awake' ? 'Éveillé' : begin ? 'Pour commencer' : 'En ce moment'}{since !== null && <span> depuis {hm(since)}</span>}</p>
+      <p class="big">{since === null ? begin ? 'Quand il s’endort, touche ce bouton' : 'Dernier réveil non noté' : duration(Math.max(0, now - since))}</p>
       {up && <button type="button" class="act" onClick={() => single(() => send({ type: 'tap', action: 'asleep' }))}>Il se rendort</button>}
       {night
         ? <button type="button" class={up ? 'quiet' : 'act'} onClick={() => single(() => send({ type: 'tap', action: 'up' }))}>Levé pour la journée</button>
-        : <button type="button" class="act" onClick={() => single(() => send({ type: 'tap', action: state === 'asleep' ? 'awake' : 'down' }))}>{state === 'asleep' ? 'Il se réveille' : 'Il s’endort'}</button>}
+        : <button type="button" class="act" onClick={() => single(() => send({ type: 'tap', action: state === 'asleep' ? 'awake' : 'down' }))}>{!starts ? 'Il se réveille' : !either ? 'Il s’endort' : bed ? 'Il s’endort pour la nuit' : 'Il s’endort pour la sieste'}</button>}
+      {either && <button type="button" class="quiet" onClick={() => single(() => send({ type: 'tap', action: 'down', as: bed ? 'sieste' : 'nuit' }))}>{bed ? 'C’est une sieste' : 'C’est pour la nuit'}</button>}
+      {begin && <p class="hint">L’heure se note toute seule. Le reste peut attendre.</p>}
       {woke && <div class="woke"><p>Il s’est réveillé comment ?</p>
         <Choice label="Il s’est réveillé comment" options={MOODS} value={woke.data.mood ?? null} onChange={(mood) => write({ ...woke, data: { ...woke.data, mood } }, woke)} /></div>}
       {nap && <button type="button" class="quiet" onClick={() => note({ kind: 'sleep', entry: nap, date: dateOf(nap.start) })}>{nap.data.text || saidAbout(data.voices, [nap.id]).length ? 'Modifier la note de la sieste' : 'Ajouter une note à la sieste'}</button>}

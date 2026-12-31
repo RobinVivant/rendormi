@@ -41,7 +41,7 @@ export function dailyText(n: Night, link?: string, { cue, spare }: { cue?: Cue; 
     if (cue && n.followed) out.push(`Prévu : « ${cue.text} » ${FOLLOWED[n.followed]}.`)
   }
   if (n.nightMilks.length) out.push(`Lait la nuit : ${n.nightMilks.map((f) => { const ml = mlOf(f); return `${hm(f.start)}${ml ? ` (${ml} ml)` : ''}` }).join(', ')}`)
-  if (n.coverage !== 'complete') out.push(n.coverage === 'partial' ? '(nuit notée en partie)' : '(nuit pas encore confirmée)')
+  if (n.coverage !== 'complete') out.push(n.coverage === 'partial' ? '(nuit notée en partie)' : '(nuit pas encore relue)')
 
   out.push('', `*Journée du ${longDate(n.date)}*`)
   if (n.naps.some((x) => x.data.text)) out.push('Siestes :', ...n.naps.map((x) => `- ${napLine(x)}`))

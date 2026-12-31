@@ -45,7 +45,7 @@ export const nightOver = (entries: Entry[], at: number) =>
  * and the server runs it again on the real state. A press can arrive hours late,
  * so it is read against its own moment, and it always leaves a trace.
  */
-export function applyTap(entries: Entry[], action: TapAction, at: number, id: string, author: string): TapResult {
+export function applyTap(entries: Entry[], action: TapAction, at: number, id: string, author: string, as?: SleepEntry['data']['type']): TapResult {
   const base = { id, start: at, author, updatedAt: at }
   const wakes = entries.filter((e): e is WakeEntry => e.kind === 'wake')
   const sleeps = entries.filter((e): e is SleepEntry => e.kind === 'sleep')
@@ -104,7 +104,7 @@ export function applyTap(entries: Entry[], action: TapAction, at: number, id: st
   if (action === 'down') {
     const same = sleep ?? sleeps.find((s) => s.start > at && near(s.start))
     if (same) return already(`endormi à ${hm(same.start)}`, same.id)
-    return create({ ...base, kind: 'sleep', end: null, data: { type: isBedtime(at) ? 'nuit' : 'sieste' } }, 'endormi')
+    return create({ ...base, kind: 'sleep', end: null, data: { type: as ?? (isBedtime(at) ? 'nuit' : 'sieste') } }, 'endormi')
   }
 
   const night = latest(sleeps.filter((s) => s.data.type === 'nuit'), at)

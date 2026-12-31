@@ -163,7 +163,7 @@ function decide(db: Database, op: Op, me: Me, found: Rows): Decision {
       const results = found[2]!.results as Row[]
       const rows = new Map(results.map((r) => [r.id, r]))
       const before = results.map(toEntry)
-      const { changes, message, target } = applyTap(before, op.action, op.at, op.id, me.person)
+      const { changes, message, target } = applyTap(before, op.action, op.at, op.id, me.person, op.as)
       const writes = changes.map((c) => {
         if (c.type === 'create') return insert(db, c.entry, op.at)
         const row = rows.get(c.entry.id)!

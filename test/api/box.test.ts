@@ -90,6 +90,28 @@ test('she reads both, as the consultant, and only writes what a consultant write
   }
 })
 
+test('her page says who waits for her, on all her devices, until she has answered', async () => {
+  const f = await family('Zoé', 'Papa'), papa = await open(f.links[0]!.url)
+  const her = (await ask(`/f/${f.id}/api/enter`, 'POST')).headers.get('set-cookie')!.split(';')[0]!
+  const card = async () => ((await (await ask('/api/practice')).json()) as { families: { id: string; seen: number; asks: number; asker: string | null; said: { author: string; kind: string } | null }[] }).families.find((x) => x.id === f.id)!
+  const write = (cookie: string, op: object) => ask(`${papa.at}api/ops`, 'POST', cookie, { ops: [{ id: crypto.randomUUID(), at: Date.now(), ...op }] })
+  const today = dateOf(Date.now())
+  expect(await card()).toMatchObject({ seen: 0, asks: 0, asker: null, said: null })
+  await write(papa.cookie, { type: 'plan.put', plan: { id: 'q', from: today, text: 'On le réveille ?', asks: true } })
+  await write(her, { type: 'plan.put', plan: { id: 'hers', from: today, text: 'Et le coucher ?', asks: true } })
+  // Her own question is not one that waits for her.
+  expect(await card()).toMatchObject({ asks: 1, asker: 'Papa', said: null })
+  await write(papa.cookie, { type: 'reply.put', planId: 'hers', replyId: 'r1', text: 'Très bien.' })
+  expect(await card()).toMatchObject({ asks: 1, said: { author: 'Papa', kind: 'reply' } })
+  // A window nobody touches reads nothing, and a parent's reading is not hers.
+  await ask(`${papa.at}api/state`, 'GET', her); await ask(`${papa.at}api/state?vu=1`, 'GET', papa.cookie)
+  expect((await card()).seen).toBe(0)
+  await ask(`${papa.at}api/state?vu=1`, 'GET', her)
+  expect((await card()).seen).toBeGreaterThan(Date.now() - 60_000)
+  await write(her, { type: 'reply.put', planId: 'q', replyId: 'r2', text: 'Non, laissez-le dormir.' })
+  expect(await card()).toMatchObject({ asks: 0, asker: null })
+})
+
 test('a lost phone is closed everywhere at once, and signing out leaves no door open', async () => {
   const f = await family('Eli', 'Papa'), papa = await open(f.links[0]!.url)
   const enter = async (cookie: string) => (await ask(`/f/${f.id}/api/enter`, 'POST', cookie)).headers.get('set-cookie')!.split(';')[0]!

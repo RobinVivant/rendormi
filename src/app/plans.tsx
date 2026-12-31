@@ -9,7 +9,7 @@ import { movedFrom, onWaking } from '../shared/timeline.ts'
 import { heard, typed } from '../shared/voices.ts'
 import { CueSheet } from './cue.tsx'
 import { markOf } from './news.ts'
-import { send } from './store.ts'
+import { send, useStore } from './store.ts'
 import { Choice, Sheet, useSingle } from './ui.tsx'
 import { Said, Say, useHeld } from './voice.tsx'
 
@@ -23,14 +23,18 @@ export function Diff({ parts }: { parts: Part[] }) {
 }
 
 /** Always above the plans: under a whole programme, nobody would scroll down to it. */
-export function AddPlan({ now }: { now: number }) {
+export function AddPlan({ data, now }: { data: Snapshot; now: number }) {
   const [adding, add] = useState<'plan' | 'question' | null>(null)
+  // The night screen goes on saying the words of another plan: asked at once, or the parents would read the old ones at 3 am.
+  const [added, setAdded] = useState<string | null>(null), cue = cueNow(data.cues)
+  const next = cue && cue.planId !== added ? data.plans.find((p) => p.id === added) : undefined
   return <>
     <div class="adders">
       <button type="button" class="pill" onClick={() => add('plan')}>Ajouter une consigne</button>
       <button type="button" class="pill" onClick={() => add('question')}>Poser une question</button>
     </div>
-    {adding && <PlanForm from={dateOf(now)} question={adding === 'question'} onClose={() => add(null)} />}
+    {adding && <PlanForm from={dateOf(now)} question={adding === 'question'} onAdded={setAdded} onClose={() => add(null)} />}
+    {next && !adding && <CueSheet data={data} plan={next} still={cue!.text} onClose={() => setAdded(null)} />}
   </>
 }
 
@@ -53,9 +57,9 @@ const List = ({ plans, entries = [], fresh = [], onRead }: { plans: Plan[]; entr
 })}</ul>
 
 /** What was answered since this was last opened, in full and before all the rest: under a long plan, nobody would find it. */
-export function Answers({ data, fresh, onRead }: { data: Snapshot; fresh: string[]; onRead: (id: string) => void }) {
+export function Answers({ data, fresh, onRead, onSeen }: { data: Snapshot; fresh: string[]; onRead: (id: string) => void; /** Where nothing opens or closes, she says herself that she has read them. */ onSeen?: () => void }) {
   const said = heard(data).plans.flatMap((p) => p.replies.filter((r) => r.author !== data.me.person && fresh.includes(markOf(p.id, r.at))).map((r) => ({ p, r }))).sort((a, b) => b.r.at - a.r.at)
-  return said.length ? <section><h2>{said.length > 1 ? 'Nouvelles réponses' : 'Nouvelle réponse'}</h2>{said.map(({ p, r }) => <Answer key={r.id} plan={p} reply={r} onRead={onRead} />)}</section> : null
+  return said.length ? <section><div class="with"><h2>{said.length > 1 ? 'Nouvelles réponses' : 'Nouvelle réponse'}</h2>{onSeen && <button type="button" class="quiet" onClick={onSeen}>C’est lu</button>}</div>{said.map(({ p, r }) => <Answer key={r.id} plan={p} reply={r} onRead={onRead} />)}</section> : null
 }
 export const Answer = ({ plan, reply, onRead }: { plan: Plan; reply: Reply; onRead: (id: string) => void }) => <button type="button" class="asked-here answer" onClick={() => onRead(plan.id)}>
   <span><b>{reply.author}</b> : {reply.text}</span><small>{plan.asks ? 'À la question' : 'Sur la consigne'} : {plan.text}</small></button>
@@ -121,25 +125,31 @@ export function PlanSheet({ data, plan, answered, onClose }: { data: Snapshot; p
   const cue = cueNow(data.cues), shown = cue?.planId === plan.id, on = wakingOf(plan, data.entries)
   const [first, ...changes] = plan.log
   const all = useRef<HTMLDivElement>(null)
+  // An answer being written, or just said, is not lost to a finger beside the window.
+  const [answer, setAnswer] = useState(''), held = useHeld()
+  const leave = () => { if ((!answer.trim() && !held.any()) || confirm('Abandonner ta réponse ?')) onClose() }
+  const finish = () => { if (plan.done || !shown || confirm('Terminer cette consigne ? Sa phrase quittera aussi l’écran de nuit des parents.')) single(() => send({ type: 'plan.mark', planId: plan.id, done: !plan.done })) }
   useEffect(() => { if (answered) all.current!.querySelector('.replies li:last-child')?.scrollIntoView({ block: 'center' }) }, [])
   return (
-    <Sheet title={plan.asks ? 'Question' : 'Consigne'} onClose={onClose}>
+    <Sheet title={plan.asks ? 'Question' : 'Consigne'} onClose={leave}>
       <div ref={all} class={plan.asks ? 'plan' : 'plan is-plan'}>
         {!plan.asks && <p class="hint">À partir de la nuit du {longDate(plan.from)}</p>}
         {on && <p class="hint">{onWaking(on.start)}, {nightName(nightOf(on.start)).toLowerCase()}</p>}
         {typed(plan.text) && <p class="words">{plan.text}</p>}
         <Said about={[plan.id]} />
         {plan.done ? <p class="hint">Terminée par {plan.done.author}, {when(plan.done)}</p> : plan.until && !plan.asks && <p class="hint">{untilWords(plan.until)}</p>}
-        <div class="doing">
-          <button type="button" class="pill" onClick={() => edit(true)}>Modifier</button>
-          {!plan.asks && <button type="button" class="pill" onClick={() => single(() => send({ type: 'plan.mark', planId: plan.id, done: !plan.done }))}>{plan.done ? 'Reprendre' : 'Terminer'}</button>}
-        </div>
+        {/* What most come for is right under the words. Whatever changes them for everyone comes after. */}
+        <Replies plan={plan} person={data.me.person} text={answer} set={setAnswer} held={held} />
         {!plan.asks && !plan.done && <>
           <h3>La phrase de la nuit</h3>
           {shown && <p class="cue">{cue!.text}</p>}
           <button type="button" class="pill" onClick={() => pick(true)}>{shown ? 'Changer la phrase' : 'En choisir une dans cette consigne'}</button>
         </>}
-        <Replies plan={plan} person={data.me.person} />
+        <h3>{plan.asks ? 'Cette question' : 'Cette consigne'}</h3>
+        <div class="doing">
+          <button type="button" class="pill" onClick={() => edit(true)}>Modifier</button>
+          {!plan.asks && <button type="button" class="pill" onClick={finish}>{plan.done ? 'Reprendre' : 'Terminer pour tous'}</button>}
+        </div>
         {first && <>
           <h3>Historique</h3>
           <ol class="log-plan">
@@ -155,9 +165,7 @@ export function PlanSheet({ data, plan, answered, onClose }: { data: Snapshot; p
 }
 
 /** Asked in a plan, answered in the same place. */
-function Replies({ plan, person }: { plan: Plan; person: string }) {
-  const [text, set] = useState('')
-  const held = useHeld()
+function Replies({ plan, person, text, set, held }: { plan: Plan; person: string; text: string; set: (words: string) => void; held: ReturnType<typeof useHeld> }) {
   return (
     <>
       {plan.replies.length > 0 && <><h3>Réponses</h3><ol class="log-plan replies">{plan.replies.map((r) => <li key={r.id}>
@@ -193,7 +201,7 @@ function Change({ v, was }: { v: PlanVersion; was: PlanVersion }) {
 }
 
 /** `about`: the waking a question is asked from. `shown`: some of its words are on the night screen. */
-export function PlanForm({ plan, from, question = Boolean(plan?.asks), about, shown, onClose: close }: { plan?: Plan; from: string; question?: boolean; about?: { id: string; start: number }; shown?: boolean; onClose: () => void }) {
+export function PlanForm({ plan, from, question = Boolean(plan?.asks), about, shown, onAdded, onClose: close }: { plan?: Plan; from: string; question?: boolean; about?: { id: string; start: number }; shown?: boolean; /** Told of a new plan that is written. */ onAdded?: (id: string) => void; onClose: () => void }) {
   // What this person saw when they started. The plan can change under the form, and only what they changed here is theirs to send.
   const seen = useRef({ from, text: typed(plan?.text), asks: question, until: plan?.until ?? '' }).current
   const [next, set] = useState(seen)
@@ -201,6 +209,9 @@ export function PlanForm({ plan, from, question = Boolean(plan?.asks), about, sh
   const held = useHeld()
   const onClose = held.leave(close)
   const [sure, ask] = useState(false)
+  // An empty date shows today's in grey on an iPhone, as if it were set: it is only there once wanted.
+  const [dated, date] = useState(Boolean(seen.until))
+  const coach = useStore().data?.me.role === 'coach'
   return (
     <Sheet title={plan ? `Modifier la ${thing}` : about ? onWaking(about.start) : `Nouvelle ${thing}`} onClose={onClose}>
       <form onSubmit={async (e) => {
@@ -215,15 +226,18 @@ export function PlanForm({ plan, from, question = Boolean(plan?.asks), about, sh
         if (until !== seen.until) send({ type: 'plan.mark', planId: id, until: until || null })
         held.send(id)
         close()
+        if (!plan && !next.asks && text !== SPOKEN) onAdded?.(id)
       }}>
         {plan && <Choice label="Consigne ou question" options={{ consigne: 'Consigne', question: 'Question' }} value={thing} onChange={(x) => set({ ...next, asks: x === 'question' })} />}
         {!next.asks && <div class="fields">
           <label class="field"><span>À partir de la nuit du</span><input type="date" required value={next.from} onInput={(e) => set({ ...next, from: e.currentTarget.value })} /></label>
-          <label class="field"><span>Bilan le (facultatif)</span><input type="date" min={next.from} value={next.until} onInput={(e) => set({ ...next, until: e.currentTarget.value })} /></label>
+          {dated ? <label class="field"><span>Bilan le (facultatif)</span><input type="date" min={next.from} value={next.until} onInput={(e) => set({ ...next, until: e.currentTarget.value })} /></label>
+            : <button type="button" class="pill" onClick={() => date(true)}>Fixer un bilan</button>}
         </div>}
         <label class="field wide"><span>{next.asks ? 'Ta question' : 'Ce qui change'}</span><textarea rows={4} required={!held.any() && plan?.text !== SPOKEN} maxLength={2000} placeholder={about ? 'Rendormi comment ?' : next.asks ? 'Comment s’est-il rendormi à 3 h ?' : 'Posé éveillé au coucher'} value={next.text} onInput={(e) => set({ ...next, text: e.currentTarget.value })} /></label>
         <Say about={plan && [plan.id]} held={held} />
         {shown && <p class="hint">Si le texte change, sa phrase quitte l’écran de nuit : il faudra la choisir à nouveau.</p>}
+        <div class="foot">
         {sure && <p class="hint" role="alert">Elle sera effacée pour tout le monde, avec son historique et ses réponses.</p>}
         <div class="actions">
           {/* As for a night: a double press on « Supprimer » lands on « Garder ». */}
@@ -231,9 +245,10 @@ export function PlanForm({ plan, from, question = Boolean(plan?.asks), about, sh
             <button key="yes" type="button" class="pill danger" onClick={() => { send({ type: 'plan.delete', planId: plan!.id }); close() }}>Oui, supprimer</button>
             <button key="keep" type="button" class="act" onClick={() => ask(false)}>Garder</button>
           </> : <>
-            <button key="save" type="submit" class="act">Enregistrer</button>
+            <button key="save" type="submit" class="act">{plan ? 'Enregistrer' : next.asks ? 'Envoyer la question' : coach ? 'Envoyer la consigne' : 'Ajouter la consigne'}</button>
             {plan && <button key="remove" type="button" class="pill danger" onClick={() => ask(true)}>Supprimer</button>}
           </>}
+        </div>
         </div>
       </form>
     </Sheet>

@@ -25,6 +25,9 @@ const LEAST = 8
 /** Blocks that follow one another inside a form or a view, with less than the smallest gap between them. */
 const crowded = (page: Page) => page.evaluate((least) => {
   const out: string[] = []
+  // The bar that stays at the bottom of a long form covers what scrolls under it: measured at its place in the form.
+  const bars = [...document.querySelectorAll<HTMLElement>('.sheet .foot')]
+  for (const b of bars) b.style.position = 'static'
   const name = (e: Element) => `${e.tagName.toLowerCase()}.${e.className} « ${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 28)} »`
   const top = [...document.querySelectorAll('dialog')].at(-1) ?? document
   for (const box of top.querySelectorAll('.sheet-in, .sheet form, .in, .in > section, .t-visite, .wake-card, .sign-in, .sign-in form')) {
@@ -45,6 +48,7 @@ const crowded = (page: Page) => page.evaluate((least) => {
   for (const t of document.querySelectorAll('.board > .tile')) if (t.scrollHeight > t.clientHeight + 1) out.push(`${t.className} cut: ${t.scrollHeight - t.clientHeight} px`)
   // A date needs about 90 px of text. Under that it is cut off.
   for (const d of top.querySelectorAll<HTMLInputElement>('input[type=date]')) if (d.clientWidth < 130) out.push(`date cut: ${d.clientWidth} px`)
+  for (const b of bars) b.style.position = ''
   return out
 }, LEAST)
 

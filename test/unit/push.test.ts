@@ -79,7 +79,7 @@ describe('the message says who, what and when', () => {
     expect(say('consigne', over)).toEqual({ title: 'Consigne terminée', body: 'Coach : Volets fermés', to: '#consigne' })
     expect(say('consigne', over, over).title).toBe('2 consignes terminées')
     expect(say('consigne', over, plan('a')).title).toBe('2 nouveautés dans les consignes')
-    expect(say('consigne', cuePoint({ id: 'c', planId: 'p', text: 'Attendre un peu.', author: 'Coach', at: now, until: null }))).toEqual({ title: 'Phrase pour la nuit', body: 'Coach : Attendre un peu.', to: '#consigne' })
+    expect(say('consigne', cuePoint({ id: 'c', planId: 'p', text: 'Attendre un peu.', author: 'Coach', at: now, until: null }))).toEqual({ title: 'Phrase de la nuit', body: 'Coach : Attendre un peu.', to: '#consigne' })
     expect(say('consigne', needPoint({ id: 'n', at: now, author: 'Coach', kinds: [] })).body).toBe('Coach : Les nuits. Le reste est facultatif.')
     expect(say('nuits', nightPoint('2027-01-04', [], 'partial', now))).toEqual({ title: 'Nuit relue', body: 'Coach : Nuit de lundi à mardi, aucun réveil noté (notée en partie)', to: '#nuits' })
     const asked = planPoint('p', { at: now, author: 'C', from: '2027-01-05', text: 'Rendormi comment ?' }, undefined, true, onWaking(instant('2027-01-05', '01:25')))

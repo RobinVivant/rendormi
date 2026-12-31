@@ -22,10 +22,11 @@ export function Report({ data: noted, now, onClose }: { data: Snapshot; now: num
         <button type="button" class="pill" onClick={onClose}><Left />Retour</button>
         <button type="button" class="act" onClick={() => print()}>Imprimer ou garder en PDF</button>
       </div>
-      <h1>Bilan du sommeil, semaine par semaine</h1>
-      <p class="hint">Du {longDate(first)} au {longDate(last)}, {nights.filter((n) => n.usable).length} nuits confirmées sur {nights.length}. Établi le {longDate(dateOf(now))}.</p>
+      <h1>{data.child && <small>{data.child}</small>}Bilan du sommeil, semaine par semaine</h1>
+      <p class="hint">Du {longDate(first)} au {longDate(last)}, {nights.filter((n) => n.usable).length} nuits complètes sur {nights.length}. Établi le {longDate(dateOf(now))}{data.me.role === 'coach' && ` par ${data.me.person}`}.</p>
+      <p class="hint slide">Le tableau continue à droite : fais-le glisser.</p>
       <div class="scroll"><table>
-        <thead><tr><th>Semaine</th><th>Nuits confirmées</th><th>Réveils avec aide</th><th>Réveils en tout</th><th>Éveillé la nuit</th><th>Plus long bloc</th><th>Endormi à</th><th>Siestes par jour</th></tr></thead>
+        <thead><tr><th>Semaine</th><th>Nuits complètes</th><th>Réveils avec aide</th><th>Réveils en tout</th><th>Éveillé la nuit</th><th>Plus long bloc</th><th>Endormi à</th><th>Siestes par jour</th></tr></thead>
         {weeks.map(({ from, to, nights, confirmed, figures: f, plans }) => (
           <tbody key={from}>
             <tr><th scope="row">{from === to ? dayMonth(from) : `${dayMonth(from)} au ${dayMonth(to)}`}</th><td>{confirmed} sur {nights}</td>
@@ -34,7 +35,7 @@ export function Report({ data: noted, now, onClose }: { data: Snapshot; now: num
           </tbody>
         ))}
       </table></div>
-      <p class="hint">Chaque chiffre est une médiane par nuit ou par jour, à partir de 3 nuits confirmées dans la semaine. « – » : pas assez de nuits, ou une heure ou un rendormissement non noté. Une tendance, pas une preuve : les réveils baissent aussi avec l’âge.</p>
+      <p class="hint">Chaque chiffre est une médiane par nuit ou par jour, à partir de 3 nuits complètes dans la semaine. « – » : pas assez de nuits, ou une heure ou un rendormissement non noté. Une tendance, pas une preuve : les réveils baissent aussi avec l’âge.</p>
     </main>
   )
 }

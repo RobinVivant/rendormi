@@ -29,6 +29,7 @@ export const parseName = (x: unknown): string => text(x, 400).replace(/[\p{Cc}\s
 const TAPS: Record<TapAction, 1> = { toggle: 1, down: 1, awake: 1, asleep: 1, milk: 1, up: 1 }
 const COVERAGE = { complete: 1, partial: 1 } as const
 const PLACE = { maison: 1, creche: 1 } as const
+const SLEEPS = { nuit: 1, sieste: 1 } as const
 
 /** A shortcut is typed on a phone, which adds capitals and spaces. No action means the usual one. */
 export const parseTap = (x: unknown): TapAction => {
@@ -48,7 +49,7 @@ function parseEntry(x: unknown): EntryInput {
   const how = optional(d.how, (h) => keys(h, SETTLES))
   const mood = optional(d.mood, (m) => key(m, MOODS))
   switch (e.kind) {
-    case 'sleep': return { ...base, kind: 'sleep', data: { type: key(d.type, { nuit: 1, sieste: 1 }), place, how, mood, text: optional(d.text, text) } }
+    case 'sleep': return { ...base, kind: 'sleep', data: { type: key(d.type, SLEEPS), place, how, mood, text: optional(d.text, text) } }
     case 'wake': return { ...base, kind: 'wake', data: { how, mood, text: optional(d.text, text), unknownStart: d.unknownStart === true || undefined } }
     case 'food': return { ...base, kind: 'food', data: { meal: key(d.meal, MEALS), amount: optional(d.amount, (a) => key(a, AMOUNTS)), ml: optional(d.ml, ml), text: optional(d.text, text), place } }
     case 'note': return { ...base, kind: 'note', data: { text: text(d.text), tags: optional(d.tags, (t) => keys(t, TAGS)), temp: optional(d.temp, temp), place } }
@@ -58,7 +59,7 @@ function parseEntry(x: unknown): EntryInput {
 
 /** What each kind of entry may carry, and how each detail is checked. */
 const FIELDS: Record<EntryKind, Record<string, (x: unknown) => unknown>> = {
-  sleep: { type: (x) => key(x, { nuit: 1, sieste: 1 }), place: (x) => key(x, PLACE), how: (x) => keys(x, SETTLES), mood: (x) => key(x, MOODS), text },
+  sleep: { type: (x) => key(x, SLEEPS), place: (x) => key(x, PLACE), how: (x) => keys(x, SETTLES), mood: (x) => key(x, MOODS), text },
   wake: { how: (x) => keys(x, SETTLES), mood: (x) => key(x, MOODS), text, unknownStart: (x) => x === true || fail('unknownStart'), fixedStart: (x) => x === true || fail('fixedStart'), fixedEnd: (x) => x === true || fail('fixedEnd') },
   food: { meal: (x) => key(x, MEALS), amount: (x) => key(x, AMOUNTS), ml, text, place: (x) => key(x, PLACE) },
   note: { text, tags: (x) => keys(x, TAGS), temp, place: (x) => key(x, PLACE) },
@@ -84,7 +85,7 @@ export function parseOp(x: unknown): Op {
   const o = obj(x, 'op')
   const base = { id: id(o.id), at: instant(o.at) }
   switch (o.type) {
-    case 'tap': return { ...base, type: 'tap', action: key(o.action, TAPS) }
+    case 'tap': return { ...base, type: 'tap', action: key(o.action, TAPS), as: optional(o.as, (x) => key(x, SLEEPS)) }
     case 'entry.put': return { ...base, type: 'entry.put', entry: parseEntry(o.entry) }
     case 'entry.patch': {
       const kind = key(o.kind, FIELDS)

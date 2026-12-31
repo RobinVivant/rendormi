@@ -35,7 +35,8 @@ const ear = `/a/ecoute-${hash(Object.values(listen).join(''))}`
 const app = (await js.outputs[0]!.text()).replaceAll('__PDF__', `${more}reader.js`).replaceAll('__PDF_WORKER__', `${more}worker.js`).replaceAll('__PDF_MORE__', more)
   .replaceAll('__NANO__', `${ear}/big-jspi.js`).replaceAll('__NANO_PLAIN__', `${ear}/big.js`).replaceAll('__FR__', `${ear}/small.js`)
   .replaceAll('« ', '«\u00a0').replaceAll(' »', '\u00a0»')
-const css = await Bun.file('src/app/styles.css').text()
+const font = Bun.file('node_modules/@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2'), face = `/a/nunito-${hash(await font.text())}.woff2`
+const css = (await Bun.file('src/app/styles.css').text()).replace('__FONT__', face)
 const sources = await Promise.all(['src/app/index.html', 'src/app/sw.js'].map((f) => Bun.file(f).text()))
 const build = hash(app + css + sources.join(''))
 // Named after their content: they can be kept for good, and a half-spread release fails loudly instead of mixing versions.
@@ -43,6 +44,7 @@ const names = { __JS__: `/a/app-${hash(app)}.js`, __CSS__: `/a/app-${hash(css)}.
 const fill = (x: string) => Object.entries(names).reduce((t, [k, v]) => t.replaceAll(k, v), x)
 await Bun.write(out + names.__JS__, app)
 await Bun.write(out + names.__CSS__, css)
+await Bun.write(out + face, font)
 await Bun.write(`${out}${more}reader.js`, pdf[0]!)
 await Bun.write(`${out}${more}worker.js`, pdf[1]!)
 for (const [name, text] of Object.entries(listen)) await Bun.write(`${out}${ear}/${name}.js`, text)

@@ -3,9 +3,10 @@ import type { Visits } from '../shared/visit.ts'
 import { Devices, FAILED, MyKey, Share, ask, thisDevice, when, type Device, type Pass } from './devices.tsx'
 import { Mark } from './icons.tsx'
 import { AS_HER, keyOf, markHers } from './place.ts'
+import { WIDE, useScreen } from './ui.tsx'
 
 /** The consultant's first page: her families, those who wrote since her last visit first. */
-interface Family { id: string; child: string; parents: string[]; at: number; last: number | null; night: boolean }
+interface Family { id: string; child: string; parents: string[]; at: number; last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null }
 /** `latest`: a version newer than this one, if there is one. */
 interface Practice { name: string; version: string; latest: string | null; installer: string | null; keys: Pass[]; devices: Device[]; families: Family[] }
 interface Link { person: string; url: string }
@@ -14,15 +15,25 @@ interface Link { person: string; url: string }
 const visited = (id: string, me: string): number => {
   try { return (JSON.parse(localStorage.getItem(keyOf(`visite.${me}`, id)) ?? 'null') as Visits | null)?.last ?? 0 } catch { return 0 }
 }
+/** What she has not read yet, here or on another of her devices. The invented family never calls for her. */
+const EXAMPLE = 'Exemple'
+function newsOf(f: Family, me: string) {
+  const read = Math.max(visited(f.id, me), f.seen), example = f.child === EXAMPLE
+  const said = !example && f.said && f.said.at > read ? f.said : null
+  // A question waits for her until she answers it, read or not.
+  const waits = example || !f.asks ? '' : f.asks > 1 ? `${f.asks} questions attendent ta réponse` : `${f.asker} attend ta réponse`
+  return { example, fresh: !example && f.last !== null && f.last > read, calls: waits || (said ? `${said.author} ${said.kind === 'voice' ? 'a laissé une note vocale' : 'a répondu'}` : '') }
+}
 /** A family that left leaves nothing on this device either. */
 const forget = (id: string) => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('rendormi.') && k.endsWith(`@${id}`)) localStorage.removeItem(k) } catch { /* nothing stored */ } }
 
 /** Shown once: only their fingerprints are kept. */
-function Links({ child, links, onDone }: { child: string; links: Link[]; onDone: () => void }) {
+function Links({ child, links, again, onDone }: { child: string; links: Link[]; /** In place of one that was lost. */ again?: boolean; onDone: () => void }) {
+  const [one] = links, several = links.length > 1
   return (
     <section class="tile links" aria-live="polite">
-      <header class="head"><h2>{links.length > 1 ? `Les liens pour ${child}` : `Le nouveau lien de ${links[0]!.person}`}</h2></header>
-      <p>Envoie à chacun <b>le sien</b>, en message privé. Qui a le lien a le journal. Ils ne seront plus affichés ensuite.</p>
+      <header class="head"><h2>{again ? `Un nouveau lien pour ${one!.person}` : `${child} : ${several ? 'les liens à envoyer' : 'le lien à envoyer'}`}</h2></header>
+      <p>{several ? <>Envoie à chacun <b>le sien</b>, en message privé.</> : <>Envoie-le à <b>{one!.person}</b>, en message privé.</>} Qui a le lien a le journal. {several ? 'Ils ne s’affichent' : 'Il ne s’affiche'} qu’une fois, et tu pourras en refaire un depuis la fiche de l’enfant.</p>
       {links.map((l) => <div key={l.person} class="link-of"><h3>{l.person}</h3><code>{l.url}</code><Share url={l.url} what={`${l.person}, voici ton lien personnel pour le journal de ${child}. Garde-le pour toi.`} /></div>)}
       <button type="button" class="pill wide" onClick={onDone}>C’est envoyé</button>
     </section>
@@ -45,7 +56,7 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
   }
   if (!open) return (
     <div class="adders">
-      <button type="button" class="act" disabled={busy} onClick={() => setOpen(true)}>Ajouter une famille</button>
+      <button type="button" class={first ? 'act' : 'pill wide'} disabled={busy} onClick={() => setOpen(true)}>Ajouter une famille</button>
       {first && <button type="button" class="pill" disabled={busy} onClick={() => void add({ example: true }, 'Exemple')}>{busy ? 'Un instant…' : 'Voir une famille d’exemple'}</button>}
       <p class="error" role="alert">{error}</p>
     </div>
@@ -66,7 +77,7 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
 
 function Card({ family: f, me, now, onLinks, onGone }: { family: Family; me: string; now: number; onLinks: (child: string, links: Link[]) => void; onGone: () => void }) {
   const [error, setError] = useState('')
-  const fresh = f.last !== null && f.last > visited(f.id, me)
+  const { example, fresh, calls } = newsOf(f, me), written = f.last !== null && `${fresh && !calls ? 'Du nouveau' : 'Dernière saisie'} ${when(f.last, now)}`
   const renew = async (person: string) => {
     if (!confirm(`Créer un nouveau lien pour ${person} ? L’ancien s’arrête tout de suite, sur tous ses appareils.`)) return
     const r = await ask(`families/${f.id}/link`, 'POST', { person }).catch(() => null)
@@ -78,14 +89,15 @@ function Card({ family: f, me, now, onLinks, onGone }: { family: Family; me: str
     if (r?.ok) { forget(f.id); onGone() } else setError(FAILED)
   }
   return (
-    <li class={`tile family ${fresh ? 'ask' : ''}`}>
+    <li class={`tile family ${calls ? 'ask' : fresh ? 'fresh' : ''}`}>
       <a href={`/f/${f.id}/${AS_HER}`}>
         <h2>{f.child}</h2>
-        <p>{f.last === null ? 'Rien de noté encore' : `${fresh ? 'Du nouveau' : 'Dernière saisie'} ${when(f.last, now)}`}</p>
-        <p class="hint">{f.last !== null && (f.night ? 'La nuit dernière est relue.' : 'La nuit dernière n’est pas encore relue.')}</p>
+        {example ? <p>Une famille inventée, pour essayer</p> : <>
+          <p class="news">{calls || written || 'Rien de noté encore'}</p>
+          {f.last !== null && <p class="hint">{calls ? written : f.night ? 'La nuit dernière est relue.' : 'La nuit dernière n’est pas encore relue.'}</p>}</>}
       </a>
       <details>
-        <summary>{f.parents.join(' et ')}</summary>
+        <summary><span>{f.parents.join(' et ')}</span><small>Liens</small></summary>
         <div class="doing">{f.parents.map((p) => <button key={p} type="button" class="pill" onClick={() => void renew(p)}>Nouveau lien pour {p}</button>)}
           <button type="button" class="pill danger" onClick={() => void erase()}>Effacer cette famille</button></div>
         <p class="error" role="alert">{error}</p>
@@ -116,7 +128,7 @@ function Come({ said, onIn }: { said: string; onIn: (link: string) => Promise<st
       <Mark /><h1>Rendormi</h1>
       <p>Colle ton lien. Pour en avoir un : sur un appareil déjà ouvert, touche « Ajouter un appareil ».</p>
       <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError((await onIn(value)) ?? ''); setBusy(false) }}>
-        <label class="field wide"><span>Ton lien</span><input type="password" autocomplete="off" required value={value} onInput={(e) => setValue(e.currentTarget.value)} /></label>
+        <label class="field wide"><span>Ton lien</span><input type="text" autocomplete="off" autocapitalize="off" spellcheck={false} required value={value} onInput={(e) => setValue(e.currentTarget.value)} /></label>
         <p class="error" role="alert">{error}</p>
         <button type="submit" class="act" disabled={busy}>{busy ? 'Vérification…' : 'Ouvrir'}</button>
       </form>
@@ -129,7 +141,8 @@ function Come({ said, onIn }: { said: string; onIn: (link: string) => Promise<st
 export function PracticePage() {
   const [data, set] = useState<Practice | null>(null)
   const [out, setOut] = useState<string | null>(null), [offline, setOffline] = useState(false)
-  const [links, setLinks] = useState<{ child: string; links: Link[] } | null>(null)
+  const [links, setLinks] = useState<{ child: string; links: Link[]; again?: boolean } | null>(null)
+  const wide = useScreen(WIDE)
   const [made, setMade] = useState(false)
   const load = async () => {
     try {
@@ -166,8 +179,9 @@ export function PracticePage() {
   if (out !== null) return <Come key={out} said={out} onIn={claim} />
   if (!data) return <main class="sign-in"><p>{offline ? 'Pas de réseau. La page s’ouvrira dès qu’il revient.' : 'Ouverture…'}</p></main>
   const now = Date.now(), { families, name, installer, version, latest } = data
-  const fresh = (f: Family) => Number(f.last !== null && f.last > visited(f.id, name))
-  const sorted = [...families].sort((a, b) => fresh(b) - fresh(a) || (b.last ?? b.at) - (a.last ?? a.at))
+  /** Who waits for her, then who wrote, then the others. The example is never in the way. */
+  const rank = (f: Family) => { const { example, fresh, calls } = newsOf(f, name); return example ? -1 : calls ? 2 : Number(fresh) }
+  const sorted = [...families].sort((a, b) => rank(b) - rank(a) || (b.last ?? b.at) - (a.last ?? a.at))
   /** Off to the site to make her key, with a link that brings her back in once. */
   const makeKey = () => ask('device', 'POST').then(async (r) => {
     if (!r.ok) return FAILED
@@ -178,6 +192,7 @@ export function PracticePage() {
   const key = installer && <MyKey site={installer} keys={data.keys} made={made} now={now} onMake={makeKey} onSeen={() => setMade(false)} onChange={() => void load()} />
   /** Until she has seen how it works, it comes before anything else. */
   const first = !data.keys.length || made
+  const add = !links && <Add first={!families.length} onAdded={(child, l) => { setLinks({ child, links: l }); void load(); scrollTo(0, 0) }} />
   const update = installer && `${installer}/?maj=${encodeURIComponent(location.origin)}`
   return (
     <>
@@ -188,10 +203,12 @@ export function PracticePage() {
         {links && <Links {...links} onDone={() => setLinks(null)} />}
         {!families.length && !links && <section class="tile"><h2>Bienvenue</h2><p>Ajoute ta première famille : tu obtiens un lien pour chaque parent, à lui envoyer. Rien à installer pour eux.</p></section>}
         {first && key}
-        {families.length > 0 && <ul class="families">{sorted.map((f) => <Card key={f.id} family={f} me={name} now={now} onLinks={(child, l) => { setLinks({ child, links: l }); scrollTo(0, 0) }} onGone={() => void load()} />)}</ul>}
+        {/* Under six families, nobody would find it on a phone. */}
+        {!wide && families.length > 0 && add}
+        {families.length > 0 && <ul class="families">{sorted.map((f) => <Card key={f.id} family={f} me={name} now={now} onLinks={(child, l) => { setLinks({ child, links: l, again: true }); scrollTo(0, 0) }} onGone={() => void load()} />)}</ul>}
         </div>
         <div>
-        {!links && <Add first={!families.length} onAdded={(child, l) => { setLinks({ child, links: l }); void load(); scrollTo(0, 0) }} />}
+        {(wide || !families.length) && add}
         <Devices site={installer} devices={data.devices} keys={data.keys} now={now} onChange={() => void load()} onOut={signedOut} />
         {!first && key}
         <details class="tile about">
@@ -199,7 +216,7 @@ export function PracticePage() {
           <h3>Version {version}</h3>
           <p>L’app et les données sont sur ton compte Cloudflare, dans l’Union européenne. Personne d’autre n’y a accès.</p>
           {update && (latest ? <a class="pill" href={update}>Mettre à jour</a> : <p>Quand une nouvelle version sort, un bouton apparaît ici.</p>)}
-          <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels et les modèles utilisés, et leurs licences</a></p>
+          <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels utilisés et leurs licences</a></p>
         </details>
         </div>
       </main>

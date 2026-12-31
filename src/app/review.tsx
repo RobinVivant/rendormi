@@ -80,13 +80,14 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
     }
   }
   const copy = () => navigator.clipboard.writeText(text).then(() => setSent('Copié, à coller dans WhatsApp.'), () => setSent('La copie a échoué : sélectionne le texte ci-dessus.'))
+  const known = Boolean(sleep || night.wakings.length)
   const day = journalLines([...full.naps, ...full.food, ...full.notes.filter((n) => n.id !== context?.id)])
 
   return (
     <>
       <div class="pager">
         <button type="button" class="round" aria-label="Nuit précédente" onClick={() => { onDate(addDays(date, -1)); setSent('') }}><Left /></button>
-        <p>{longDate(date)}</p>
+        <p>{longDate(date)}{night.coverage === null && known && <small>À vérifier, puis « Oui, tout y est » plus bas.</small>}</p>
         <button type="button" class="round" aria-label="Nuit suivante" disabled={date >= yesterday(now)} onClick={() => { onDate(addDays(date, 1)); setSent('') }}><Right /></button>
       </div>
       <div class="strip"><Ribbon night={night} entries={data.entries} mode="settle" now={now} /><Hours mode="settle" /></div>

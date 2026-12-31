@@ -1,6 +1,6 @@
 # Rendormi
 
-Rendormi est le journal de sommeil qu'une consultante partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle.
+Rendormi est le journal de sommeil qu'une conseillère partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle.
 
 Le [site d'installation](https://rendormi.com) et les modèles de transcription sont en ligne, les ventes sont fermées. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
 
@@ -19,10 +19,10 @@ Pour travailler sur l'app sans Cloudflare, `bun run dev` la lance sur l'ordinate
 
 ## Ce que fait l'app
 
-- La consultante a une page avec toutes ses familles. Elle en ajoute une avec le prénom de l'enfant et ceux des parents, et reçoit un lien par parent à leur envoyer.
+- La conseillère a une page avec toutes ses familles. Elle en ajoute une avec le prénom de l'enfant et ceux des parents, et reçoit un lien par parent à leur envoyer.
 - Chaque famille a son journal : nuits, siestes, réveils, repas, consignes, documents, messages, notes vocales. Il s'installe sur l'écran d'accueil et marche sans réseau.
 - Une famille d'exemple, inventée, permet de montrer l'app sans rien dévoiler.
-- La consultante peut refaire un lien perdu, effacer une famille avec tout son journal, ouvrir l'app sur un autre appareil, et déconnecter d'un coup un téléphone perdu.
+- La conseillère peut refaire un lien perdu, effacer une famille avec tout son journal, ouvrir l'app sur un autre appareil, et déconnecter d'un coup un téléphone perdu.
 - Une nouvelle version s'installe à la même adresse, sans perdre les journaux ni déconnecter personne. Si elle ne démarre pas, l'ancienne revient.
 
 ## Comment c'est fait
@@ -35,20 +35,20 @@ flowchart LR
   end
   paypal["PayPal"] --> page
   page -->|"installe, puis met à jour"| app
-  subgraph compte["Compte Cloudflare de la consultante"]
+  subgraph compte["Compte Cloudflare de la conseillère"]
     app["Un Worker et ses fichiers"] --> cabinet["Cabinet : appareils, liste des familles"]
     app --> f1["Famille 1 : journal et documents"]
     app --> f2["Famille 2 : journal et documents"]
   end
   parents["Téléphones des parents"] --> app
-  coach["Téléphone de la consultante"] --> app
+  coach["Téléphone de la conseillère"] --> app
   modeles -->|"téléchargés une fois"| parents
   modeles -->|"téléchargés une fois"| coach
 ```
 
 | Dossier | Contenu |
 |---|---|
-| `src/app` | L'app dans le téléphone (Preact). `practice.tsx` est la page de la consultante. |
+| `src/app` | L'app dans le téléphone (Preact). `practice.tsx` est la page de la conseillère. |
 | `src/worker` | Le serveur. `practice.ts` tient le cabinet, `family.ts` une famille. |
 | `src/site`, `site` | Le site : la page, l'achat, les licences, et le suivi de chaque installation. |
 | `src/demo`, `demo` | La démonstration : la vraie app et son vrai serveur, dans le navigateur du visiteur. |
@@ -65,7 +65,7 @@ Trois choix à connaître avant de modifier :
 
 ## Se connecter
 
-La consultante n'a pas à retenir l'adresse de son app. Sur `rendormi.com`, « Se connecter » demande son visage, son empreinte ou le code de son appareil, puis ouvre son app.
+La conseillère n'a pas à retenir l'adresse de son app. Sur `rendormi.com`, « Se connecter » demande son visage, son empreinte ou le code de son appareil, puis ouvre son app.
 
 C'est une clé d'accès (*passkey*). L'app et le site disent « ta clé » ou « votre clé ». Elle se crée à la fin de l'installation, ou depuis l'app avec « Créer ma clé » :
 
@@ -75,15 +75,15 @@ C'est une clé d'accès (*passkey*). L'app et le site disent « ta clé » ou «
 
 Le site conduit donc à l'app sans pouvoir l'ouvrir. Si tout est perdu, « Passer par Cloudflare » refait une mise à jour, qui donne un nouveau lien d'ouverture.
 
-Dans l'app, « Mes appareils » liste ceux où le cabinet est ouvert (`src/app/devices.tsx`). Le nom vient du navigateur (`src/shared/device.ts`) et sert seulement à s'y retrouver. Chacun se déconnecte seul. En cas de vol, une case supprime aussi les clés. « Ajouter un appareil » montre un carré à viser : c'est un lien à usage unique, valable 24 heures, dessiné par le serveur de la consultante.
+Dans l'app, « Mes appareils » liste ceux où le cabinet est ouvert (`src/app/devices.tsx`). Le nom vient du navigateur (`src/shared/device.ts`) et sert seulement à s'y retrouver. Chacun se déconnecte seul. En cas de vol, une case supprime aussi les clés. « Ajouter un appareil » montre un carré à viser : c'est un lien à usage unique, valable 24 heures, dessiné par le serveur de la conseillère.
 
 Quand le navigateur connaît déjà une app, ou que sa licence a déjà servi (`POST /licence`), l'accueil dit « Votre app est déjà installée » et l'ouvre, au lieu de proposer une installation.
 
-Un navigateur ne garde qu'une identité par famille. Quand la consultante y essaie le lien d'un parent, un bandeau lui rend sa vue, et sa liste de familles l'ouvre toujours à son nom.
+Un navigateur ne garde qu'une identité par famille. Quand la conseillère y essaie le lien d'un parent, un bandeau lui rend sa vue, et sa liste de familles l'ouvre toujours à son nom.
 
 ## Administration
 
-`rendormi.com/admin` liste les consultantes, leurs licences et les paiements. On y offre, remplace, déplace ou arrête une licence, et on y efface une fiche. Elle s'ouvre avec une clé d'accès à part. La première se crée avec un lien à usage unique, valable un jour :
+`rendormi.com/admin` liste les conseillères, leurs licences et les paiements. On y offre, remplace, déplace ou arrête une licence, et on y efface une fiche. Elle s'ouvre avec une clé d'accès à part. La première se crée avec un lien à usage unique, valable un jour :
 
 ```bash
 bun scripts/licence.ts acces

@@ -38,12 +38,13 @@ function cell(n: Night, mode: Mode): [string, string?] {
   return [n.wakings.length ? `${METRICS.aided(n) ?? '?'} sur ${n.wakings.length}` : '0', n.longest ? `${n.longest.atLeast ? '≥ ' : ''}${duration(n.longest.ms)}` : undefined]
 }
 
-export function Nights({ data: noted, now, onRead, onReport }: { data: Snapshot; now: number; onRead: (id: string) => void; onReport: () => void }) {
+/** `onReview`: opens the morning pass on a night, for whoever may correct it. */
+export function Nights({ data: noted, now, onRead, onReport, onReview }: { data: Snapshot; now: number; onRead: (id: string) => void; onReport: () => void; onReview?: (night: string) => void }) {
   const data = heard(noted)
   // Her own way of reading: a line a day. The parents look for progress first.
   const [view, setView] = useState<'days' | Mode>(data.me.role === 'coach' ? 'days' : 'settle')
   const [span, setSpan] = useState<'14' | '30' | 'tout'>('14')
-  const unit = view === 'days' ? 'jours' : 'nuits', long = allNights(data, now).length > 30
+  const unit = view === 'days' || view === 'naps' ? 'jours' : 'nuits', coach = data.me.role === 'coach' && data.entries.length > 0, long = allNights(data, now).length > 30
   const days = span === 'tout' ? Infinity : Number(span)
   return (
     <>
@@ -51,8 +52,10 @@ export function Nights({ data: noted, now, onRead, onReport }: { data: Snapshot;
         <Seg label="Ce qu’on regarde" options={VIEWS} value={view} onChange={setView} />
         <Seg label="Période" options={{ 14: `14 ${unit}`, 30: `30 ${unit}`, ...(long && { tout: 'Tout' }) } as Record<'14' | '30' | 'tout', string>} value={span} onChange={setSpan} />
       </div>
-      {!data.entries.length ? <p class="empty">Les nuits apparaîtront ici dès la première saisie.</p> : view === 'days' ? <Days data={data} now={now} span={days} /> : <ByNight data={data} now={now} span={days} mode={view} onRead={onRead} />}
-      {data.entries.length > 0 && <button type="button" class="pill wide" onClick={onReport}>Bilan à imprimer, semaine par semaine</button>}
+      {/* Hers to hand over at the end of a follow-up. For the parents, it stays under the nights. */}
+      {coach && <button type="button" class="pill wide" onClick={onReport}>Bilan à imprimer, semaine par semaine</button>}
+      {!data.entries.length ? <p class="empty">Les nuits apparaîtront ici dès la première saisie.</p> : view === 'days' ? <Days data={data} now={now} span={days} /> : <ByNight data={data} now={now} span={days} mode={view} onRead={onRead} onReview={onReview} />}
+      {!coach && data.entries.length > 0 && <button type="button" class="pill wide" onClick={onReport}>Bilan à imprimer, semaine par semaine</button>}
     </>
   )
 }
@@ -62,7 +65,7 @@ const since = (to: string, span: number) => span === Infinity ? '' : addDays(to,
 
 const Figure = ({ of: [main, under] }: { of: [string, string?] }) => <>{main}{under && <small>{under}</small>}</>
 
-function ByNight({ data, now, span, mode, onRead }: { data: Snapshot; now: number; span: number; mode: Mode; onRead: (id: string) => void }) {
+function ByNight({ data, now, span, mode, onRead, onReview }: { data: Snapshot; now: number; span: number; mode: Mode; onRead: (id: string) => void; onReview?: (night: string) => void }) {
   const [picked, pick] = useState<string | null>(null)
   const to = yesterday(now)
   const all = allNights(data, now)
@@ -74,8 +77,8 @@ function ByNight({ data, now, span, mode, onRead }: { data: Snapshot; now: numbe
     <>
         <Figures nights={nights} mode={mode} />
         <p class="hint">{mode === 'naps'
-          ? `Médianes sur ${plural(nights.filter((n) => n.napMs !== null).length, 'jour')} aux siestes confirmées, sur ${nights.length}.`
-          : `Médianes sur ${plural(usable, 'nuit')} confirmée${usable >= 2 ? 's' : ''} sur ${nights.length}. Une nuit non confirmée n’est jamais comptée comme une bonne nuit.`}</p>
+          ? `Une journée habituelle (médiane), sur les ${plural(nights.filter((n) => n.napMs !== null).length, 'jour')} dont toutes les siestes sont notées, parmi ${nights.length}.`
+          : `Une nuit habituelle (médiane), sur ${plural(usable, 'nuit')} complète${usable >= 2 ? 's' : ''} parmi ${nights.length}. ${mode === 'settle' ? 'Chaque chiffre est calculé à part : ils ne s’additionnent pas. ' : ''}Une nuit incomplète n’est jamais comptée comme une bonne nuit.`}</p>
         <ul class="legend">{LEGEND[mode].map(([c, t]) => <li key={c}><i class={c} />{t}</li>)}</ul>
         <div class={`acto acto-${mode}`}>
           <p class="col">{COLUMN[mode]}</p>
@@ -88,7 +91,7 @@ function ByNight({ data, now, span, mode, onRead }: { data: Snapshot; now: numbe
                 <Ribbon night={n} entries={data.entries} mode={mode} now={now} />
                 <span class={n.usable || mode === 'naps' ? 'val' : 'val soft'}><Figure of={cell(n, mode)} /></span>
               </button>
-              {chosen?.date === n.date && <Detail night={chosen} data={data} onRead={onRead} />}
+              {chosen?.date === n.date && <Detail night={chosen} data={data} onRead={onRead} onReview={onReview} />}
             </div>
           ))}
           <div class="axis"><Hours mode={mode} /></div>
@@ -122,9 +125,9 @@ function Days({ data, now, span }: { data: Snapshot; now: number; span: number }
   return (
     <>
       {totals.length >= 3 && <dl class="figures"><div><dt>de lait par jour</dt><dd>{Math.round(median(totals)!)} ml</dd></div></dl>}
-      <p class="hint">Chaque ligne va du lever au lever du lendemain. « ? » : une heure ou une quantité n’a pas été notée. En gris : les parents n’ont pas encore confirmé les siestes.</p>
+      <p class="hint">Chaque ligne va du lever au lever du lendemain. « ? » : une heure ou une quantité n’a pas été notée. En gris : siestes pas encore relues.</p>
       <div class="days-box"><table class="days">
-        <thead><tr><th>Jour</th><th>Levé</th>{slots.map((i) => <Fragment key={i}><th class="mid">Éveil</th><th class="mid">Sieste {i + 1}</th></Fragment>)}<th class="mid">Dernier éveil</th><th class="end">Couché</th><th>Réveils</th><th>Lait en 24 h</th></tr></thead>
+        <thead><tr><th>Jour</th><th>Levé</th>{slots.map((i) => <Fragment key={i}><th class="mid">Éveil</th><th class="mid">Sieste {i + 1}</th></Fragment>)}<th class="mid">Dernier éveil</th><th class="end">Endormi</th><th>Réveils</th><th>Lait en 24 h</th></tr></thead>
         <tbody>{days.map((d) => (
           <tr key={d.date} class={d.sure || d.date === today ? '' : 'unsure'}>
             <th scope="row">{shortDate(d.date)}{d.date === today && <small>aujourd’hui</small>}</th>
@@ -136,7 +139,7 @@ function Days({ data, now, span }: { data: Snapshot; now: number; span: number }
                 : <Fragment key={i}><td class="none" /><td class="none" /></Fragment>
             })}
             <Awake s={d.awake.at(-1)!} last />
-            <td data-label="Couché"><b>{d.asleepAt === null ? (d.date === today ? '–' : '?') : hm(d.asleepAt)}</b>{d.how.length > 0 && <small>{how(d.how)}</small>}</td>
+            <td data-label="Endormi"><b>{d.asleepAt === null ? (d.date === today ? '–' : '?') : hm(d.asleepAt)}</b>{d.how.length > 0 && <small>{how(d.how)}</small>}</td>
             <td data-label="Réveils"><b>{d.wakings ?? (d.date === today ? '–' : '?')}</b>{d.wakings === null && d.date !== today && <small>à relire</small>}
               {d.wakings !== null && d.wakings > 0 && <small>{d.awakeMs === null ? '?' : duration(d.awakeMs)} éveillé</small>}{d.followed && <small>consigne : {FOLLOWED[d.followed].toLowerCase()}</small>}</td>
             <MilkCell {...d} />
@@ -168,13 +171,13 @@ export const planNow = (data: Snapshot, now: number) =>
 /** The last week as a small picture. */
 export function NightsFace({ data, now, hours }: { data: Snapshot; now: number; hours: boolean }) {
   const nights = allNights(data, now).slice(-7)
-  const { value } = summarize(nights, METRICS.wakings)
+  const { value, nights: counted } = summarize(nights, METRICS.wakings)
   return (
     <>
-      {value !== null ? <p class="lead"><b>{num(value)}</b><small>réveil{value >= 2 ? 's' : ''} par nuit</small></p>
-        : <p class="empty">Le chiffre arrive après trois nuits relues.</p>}
+      {value !== null ? <p class="lead"><b>{num(value)}</b><small>réveil{value >= 2 ? 's' : ''} par nuit, sur {counted} nuits</small></p>
+        : <p class="empty">Le chiffre arrive après trois nuits complètes.</p>}
       <div class="mini" role="img" aria-label={`Les ${nights.length} dernières nuits`}>
-        {nights.map((n) => <Ribbon key={n.date} night={n} entries={data.entries} mode="settle" now={now} mini />)}
+        {nights.map((n) => { const strip = <Ribbon key={n.date} night={n} entries={data.entries} mode="settle" now={now} mini />; return hours ? <Fragment key={n.date}><span class="lab">{shortDate(n.date)}</span>{strip}</Fragment> : strip })}
       </div>
       {hours && <MiniHours />}
     </>
@@ -208,8 +211,8 @@ function Progress({ plan, data, now }: { plan: Plan; data: Snapshot; now: number
   return <p class="last">{w ? <><b>{helped}</b> avec aide sur {plural(w, 'réveil')}{open > 0 && `, ${open} à préciser`}</> : <b>Aucun réveil</b>}<small>la nuit dernière</small></p>
 }
 
-export function PlanView({ data, now, fresh, onRead }: { data: Snapshot; now: number; fresh: string[]; onRead: (id: string) => void }) {
-  return <><Answers data={data} fresh={fresh} onRead={onRead} /><AddPlan now={now} /><Questions data={data} onRead={onRead} waiting /><Tonight data={data} /><Plans data={data} fresh={fresh} onRead={onRead} /><PlanEffects data={heard(data)} nights={allNights(data, now)} /><Questions data={data} onRead={onRead} /><Needs data={data} /><Over data={data} onRead={onRead} /></>
+export function PlanView({ data, now, fresh, onRead, onSeen }: { data: Snapshot; now: number; fresh: string[]; onRead: (id: string) => void; onSeen?: () => void }) {
+  return <><Answers data={data} fresh={fresh} onRead={onRead} onSeen={onSeen} /><Questions data={data} onRead={onRead} waiting /><AddPlan data={data} now={now} /><Plans data={data} fresh={fresh} onRead={onRead} /><Tonight data={data} /><PlanEffects data={heard(data)} nights={allNights(data, now)} /><Questions data={data} onRead={onRead} /><Needs data={data} /><Over data={data} onRead={onRead} /></>
 }
 
 function Figures({ nights, mode }: { nights: Night[]; mode: Mode }) {
@@ -225,7 +228,7 @@ function Figures({ nights, mode }: { nights: Night[]; mode: Mode }) {
   return <dl class="figures">{items[mode].map(([v, l]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl>
 }
 
-function Detail({ night: n, data, onRead }: { night: Night; data: Snapshot; onRead: (id: string) => void }) {
+function Detail({ night: n, data, onRead, onReview }: { night: Night; data: Snapshot; onRead: (id: string) => void; onReview?: (night: string) => void }) {
   const longest = longestText(n), cue = cueOf(data.cues, n.wakings)
   const [asking, ask] = useState<Waking | null>(null)
   return (
@@ -239,6 +242,7 @@ function Detail({ night: n, data, onRead }: { night: Night; data: Snapshot; onRe
       {n.naps.filter((x) => x.data.text).map((x) => <p key={x.id} class="quote">Sieste de {hm(x.start)} : {x.data.text}</p>)}
       {n.tags.length > 0 && <p>Contexte : {n.tags.map((t) => TAGS[t].toLowerCase()).join(', ')}</p>}
       {n.notes.filter((x) => noteWords(x)).map((x) => <p key={x.id} class="quote">{noteWords(x)}</p>)}
+      {onReview && <button type="button" class="pill" onClick={() => onReview(n.date)}>{n.coverage === null ? 'Relire cette nuit' : 'Corriger cette nuit'}</button>}
       {asking && <PlanForm question about={{ id: asking.ids[0]!, start: asking.start }} from={nightOf(asking.start)} onClose={() => ask(null)} />}
     </div>
   )
@@ -326,14 +330,14 @@ function PlanEffects({ data, nights }: { data: Snapshot; nights: Night[] }) {
   ]
   const values = rows.map(([name, m, show]) => {
     const a = summarize(c.before, m), b = summarize(c.after, m)
-    return { name, a: a.value === null ? '–' : show(a.value), b: b.value === null ? '–' : show(b.value), n: `${a.nights} et ${b.nights} nuits` }
+    return { name, a: a.value === null ? '–' : show(a.value), b: b.value === null ? '–' : show(b.value), n: `${a.nights} et ${b.nights}` }
   })
   return (
     <section>
       <h2>Avant et depuis {together > 1 ? 'les dernières consignes' : 'la dernière consigne'}</h2>
-      <p class="hint">Depuis le {dayMonth(plan.from)} : {together > 1 ? `${together} consignes` : `« ${plan.text} »`}. Médianes des 7 dernières nuits confirmées de chaque côté, à partir de 3 nuits.</p>
+      <p class="hint">Depuis le {dayMonth(plan.from)} : {together > 1 ? `${together} consignes` : `« ${plan.text} »`}. Une nuit habituelle (médiane) de chaque côté, sur les 7 dernières nuits complètes, à partir de 3.</p>
       <table class="compare">
-        <thead><tr><th /><th>Avant</th><th>Depuis</th><th>Base</th></tr></thead>
+        <thead><tr><th /><th>Avant</th><th>Depuis</th><th>Nuits</th></tr></thead>
         <tbody>{values.map((v) => <tr key={v.name}><th>{v.name}</th><td>{v.a}</td><td>{v.b}</td><td class="soft">{v.n}</td></tr>)}</tbody>
       </table>
       <p class="hint">Une tendance, pas une preuve.{c.tagsBefore + c.tagsAfter > 0 ? ` Nuits avec un contexte particulier (dents, maladie…) : ${c.tagsBefore} avant, ${c.tagsAfter} depuis.` : ''}</p>

@@ -9,7 +9,7 @@ export interface Release {
   files: { path: string; hash: string; type: string; bytes: Uint8Array<ArrayBuffer> }[]
 }
 
-const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', png: 'image/png', txt: 'text/plain; charset=utf-8', webmanifest: 'application/manifest+json' }
+const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', png: 'image/png', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', webmanifest: 'application/manifest+json' }
 
 export async function readRelease(dir: string): Promise<Release> {
   const bytes = async (path: string) => new Uint8Array(await Bun.file(`${dir}/${path}`).arrayBuffer())

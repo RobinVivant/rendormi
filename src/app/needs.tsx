@@ -20,7 +20,7 @@ export function Needs({ data }: { data: Snapshot }) {
         <p class="hint">Les nuits restent toujours. Ce que tu retires devient facultatif : les parents peuvent encore le noter, l’app ne le demande plus.</p>
         <form onSubmit={(e) => { e.preventDefault(); if (picking.join() !== kinds.join()) send({ type: 'needs.put', kinds: picking }); pick(null) }}>
           <Chips label="Ce dont j’ai besoin" options={NEEDS} value={picking} onChange={(v) => pick(ALL.filter((k) => v.includes(k)))} />
-          <div class="actions"><button type="submit" class="act">Enregistrer</button></div>
+          <div class="foot"><div class="actions"><button type="submit" class="act">Enregistrer</button></div></div>
         </form>
       </Sheet>}
     </section>

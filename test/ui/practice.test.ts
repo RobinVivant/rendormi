@@ -24,7 +24,7 @@ test('from the first link to a parent’s first note, without anything to know',
   await coach.page.getByText('noms différents').waitFor()
   await coach.page.getByLabel('L’autre, si besoin').fill('Maman')
   await coach.page.getByRole('button', { name: 'Créer les liens' }).click()
-  await coach.page.getByRole('heading', { name: 'Les liens pour Lou' }).waitFor()
+  await coach.page.getByRole('heading', { name: 'Lou : les liens à envoyer' }).waitFor()
   await shot(coach.page, 'cabinet-liens')
   const links = await coach.page.locator('.link-of code').allInnerTexts()
   expect(links).toHaveLength(2)
@@ -79,7 +79,7 @@ test('a used link lets nobody else in, and her devices are hers to add and remov
     const { url } = await (await fetch(`${again.origin}/api/device`, { method: 'POST', headers: { cookie } })).json() as { url: string }
     await other.page.goto(url)
     await other.page.getByRole('button', { name: 'Voir une famille d’exemple' }).click()
-    await other.page.getByRole('heading', { name: 'Les liens pour Exemple' }).waitFor()
+    await other.page.getByRole('heading', { name: 'Exemple : les liens à envoyer' }).waitFor()
     await other.page.getByRole('button', { name: 'C’est envoyé' }).click()
     await shot(other.page, 'cabinet-exemple')
     await other.page.locator('.family a').click()

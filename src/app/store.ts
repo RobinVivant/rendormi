@@ -42,6 +42,9 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let request: AbortController | undefined
 let reading = false
 let again = false
+/** Someone is there: a window left open on a desk does not read. */
+let touched = Date.now()
+const HERE = 2 * 60_000
 /** Told once the request that answers them is over. */
 let asked: ((answered: boolean) => void)[] = []
 let state: State
@@ -87,16 +90,19 @@ function follow(person: string) {
   try { if (kept) localStorage.removeItem(old) } catch { /* nothing stored */ }
 }
 
-export function send(...ops: OpInput[]): void {
-  queue = [...queue, ...ops.map((o) => ({ ...o, id: crypto.randomUUID(), at: o.at ?? Date.now() }) as Op)]
+/** Answers the name of each: what a press creates carries it. */
+export function send(...ops: OpInput[]): string[] {
+  const named = ops.map((o) => ({ ...o, id: crypto.randomUUID(), at: o.at ?? Date.now() }) as Op)
+  queue = [...queue, ...named]
   keep()
   emit()
   hurry(false)
+  return named.map((o) => o.id)
 }
 
 /** Creates an entry, or sends only the fields that changed so nobody else's edit is overwritten. */
 export function write(next: EntryInput, from?: Entry): void {
-  if (!from) return send({ type: 'entry.put', entry: next })
+  if (!from) return void send({ type: 'entry.put', entry: next })
   const set = diff(from, next)
   if (set) send({ type: 'entry.patch', entryId: from.id, kind: from.kind, set })
 }
@@ -165,7 +171,7 @@ export async function flush(): Promise<void> {
       const sent = new Set(batch.map((o) => o.id))
       const r = batch.length
         ? await call(api('ops'), { method: 'POST', body: JSON.stringify({ ops: batch }), signal: mine.signal })
-        : await call(api(`state${base?.v ? `?v=${encodeURIComponent(base.v)}` : ''}`), { signal: mine.signal })
+        : await call(api(`state?${new URLSearchParams({ ...(base?.v && { v: base.v }), ...(base?.me.role === 'coach' && Date.now() - touched < HERE && { vu: '1' }) })}`), { signal: mine.signal })
       if (r.status === 401) {
         // The consultant opens a family with the session of her practice, on her first visit or after a year.
         if (!entered && await enter()) { entered = again = true; return }
@@ -211,7 +217,7 @@ export async function signIn(input: string): Promise<string | null> {
   const token = input.trim().split('#').at(-1)!.replace(/^k=/, '')
   try {
     const r = await call(api('session'), { method: 'POST', body: JSON.stringify({ token }) })
-    if (r.status === 401) return 'Ce lien n’est pas reconnu. Vérifie qu’il est complet.'
+    if (r.status === 401) return 'Ce lien ne marche plus, ou il en manque un morceau. Recopie-le en entier depuis le message. S’il ne s’ouvre toujours pas, demande un nouveau lien à ta conseillère.'
     if (!r.ok) return 'Le serveur ne répond pas, réessaie dans un instant.'
     const me = (await r.json()) as Me
     become(me.person)
@@ -242,7 +248,8 @@ export function start() {
   if (hash || her) history.replaceState(null, '', HOME)
   // Asked before the link is recognised, the server would answer that nobody is signed in.
   let opening = Boolean(hash) || her
-  const wake = () => { if (!opening && document.visibilityState === 'visible') hurry(true) }
+  const wake = () => { if (document.visibilityState === 'visible') touched = Date.now(); if (!opening && document.visibilityState === 'visible') hurry(true) }
+  for (const sign of ['pointerdown', 'keydown', 'wheel']) addEventListener(sign, () => { touched = Date.now() }, { passive: true, capture: true })
   document.addEventListener('visibilitychange', wake)
   addEventListener('online', wake)
   // A link pasted in a tab already on this family changes nothing but the end of the address, and nobody would read it.

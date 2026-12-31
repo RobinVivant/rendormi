@@ -30,6 +30,7 @@ button:disabled { opacity: .45; cursor: default; }
 .note .plain { min-height: 0; padding: 0; font-size: inherit; } #have { margin-top: 6px; }
 label + label, .go + .plain { margin-top: 16px; } label small { display: block; margin-top: 7px; font-size: .88rem; color: var(--soft); } a.plain { display: inline-flex; align-items: center; } #email-field { display: block; margin-top: 16px; } #licence-field { display: block; margin-top: 16px; }
 .notice { margin: 0 0 26px; padding: 14px 18px; border: 1.5px solid var(--light); border-radius: 18px; font-weight: 600; } .notice a { color: var(--warm); white-space: nowrap; }
+.mine #mine-file { margin-left: 14px; }
 .mine { margin-bottom: 28px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 26px; background: var(--box); }
 .mine code { display: block; margin-top: 10px; font: 600 1.05rem/1.5 ui-monospace, "SF Mono", monospace; color: var(--warm); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 #keep-form { margin-top: 20px; } #pass-box { margin-bottom: 14px; }
