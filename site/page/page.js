@@ -1,0 +1,154 @@
+const el = (id) => document.getElementById(id)
+const show = (id) => { for (const m of document.querySelectorAll('main')) m.hidden = m.id !== id; scrollTo(0, 0) }
+const STEPS = [...document.querySelectorAll('#steps li')]
+const query = new URLSearchParams(location.search)
+/** The address of an app already installed, when she comes from it to update. */
+const origin = query.get('maj')
+/** On this device only: her licence, the name she typed, and a trial still running while she is away paying. */
+const kept = { get: (k) => { try { return localStorage.getItem(`rendormi.${k}`) } catch { return null } }, set: (k, v) => { try { if (v) localStorage.setItem(`rendormi.${k}`, v); else localStorage.removeItem(`rendormi.${k}`) } catch { /* only asked again */ } } }
+let sale = 'fermée', account = false, trial = false
+
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json())
+const OFFLINE = 'Pas de réseau, réessayez dans un instant.'
+
+function stuck({ message, code }) {
+  el('why').textContent = message
+  el('code').textContent = code ? `Code à nous donner si cela continue : ${code}` : ''
+  show('stuck')
+}
+
+/** What the server is doing, asked every second. Closing the page stops nothing. */
+async function follow(job) {
+  show('doing')
+  history.replaceState(null, '', `/#${job}`)
+  let misses = 0
+  for (;;) {
+    const s = await fetch(`/suivi/${job}`).then((r) => r.json(), () => null)
+    if (!s && ++misses > 20) return stuck({ message: 'La connexion est perdue. L’installation continue peut-être : réessayez dans un instant.' })
+    if (s) misses = 0
+    if (s?.stopped) { if (kept.get('essai') === job) kept.set('essai'); return stuck(s.stopped) }
+    if (s?.link) return finish(job, s)
+    const now = STEPS.findIndex((li) => li.dataset.step === s?.step)
+    if (now >= 0) STEPS.forEach((li, i) => { li.className = i < now ? 'past' : i === now ? 'now' : ''; if (i === now) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current') })
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+}
+
+function finish(job, { link, trial, keep, until, updated }) {
+  el('open').href = link
+  if (updated && !trial) { el('done-title').textContent = 'À jour.'; el('done-lead').textContent = 'Vos familles et leurs journaux n’ont pas bougé.' }
+  show('done')
+  if (!trial) return
+  el('until').textContent = new Date(until).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  el('keep-box').hidden = false
+  const mine = kept.get('licence')
+  if (mine) el('keep-licence').value = mine
+  const open = (href) => { el('keep').href = href; el('keep').hidden = false; el('keep-form').hidden = true; kept.set('essai') }
+  if (keep) return open(keep)
+  kept.set('essai', job)
+  el('keep-form').onsubmit = async (e) => {
+    e.preventDefault()
+    el('keep-ask').disabled = true
+    const licence = el('keep-licence').value, answer = await post('/garde', { job, licence }).catch(() => ({ message: OFFLINE }))
+    el('keep-ask').disabled = false
+    el('keep-error').textContent = answer.message ?? ''
+    if (answer.keep) { kept.set('licence', licence); open(answer.keep) }
+  }
+}
+
+/** To PayPal's own page, and back here. */
+async function buy(button, error) {
+  button.disabled = true
+  kept.set('nom', el('practice').value.trim())
+  const answer = await post('/achat', {}).catch(() => ({ message: OFFLINE }))
+  if (answer.go) location.href = answer.go
+  else { button.disabled = false; error.textContent = answer.message }
+}
+el('buy').addEventListener('click', () => void buy(el('buy'), el('error')))
+el('keep-buy').addEventListener('click', () => void buy(el('keep-buy'), el('keep-error')))
+addEventListener('pageshow', () => { el('buy').disabled = el('keep-buy').disabled = false })
+
+/** What can be done from here, given what she has. */
+function offer(typing = false) {
+  const mine = kept.get('licence')
+  const ready = Boolean(origin || mine || typing)
+  el('mine').hidden = !mine || Boolean(origin)
+  el('mine-code').textContent = mine ?? ''
+  el('licence-field').hidden = !typing
+  el('licence').required = typing
+  el('own').hidden = !ready
+  el('own').disabled = !account
+  el('buy').hidden = ready || sale === 'fermée'
+  el('have').hidden = ready
+  el('trial').hidden = Boolean(origin) || !trial
+  // The name is only asked once it can serve.
+  el('practice-field').hidden = Boolean(origin) || !(ready || trial)
+  el('practice').required = !el('practice-field').hidden
+  // One button stands out: the one that leads somewhere today.
+  el('try').className = !ready && sale === 'fermée' ? 'go' : 'other'
+  el('keep-buy').hidden = sale === 'fermée' || Boolean(mine)
+  el('own-note').textContent = !ready ? sale === 'fermée' ? `Les ventes ouvrent bientôt.${trial ? ' L’essai, lui, marche déjà.' : ''}` : 'Une seule fois, sans abonnement, mises à jour comprises. Vous payez sur la page de PayPal.'
+    : account ? 'Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». L’autorisation est rendue dès que c’est fini.'
+    : 'Pas encore ouvert : il faut d’abord enregistrer cette page auprès de Cloudflare.'
+}
+el('have').addEventListener('click', () => { offer(true); el('licence').focus() })
+el('copy').addEventListener('click', () => void navigator.clipboard.writeText(kept.get('licence') ?? '').then(() => { el('copy').textContent = 'Copiée' }, () => { el('copy').textContent = 'Sélectionnez-la pour la copier' }))
+
+el('form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const how = e.submitter?.value ?? 'compte'
+  if (how === 'essai' && !el('agree').checked) { el('error').textContent = 'Cochez d’abord la case des conditions de Cloudflare.'; el('agree').focus(); return }
+  el('error').textContent = ''
+  const buttons = [...document.querySelectorAll('#form button')], were = buttons.map((b) => b.disabled)
+  for (const b of buttons) b.disabled = true
+  const typed = el('licence-field').hidden ? kept.get('licence') : el('licence').value
+  const answer = await post('/commence', { how, practice: el('practice').value, agreed: el('agree').checked, licence: how === 'compte' && !origin ? typed : undefined, update: Boolean(origin) }).catch(() => ({ message: OFFLINE }))
+  buttons.forEach((b, i) => { b.disabled = were[i] })
+  if (answer.go) { if (typed && !origin) kept.set('licence', typed); location.href = answer.go }
+  else if (answer.job) void follow(answer.job)
+  else el('error').textContent = answer.message
+})
+el('agree').addEventListener('change', () => { el('error').textContent = '' })
+el('again').addEventListener('click', () => { history.replaceState(null, '', '/'); show('ask') })
+
+const PAID = {
+  annule: 'Le paiement n’a pas été fait. Rien n’a été pris.',
+  refuse: 'PayPal a refusé ce paiement. Rien n’a été pris.',
+  attente: 'PayPal attend encore votre argent. Votre licence, ci-dessous, marchera dès qu’il arrive.',
+  inconnu: 'PayPal ne répond pas, et votre paiement est peut-être passé. Ne payez pas une seconde fois.',
+  perdu: 'Cet achat n’a pas été commencé dans ce navigateur. Revenez dans celui où vous avez appuyé sur « Acheter ».',
+}
+const hash = location.hash.slice(1), paid = query.get('paiement')
+const licence = hash.match(/^licence=(RDM-[0-9A-Z-]{29})$/)?.[1]
+if (licence) {
+  kept.set('licence', licence)
+  // The licence leaves the address bar and the history at once.
+  history.replaceState(null, '', location.pathname + location.search)
+  if (!paid) { el('mine-title').textContent = 'Merci. Voici votre licence' }
+}
+if (PAID[paid]) { el('notice').textContent = PAID[paid]; el('notice').hidden = false }
+if (paid === 'inconnu' && /^[A-Z0-9]{10,40}$/.test(query.get('achat') ?? '')) {
+  const again = document.createElement('a')
+  again.href = `/achat/retour?token=${query.get('achat')}`; again.textContent = 'Vérifier à nouveau'
+  el('notice').append(' ', again)
+}
+if (kept.get('nom')) el('practice').value = kept.get('nom')
+if (origin) {
+  el('title').innerHTML = 'Une nouvelle version, <em>rien à perdre.</em>'
+  el('lead').textContent = 'Vos familles, leurs journaux et votre adresse restent en place. Si la nouvelle version ne démarre pas, l’ancienne revient toute seule.'
+  el('own').textContent = 'Mettre à jour'
+}
+offer()
+void fetch('/possible').then((r) => r.json()).then((p) => {
+  account = p.account; sale = p.sale; trial = p.trial
+  if (p.contact) { el('contact').href = `mailto:${p.contact}`; el('contact').hidden = false }
+  for (const x of document.querySelectorAll('.price')) x.textContent = `${p.price} €`
+  if (sale === 'essai') { el('notice').hidden = false; el('notice').textContent ||= 'Paiement d’essai : aucun argent n’est pris.' }
+  offer(!el('licence-field').hidden)
+}, () => undefined)
+
+const running = kept.get('essai')
+if (/^[\w-]{32}$/.test(hash)) void follow(hash)
+else if (query.get('refus')) stuck({ message: 'Vous n’avez pas donné l’autorisation à Cloudflare. Rien n’a été installé.' })
+// Back from paying: the trial she wanted to keep is still there.
+else if (running && !origin && (licence || paid)) void fetch(`/suivi/${running}`).then((r) => r.json()).then((s) => { if (s.link && s.until > Date.now()) finish(running, s); else kept.set('essai') }, () => undefined)

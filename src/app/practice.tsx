@@ -187,6 +187,7 @@ export function PracticePage() {
           {update && <a class="pill" href={update}>Mettre à jour</a>}
           <h3>Cet appareil</h3>
           <button type="button" class="pill danger" onClick={() => { if (confirm('Se déconnecter de cet appareil ? Il faudra un nouveau lien d’ouverture.')) void ask('device', 'DELETE').then((r) => { if (!r.ok && r.status !== 401) return setAlone(FAILED); for (const f of families) forget(f.id); setOut('') }, () => setAlone(FAILED)) }}>Se déconnecter</button>
+          <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels et les modèles utilisés, et leurs licences</a></p>
         </details>
       </main>
     </>

@@ -23,7 +23,7 @@ export function useListening(): State {
   return seen
 }
 
-export const able = ENGINES !== '' && 'caches' in window && 'Worker' in window && 'WebAssembly' in window && 'OfflineAudioContext' in window && Boolean(navigator.storage?.getDirectory)
+export const able = ENGINES !== '' && 'Worker' in window && 'WebAssembly' in window && 'OfflineAudioContext' in window && Boolean(navigator.storage?.getDirectory)
 let busy = false
 export const listening = () => busy
 
@@ -61,15 +61,14 @@ const card = (async () => {
 const engineHere = async (): Promise<Engine> => (await card) && (read(CHOSEN) || (phone ? 'fr' : 'nano')) === 'nano' ? 'nano' : 'fr'
 
 const packsOf = (e: Engine) => (e === 'nano' && pauses ? [PACKS.jspi, PACKS.nano] : [PACKS[e]])
-/** A pack is already on this device, whole. The first version kept them with the pages. */
+/** A pack is already on this device, whole. */
 async function has(p: Pack): Promise<boolean> {
   try {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(shelf(p)) as unknown as { values(): AsyncIterable<FileSystemFileHandle> }
     let size = 0
     for await (const f of dir.values()) size += (await f.getFile()).size
-    if (size === p.size) return true
-  } catch { /* not there */ }
-  return await caches.has(shelf(p)) && (await (await caches.open(shelf(p))).keys()).length === p.hashes.length
+    return size === p.size
+  } catch { return false }
 }
 /** The small program alone comes without asking. */
 const isHere = (e: Engine) => has(PACKS[e])

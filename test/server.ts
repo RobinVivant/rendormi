@@ -5,36 +5,48 @@ import { join } from 'node:path'
 import type { Role } from '../src/shared/types.ts'
 import { sha256 } from '../src/worker/store.ts'
 
-/** The real Worker on a throwaway computer-only account: nothing installed yet but the app itself. */
-export async function startBox(vars: Record<string, string> = {}) {
+/** One of our real Workers on this computer, with nothing kept from before. */
+async function serve(config: string, health: string, vars: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'rendormi-'))
   const env = { PATH: process.env.PATH!, HOME: dir, WRANGLER_SEND_METRICS: 'false', CI: '1' }
-  /** What the installer hands to the consultant. */
-  const code = 'first-link-'.padEnd(43, 'x')
-  const all = { CLAIM: await sha256(code), PRACTICE: 'Le cabinet', ...vars }
   const port = 20_000 + Math.floor(Math.random() * 20_000)
-  const proc = Bun.spawn(['node_modules/.bin/wrangler', 'dev', '--local', '--port', String(port), '--inspector-port', String(port + 20_000), '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(all).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { env, stdout: 'ignore', stderr: 'ignore' })
+  const proc = Bun.spawn(['node_modules/.bin/wrangler', 'dev', '-c', config, '--local', '--port', String(port), '--inspector-port', String(port + 20_000), '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { env, stdout: 'ignore', stderr: 'ignore' })
   const origin = `http://localhost:${port}`
   for (let i = 0; ; i++) {
-    if (await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)) break
-    if (i > 100 || proc.exitCode !== null) { proc.kill(); throw new Error(`wrangler dev did not start (exit ${proc.exitCode})`) }
+    if (await fetch(origin + health).then((r) => r.ok, () => false)) break
+    if (i > 100 || proc.exitCode !== null) { proc.kill(); rmSync(dir, { recursive: true, force: true }); throw new Error(`wrangler dev did not start (exit ${proc.exitCode})`) }
     await Bun.sleep(150)
   }
+  return { origin, dir, stop: async () => { proc.kill(); await proc.exited; rmSync(dir, { recursive: true, force: true }) } }
+}
+
+/** The install page. `standIn`: who answers for Cloudflare and PayPal. */
+export const startSite = (standIn: string, vars: Record<string, string> = {}) => serve('site/wrangler.jsonc', '/version', { ANYWHERE: '1', STAND_IN: standIn, ...vars })
+
+/** The app on a throwaway computer-only account: nothing installed yet but the app itself. */
+export async function startBox(vars: Record<string, string> = {}) {
+  /** What the installer hands to the consultant. */
+  const code = 'first-link-'.padEnd(43, 'x')
+  const { origin, dir, stop } = await serve('wrangler.jsonc', '/api/health', { CLAIM: await sha256(code), PRACTICE: 'Le cabinet', ...vars })
   /** The database files of the families, as the server keeps them. */
   const kept = () => { const at = join(dir, 'v3/do/rendormi-Family'); return readdirSync(at).filter((f) => /^[0-9a-f]+\.sqlite$/.test(f)).map((f) => join(at, f)) }
   const claim = async (link = code) => {
     const r = await fetch(`${origin}/api/claim`, { method: 'POST', body: JSON.stringify({ code: link }) })
     return { status: r.status, cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '' }
   }
-  return { origin, code, claim, kept, stop: async () => { proc.kill(); await proc.exited; rmSync(dir, { recursive: true, force: true }) } }
+  return { origin, code, claim, kept, stop }
 }
 
 /** One family, made as the consultant makes it, with these people in it. */
 export async function startServer(people: Record<string, Role>, { PUSH_KEY, ...vars }: Record<string, string> = {}) {
   const box = await startBox(vars)
+  // Whatever goes wrong next, the server does not outlive the test.
+  try { return await settle(box, people, PUSH_KEY) } catch (e) { await box.stop(); throw e }
+}
+async function settle(box: Awaited<ReturnType<typeof startBox>>, people: Record<string, Role>, PUSH_KEY?: string) {
   const { cookie } = await box.claim()
   const made = await fetch(`${box.origin}/api/families`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ child: 'Lou', parents: ['Quelqu’un'] }) })
-  if (!made.ok) { await box.stop(); throw new Error(`family: ${made.status} ${await made.text()}`) }
+  if (!made.ok) throw new Error(`family: ${made.status} ${await made.text()}`)
   const { id } = await made.json() as { id: string }
   const db = new Sqlite(box.kept()[0]!)
   db.run('PRAGMA busy_timeout = 2000')

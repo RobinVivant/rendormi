@@ -24,8 +24,6 @@ export async function unpack(p: Pack, onPiece: (done: number, of: number) => voi
   for await (const k of root.keys()) if (k.startsWith(others) && k !== shelf(p)) stale.push(k)
   for (const k of stale) await root.removeEntry(k, { recursive: true })
   const dir = await root.getDirectoryHandle(shelf(p), { create: true })
-  // Where the first version kept them.
-  const old = await caches.has(shelf(p)) ? await caches.open(shelf(p)) : null
   const handles: Handle[] = []
   const close = () => { for (const h of handles.splice(0)) h.close() }
   try {
@@ -35,16 +33,14 @@ export async function unpack(p: Pack, onPiece: (done: number, of: number) => voi
       const size = Math.min(p.piece, p.size - n * p.piece)
       if (h.getSize() === size) continue
       onPiece(n, p.hashes.length)
-      const url = pieceUrl(p, n), r = await old?.match(url) ?? await fetch(url)
+      const r = await fetch(pieceUrl(p, n))
       if (!r.ok) throw new Error('réseau')
       const bytes = await r.arrayBuffer()
       if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== hash) throw new Error('réseau')
       try { if (h.write(new Uint8Array(bytes), { at: 0 }) !== size) throw full() } catch { throw full() }
       h.flush()
-      await old?.delete(url)
     }
   } catch (e) { close(); throw e }
-  if (old) await caches.delete(shelf(p))
 
   const copy = (from: number, out: Uint8Array) => {
     for (let done = 0; done < out.length;) {

@@ -7,7 +7,7 @@ export function fakeCloudflare() {
   const accounts = new Map<string, { token: string; subdomain?: string; scripts: Map<string, Script>; versions: Script[]; files: Set<string> }>()
   const calls: string[] = [], revoked: string[] = [], uploads = new Map<string, { account: string; want: Set<string>; manifest: Script['pages'] }>(), contents = new Map<string, Uint8Array<ArrayBuffer>>()
   const codes = new Map<string, { challenge: string; token: string }>()
-  const state = { accounts, calls, revoked, codes, /** The next versions do not start. */ broken: false, /** The new address answers after this many tries. */ slow: 0, /** After an update, one answer in two is still the old one, this many times. */ mixed: 0, /** Answers these errors, once each. */ errors: [] as { on: string; status: number; code: number }[], /** Accounts the authorization covers. */ granted: ['mine'] }
+  const state = { /** What a real server, which does not say it in its text, answers as its version. */ real: '0.1.0', accounts, calls, revoked, codes, /** The next versions do not start. */ broken: false, /** The new address answers after this many tries. */ slow: 0, /** After an update, one answer in two is still the old one, this many times. */ mixed: 0, /** Answers these errors, once each. */ errors: [] as { on: string; status: number; code: number }[], /** Accounts the authorization covers. */ granted: ['mine'] }
   const ok = (result: unknown, status = 200) => Response.json({ success: true, result, errors: [] }, { status })
   const no = (status: number, code: number) => Response.json({ success: false, result: null, errors: [{ code }] }, { status })
   const open = (id: string, token: string) => { const a: { token: string; subdomain?: string; scripts: Map<string, Script>; versions: Script[]; files: Set<string> } = { token, scripts: new Map(), versions: [], files: new Set() }; accounts.set(id, a); return a }
@@ -44,9 +44,9 @@ export function fakeCloudflare() {
     if (path === '/provisioning/previews') {
       const b = JSON.parse(String(init.body))
       if (b.acceptTermsOfService !== 'yes' || Buffer.from(b.solution.checkpoints, 'base64').length !== 5 * 32) return no(400, 1)
-      open('lent', 'jeton-prêté').subdomain = 'pret-du-jour'
+      open('lent', 'jeton-prete').subdomain = 'pret-du-jour'
       const at = new Date(Date.now() + 3600_000).toISOString()
-      return ok({ account: { id: 'lent', apiToken: 'jeton-prêté', expiresAt: at }, claim: { url: 'https://dash.cloudflare.com/claim-preview?claimToken=x', expiresAt: at } })
+      return ok({ account: { id: 'lent', apiToken: 'jeton-prete', expiresAt: at }, claim: { url: 'https://dash.cloudflare.com/claim-preview?claimToken=x', expiresAt: at } })
     }
     if (path === '/accounts') return ok(state.granted.map((id) => ({ id })))
     const [, , id, , ...rest] = path.split('/'), at = rest.join('/')
@@ -90,7 +90,7 @@ export function fakeCloudflare() {
       if (!metadata.assets.jwt.startsWith('complet-')) return no(400, 10304)
       // The real one refuses to create twice what is there, and to be told of another past.
       if (metadata.migrations ? metadata.migrations.old_tag !== script?.tag : !script?.tag) return no(400, 10079)
-      const s: Script = { metadata, code, tag: metadata.migrations?.new_tag ?? script?.tag, version: `${code.match(/VERSION=(\S+)/)![1]}${state.broken ? '-cassée' : ''}`, live: script?.live ?? false, pages: uploads.get(metadata.assets.jwt.slice('complet-'.length))!.manifest }
+      const s: Script = { metadata, code, tag: metadata.migrations?.new_tag ?? script?.tag, version: `${code.match(/VERSION=(\S+)/)?.[1] ?? state.real}${state.broken ? '-cassée' : ''}`, live: script?.live ?? false, pages: uploads.get(metadata.assets.jwt.slice('complet-'.length))!.manifest }
       a.versions.push(s)
       a.scripts.set(name!, s)
       return ok({ migration_tag: s.tag })
