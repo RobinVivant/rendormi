@@ -49,6 +49,24 @@ test('two screens side by side: what the parent notes is on hers, and nothing le
   await close()
 }, 40_000)
 
+test('on a tall window, a phone and a computer keep their real size', async () => {
+  const { page, errors, close } = await visit(chrome, { viewport: { width: 2560, height: 1300 } })
+  const sizes = () => page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => { const { width, height, top, bottom } = f.getBoundingClientRect(); return { width, height, top, bottom } }))
+  const beside = await sizes()
+  expect(beside).toMatchObject([{ width: 1408, height: 860 }, { width: 406, height: 860 }])
+  expect(beside[0]!.top).toBe(beside[1]!.top)
+  await shot(page, 'demo-haute')
+  // A screen stood on its side: one above the other, all of it in sight.
+  await page.setViewportSize({ width: 1080, height: 1800 })
+  const [coach, papa] = await sizes()
+  expect([coach!.width / coach!.height, papa!.height]).toEqual([expect.closeTo(1.6, 1), 860])
+  expect(papa!.top).toBeGreaterThan(coach!.bottom)
+  expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0])
+  await shot(page, 'demo-debout')
+  expect(errors).toEqual([])
+  await close()
+}, 20_000)
+
 test('a voice note is recorded, sent and played without a server', async () => {
   const { page, errors, coach, papa, close } = await visit(chrome, { viewport: { width: 1440, height: 900 }, permissions: ['microphone'] })
   await papa.getByRole('button', { name: 'Enregistrer une note vocale' }).click()

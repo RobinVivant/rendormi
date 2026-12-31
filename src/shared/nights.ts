@@ -51,11 +51,11 @@ function longestStretch(from: number, to: number, wakings: Waking[]): Night['lon
   return best > 0 ? { ms: best, atLeast } : null
 }
 
-/** Milk given during a noted night, or at an hour that can only be the night. */
+/** Milk given during a noted night, or at an hour that can only be the night. The bottle he fell asleep with is the evening's. */
 export function isNightMilk(e: Entry, all: Entry[]): boolean {
   if (e.kind !== 'food' || e.data.meal !== 'lait') return false
   const h = local(e.start).minutes / 60
-  return h >= 22 || h < 5 || all.some((s) => s.kind === 'sleep' && s.data.type === 'nuit' && s.start <= e.start && e.start < (s.end ?? s.start + 16 * HOUR))
+  return h >= 22 || h < 5 || all.some((s) => s.kind === 'sleep' && s.data.type === 'nuit' && s.start < e.start && e.start < (s.end ?? s.start + 16 * HOUR))
 }
 
 export function buildNight(date: string, all: Entry[], days: DayStatus[]): Night {

@@ -69,7 +69,7 @@ export function buildDays(from: string, to: string, nights: Night[], entries: En
       awakeMs: night?.usable ? night.awakeMs : null,
       followed: night?.followed ?? null,
       milk: milkOf(given),
-      nightMilk: milkOf(asleepAt === null ? [] : given.filter((f) => f.start >= asleepAt)),
+      nightMilk: milkOf(asleepAt === null ? [] : given.filter((f) => f.start > asleepAt)),
       sure: night?.napsCoverage === 'complete',
     })
   }

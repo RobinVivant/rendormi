@@ -9,8 +9,9 @@ import { cueOf, needed } from '../shared/cues.ts'
 import { buildNight } from '../shared/nights.ts'
 import { dailyText } from '../shared/summary.ts'
 import { send, write } from './store.ts'
-import { EntrySheet, LineSheet, MilkField, MoodChips, NO_SUCH_TIME, WakingForm, yesterday, type Editing } from './edit.tsx'
+import { EntrySheet, LineSheet, MilkField, MoodChips, NO_SUCH_TIME, WakingForm, carry, spill, wakingBottle, yesterday, type Editing } from './edit.tsx'
 import { Left, Right, Up } from './icons.tsx'
+import { bottleWith } from '../shared/milk.ts'
 import { journalLines, type Line } from '../shared/timeline.ts'
 import { heard, typed } from '../shared/voices.ts'
 import { Chips, Choice, Hours, Kept, Ribbon, TimeField } from './ui.tsx'
@@ -40,6 +41,7 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
     if (Math.max(entry.start, entry.end ?? 0) > Date.now() + 60_000) return setError('Cette heure n’est pas encore passée.')
     setError('')
     write(entry, from)
+    return true
   }
   /** Runs `then` with the instant of a typed time, or says why that time cannot be. */
   const timed = (then: (ts: number) => void) => (h: string) => {
@@ -53,8 +55,13 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
     const end = change.end ?? sleep?.end ?? null
     const from = change.end !== undefined ? last : sleep
     if (from && change.end !== undefined) return put({ ...from, end: change.end }, from)
-    put({ id: sleep?.id ?? crypto.randomUUID(), kind: 'sleep', start, end, data: { ...sleep?.data, type: 'nuit', how } }, sleep)
+    if (put({ id: sleep?.id ?? crypto.randomUUID(), kind: 'sleep', start, end, data: { ...sleep?.data, type: 'nuit', how } }, sleep) && sleep) carry(data.entries, [sleep.id], sleep.start, start)
   }
+  // A bottle is asked about once: with what it helped, or else with the milks of the night.
+  const milky = sleep?.data.how?.includes('lait')
+  const bottle = sleep && milky ? bottleWith(data.entries, [sleep.id], sleep.start) : undefined
+  const asked = new Set([bottle, ...night.wakings.map((w) => wakingBottle(w, data.entries))].map((m) => m?.id))
+  const milks = night.nightMilks.filter((m) => !asked.has(m.id))
   const setContext = (change: Partial<NoteEntry['data']>) => {
     const next = { text: '', tags: [], ...context?.data, ...change }
     if (!context && !next.text && !next.tags?.length) return
@@ -91,7 +98,8 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
           <TimeField label="Endormi" value={night.asleepAt} onCommit={timed((start) => setSleep({ start }))} />
           <TimeField label="Levé" value={night.upAt} onCommit={timed((end) => setSleep({ end }))} />
         </div>
-        {sleep && <><h3>Endormi comment ?</h3><Chips label="Endormi comment" options={SETTLES} value={sleep.data.how ?? []} onChange={(how) => setSleep({}, how)} /></>}
+        {sleep && <><h3>Endormi comment ?</h3><Chips label="Endormi comment" options={SETTLES} value={sleep.data.how ?? []} onChange={(how) => { if (milky && !how.includes('lait')) spill([sleep.id]); setSleep({}, how) }} />
+          {milky && <MilkField key={sleep.id} milk={bottle} goes={sleep} />}</>}
         {up && <><h3>Réveillé comment ?</h3><MoodChips label="Réveillé comment" value={up.data.mood ?? null} onChange={(mood) => put({ ...up, data: { ...up.data, mood: mood ?? undefined } }, up)} /></>}
       </section>
 
@@ -114,9 +122,9 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
         <p class="hint">Facultatif. Aucune réponse n’est meilleure qu’une autre : elle aide à lire la nuit.</p>
       </section>}
 
-      {night.nightMilks.length > 0 && <section>
-        <h2>{night.nightMilks.length > 1 ? `${night.nightMilks.length} laits` : 'Le lait'} de la nuit</h2>
-        {night.nightMilks.map((m) => <MilkField key={m.id} milk={m} />)}
+      {milks.length > 0 && <section>
+        <h2>{milks.length < night.nightMilks.length ? (milks.length > 1 ? 'Les autres laits' : 'L’autre lait') : milks.length > 1 ? `${milks.length} laits` : 'Le lait'} de la nuit</h2>
+        {milks.map((m) => <MilkField key={m.id} milk={m} />)}
       </section>}
 
       <section>

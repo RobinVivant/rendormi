@@ -16,7 +16,8 @@ import { LineVoices } from './voice.tsx'
 function Thread({ rows, entries, now, onPick, can = () => true, onRead }: { rows: Point[]; entries: Entry[]; now?: number; onPick?: (l: Line) => void; can?: (l: Line) => boolean; onRead?: (id: string) => void }) {
   const below = (at: number, i: number) => {
     const next = rows[i]
-    return next ? momentAt(entries, (at + next.at) / 2).state : 'end'
+    // The bottle he fell asleep with has the same minute, and he was not asleep yet.
+    return next ? momentAt(entries, next.at === at && rows[i - 1]?.mark === 'sleep' ? at - 1 : (at + next.at) / 2).state : 'end'
   }
   const state = now === undefined ? 'unknown' : momentAt(entries, now).state
   return (
@@ -40,7 +41,7 @@ function Thread({ rows, entries, now, onPick, can = () => true, onRead }: { rows
 /** Nothing older than this says whether he was asleep at a given moment. */
 const LOOK_BACK = 40 * HOUR
 const since = (entries: Entry[], ts: number) => entries.filter((e) => e.start > ts)
-const latest = (points: Point[]) => points.sort((a, b) => b.at - a.at)
+const latest = (points: Point[]) => points.reverse().sort((a, b) => b.at - a.at)
 /** What was written or said rather than observed: plans, documents and spoken notes. */
 const written = (data: Snapshot) => [...planPoints(heard(data).plans, data.entries), ...data.cues.filter((c) => data.plans.some((p) => p.id === c.planId)).map(cuePoint), ...data.needs.map(needPoint), ...data.docs.map(docPoint), ...loose(data).map(voicePoint)]
 
