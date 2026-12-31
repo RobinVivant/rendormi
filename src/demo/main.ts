@@ -47,6 +47,8 @@ async function start() {
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-to]')) b.addEventListener('click', () => turn(b.dataset.to as Side))
 // The memory of the page goes with it: a new family, as at the first visit.
 el('again').addEventListener('click', () => location.reload())
+// Light or dark, said by `theme.js`: both screens follow.
+addEventListener('theme', () => { for (const f of Object.values(frames)) f.contentWindow?.dispatchEvent(new Event('theme')) })
 turn('cabinet')
 // Opened inside itself, by a way out of the app that nothing foresaw.
 if (parent !== window) location.replace('/cabinet')

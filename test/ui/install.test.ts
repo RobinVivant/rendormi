@@ -134,3 +134,49 @@ test('what goes wrong is told in plain words, and leads somewhere', async () => 
   expect(errors).toEqual([])
   await context.close()
 }, 40_000)
+
+test('light or dark: the device decides, then the button, on every page and after a reload', async () => {
+  for (const [colorScheme, first, second] of [['light', 'clair', 'sombre'], ['dark', 'sombre', 'clair']] as const) {
+    const { page, errors, context } = await phone({ colorScheme })
+    // What each page looked like the first time anything could be drawn: never the wrong one.
+    await context.addInitScript(() => { new MutationObserver((_, o) => { if (document.body) { o.disconnect(); sessionStorage.setItem('vu', `${sessionStorage.getItem('vu') ?? ''}${document.documentElement.dataset.theme} `) } }).observe(document, { childList: true, subtree: true }) })
+    const look = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.documentElement).colorScheme, getComputedStyle(document.documentElement).backgroundColor])
+    const LOOKS = { clair: ['clair', 'light', 'rgb(237, 242, 248)'], sombre: ['sombre', 'dark', 'rgb(0, 0, 0)'] }
+    await page.goto(closed.origin)
+    await page.getByText('Les ventes ouvrent bientôt').waitFor()
+    expect(await look()).toEqual(LOOKS[first])
+    await shot(page, `site-${first}`)
+    // The device changes its mind while the page is open: the page follows.
+    const becomes = (x: string) => page.waitForFunction((x) => document.documentElement.dataset.theme === x, x)
+    await page.emulateMedia({ colorScheme: first === 'clair' ? 'dark' : 'light' })
+    await becomes(second)
+    await page.emulateMedia({ colorScheme })
+    await becomes(first)
+    expect(await look()).toEqual(LOOKS[first])
+    const demo = page.getByRole('link', { name: 'Voir la démonstration' })
+    expect(await demo.getAttribute('href')).toBe('https://demo.rendormi.com')
+
+    await page.getByRole('button', { name: `Passer en ${second}` }).click()
+    expect(await look()).toEqual(LOOKS[second])
+    expect(await demo.getAttribute('href')).toBe(`https://demo.rendormi.com/#${second}`)
+    await page.reload()
+    expect(await look()).toEqual(LOOKS[second])
+    await page.getByRole('link', { name: 'Mentions' }).click()
+    await page.getByRole('heading', { name: 'Mentions' }).waitFor()
+    expect(await look()).toEqual(LOOKS[second])
+    expect(await page.evaluate(() => sessionStorage.getItem('vu'))).toBe(`${first} ${second} ${second} `)
+    await shot(page, `mentions-${second}`)
+    // Back to what the device shows: nothing is kept, and the device decides again. Also on the page one returns to.
+    await page.getByRole('button', { name: `Passer en ${first}` }).click()
+    expect(await page.evaluate(() => localStorage.length)).toBe(0)
+    await page.goBack()
+    await page.getByText('Les ventes ouvrent bientôt').waitFor()
+    expect(await look()).toEqual(LOOKS[first])
+    // Coming from the demo with a choice made there.
+    await page.goto(`${closed.origin}/confidentialite#${second}`)
+    expect(await look()).toEqual(LOOKS[second])
+    expect(page.url()).toBe(`${closed.origin}/confidentialite`)
+    expect([await fits(page), errors]).toEqual([0, []])
+    await context.close()
+  }
+}, 40_000)

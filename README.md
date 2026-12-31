@@ -125,6 +125,8 @@ L'acheteur factice se trouve dans « Sandbox Accounts », chez PayPal. Un rembou
 
 L'essai d'une heure ne marche pas depuis le site en ligne : Cloudflare refuse que ses propres serveurs créent ces comptes. La démonstration le remplace. C'est l'app et son serveur, tels quels, avec une base SQLite dans la mémoire de la page. Le site qui la sert n'a que des fichiers : ce qu'un visiteur y écrit ne peut pas nous arriver, et disparaît avec la page.
 
+Le site et la démonstration ont un affichage clair et un sombre, dans `site/page/theme.css` et `theme.js`. L'appareil choisit, puis le bouton en haut de la page. Le site retient ce choix dans le navigateur. La démonstration, qui promet de ne rien garder, le porte seulement dans son adresse (`#clair`, `#sombre`). Ses deux écrans suivent aussi : `scripts/demo.ts` adapte pour cela la feuille de style de l'app, qui ailleurs suit le réglage du téléphone.
+
 ## Vérifier
 
 ```bash

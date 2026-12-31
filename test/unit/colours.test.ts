@@ -30,3 +30,24 @@ test('sleep, awake, food and plans stay apart for every kind of colour blindness
   }
   expect(close).toEqual([])
 })
+
+test('the site and the page around the demo are easy to read, light and dark', async () => {
+  const css = await Bun.file(new URL('../../site/page/theme.css', import.meta.url)).text()
+  const looks = [...css.matchAll(/^(?::root|\[data-theme=sombre\]) \{([^}]*)\}/gm)].map((m) => Object.fromEntries([...m[1]!.matchAll(/--([a-z]+): (#[0-9a-f]+)/g)].map((v) => [v[1]!, v[2]!])))
+  expect(looks.map((l) => Object.keys(l).sort())).toEqual([Object.keys(looks[0]!).sort(), Object.keys(looks[0]!).sort()])
+  const long = (x: string) => x.length < 7 ? `#${[...x.slice(1, 4)].map((c) => c + c).join('')}` : x.slice(0, 7)
+  const light = (x: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(long(x).slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }) as Three; return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  // The glow is centred 12rem below the page and reaches `spread` after 15.2rem: this is the strongest of it one ever sees.
+  for (const look of looks) look.glow = `#${[1, 3, 5].map((i) => { const [a, b] = [look.rise!, look.spread!].map((x) => parseInt(x.slice(i, i + 2), 16)) as [number, number]; return Math.round(a + (b - a) * 12 / 15.2).toString(16).padStart(2, '0') }).join('')}`
+  const hard: string[] = []
+  // What is written, and all that can be behind it. The glow is behind the footer, and behind a mistake on a long page.
+  const pairs: [number, string, string[]][] = [
+    [4.5, 'ink', ['page', 'glow', 'picked', 'field']], [4.5, 'soft', ['page', 'glow']], [4.5, 'warm', ['page', 'field']], [4.5, 'wrong', ['page', 'glow']],
+    [4.5, 'later', ['page']], [4.5, 'hint', ['field']], [4.5, 'on', ['light']], [3, 'title', ['page']], [3, 'edge', ['page', 'field']], [3, 'ring', ['page', 'glow']], [3, 'tick', ['past']],
+  ]
+  for (const [i, look] of looks.entries()) for (const [least, on, behind] of pairs) for (const under of behind) {
+    const [a, b] = [light(look[on]!), light(look[under]!)], ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    if (ratio < least) hard.push(`${['clair', 'sombre'][i]} : ${on} sur ${under}, ${ratio.toFixed(1)}`)
+  }
+  expect(hard).toEqual([])
+})

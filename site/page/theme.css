@@ -1,0 +1,22 @@
+/* The two looks of the site and of the page around the demo. `theme.js` says which one, before anything is drawn.
+   By night: black, with one warm light at the bottom. By day: that same light, risen. */
+:root {
+  color-scheme: light;
+  --page: #edf2f8; --ink: #15181d; --soft: #4d5663; --line: #d3dae3; --box: #fffc; --field: #fff; --edge: #7f8793; --hint: #667080;
+  --light: #ffbf00; --on: #1b1804; --warm: #855600; --title: #b36b00; --halo: #ffb70099; --rise: #ffcd45; --spread: #ffecb8;
+  --later: #5f6875; --ring: #15181d; --past: #b98100; --tick: #fff; --wrong: #b3261e; --picked: #ffdc73; --rim: #22262d;
+}
+[data-theme=sombre] {
+  color-scheme: dark;
+  --page: #000; --ink: #f6ead0; --soft: #cbb98f; --line: #4a3a17; --box: #000a; --field: #0d0a04; --edge: #8a6f32; --hint: #a08c5c;
+  --light: #e3a93c; --on: #160f01; --warm: #e3a93c; --title: #e3a93c; --halo: #e3a93c88; --rise: #6b4a0c; --spread: #2a1d05;
+  --later: #8f7f58; --ring: #fff; --past: #8a6f32; --tick: #000; --wrong: #ffb4a4; --picked: #3a2c0c; --rim: #1c1c1f;
+}
+html { background: var(--page); }
+body { color: var(--ink); background: radial-gradient(75rem 40rem at 50% calc(100% + 12rem), var(--rise) 0, var(--spread) 38%, transparent 72%) no-repeat var(--page); }
+.name { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 720; color: var(--ink); text-decoration: none; }
+.name::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--light); box-shadow: 0 0 18px 5px var(--halo); }
+.theme { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--soft); background: none; cursor: pointer; touch-action: manipulation; }
+.theme svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) { .theme:hover { color: var(--ink); background: var(--box); } }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
