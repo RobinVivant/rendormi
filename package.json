@@ -8,6 +8,7 @@
     "dev": "bun run build && wrangler dev",
     "site": "bun run build && bun scripts/site.ts",
     "installe": "bun run site && wrangler dev -c site/wrangler.jsonc --port 4600 --var ANYWHERE:1 --var TRIAL:1",
+    "enligne": "ENGINES=https://modeles.rendormi.com bun run site && wrangler deploy -c site/wrangler.jsonc --domains rendormi.com",
     "essai": "bun scripts/essai-reel.ts",
     "modeles": "bun scripts/modeles.ts range && wrangler deploy -c modeles/wrangler.jsonc",
     "typecheck": "tsc --noEmit",

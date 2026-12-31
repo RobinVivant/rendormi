@@ -51,11 +51,11 @@ test('the app it carries is not for the taking, and another site cannot press it
   expect((await fetch(`${site.origin}/registre`, { headers: { authorization: 'Bearer autre' } })).status).toBe(404)
   const page = await go('/')
   expect([page.status, page.headers.get('content-security-policy')?.includes("default-src 'none'"), await (await go('/version')).text()]).toEqual([200, true, '0.1.0'])
-  expect(((await Promise.all(['/confidentialite', '/mentions', '/licences.txt'].map((p) => go(p)))).map((r) => r.status))).toEqual([200, 200, 200])
+  expect(((await Promise.all(['/confidentialite', '/mentions', '/licences.txt', '/icon-512.png'].map((p) => go(p)))).map((r) => r.status))).toEqual([200, 200, 200, 200])
 })
 
 test('sales said to be open, without a seller to name, stay closed', async () => {
-  expect(await (await fetch(`${closed.origin}/possible`)).json()).toEqual({ account: false, sale: 'fermée', trial: false, price: 149, seller: null, contact: null })
+  expect(await (await fetch(`${closed.origin}/possible`)).json()).toEqual({ account: false, sale: 'fermée', trial: false, price: 149, seller: null, contact: 'contact@rendormi.com' })
   const before = pp.calls.length
   expect((await send('/achat', {}, {}, closed)).status).toBe(503)
   expect((await send('/commence', { how: 'essai', practice: 'Camille', agreed: true }, {}, closed)).status).toBe(503)

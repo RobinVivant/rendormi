@@ -9,7 +9,8 @@ await cp('site/page', out, { recursive: true })
 await cp('site/_headers', `${out}/_headers`)
 await cp('public/licences.txt', `${out}/licences.txt`)
 await Bun.write(`${out}/robots.txt`, 'User-agent: *\nDisallow: /\n')
-await cp('build/app/icon-192.png', `${out}/icon-192.png`)
+// The large one is for Cloudflare's « Authorize » page.
+for (const size of [192, 512]) await cp(`build/app/icon-${size}.png`, `${out}/icon-${size}.png`)
 // Never served as such: `src/site/index.ts` keeps this folder to itself.
 const { list, all } = packed(release)
 await Bun.write(`${out}/paquet/liste.json`, JSON.stringify(list))

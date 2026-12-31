@@ -23,7 +23,7 @@ test('before sales open: one name, one box to tick, and the app is there', async
   await page.goto(closed.origin)
   await page.getByText('Les ventes ouvrent bientôt').waitFor()
   expect(await page.getByRole('button', { name: /Acheter/ }).count()).toBe(0)
-  expect(await page.getByRole('link', { name: 'Nous écrire' }).count()).toBe(0)
+  expect(await page.getByRole('link', { name: 'Nous écrire' }).getAttribute('href')).toBe('mailto:contact@rendormi.com')
   await shot(page, 'site-ferme')
   await page.getByLabel('Votre nom, comme les parents le liront').fill('Le cabinet de Camille')
   await page.getByRole('button', { name: 'Essayer une heure' }).click()
