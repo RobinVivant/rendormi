@@ -1,6 +1,6 @@
 import { fakeCloudflare } from '../installer/fake.ts'
 
-interface Capture { id: string; status: string; amount: { currency_code: string; value: string } }
+interface Capture { id: string; status: string; amount: { currency_code: string; value: string }; seller_receivable_breakdown?: object }
 interface Order { id: string; status: string; invoice_id: string; amount: { currency_code: string; value: string }; back: string; cancel: string; captures: Capture[] }
 
 /** Stands for PayPal, as strict as the real one: money moves once, only for an order the buyer approved, and one invoice number is never paid twice. */
@@ -10,7 +10,7 @@ export function fakePaypal() {
   /** Orders too old for PayPal to remember. */
   const forgotten: Order[] = []
   const say = (x: unknown, status = 200) => Response.json(x, { status })
-  const shown = (o: Order, links: object[] = []) => ({ id: o.id, status: o.status, links, purchase_units: [{ invoice_id: o.invoice_id, amount: o.amount, ...(o.captures.length && { payments: { captures: o.captures } }) }] })
+  const shown = (o: Order, links: object[] = []) => ({ id: o.id, status: o.status, links, ...(o.captures.length && { payer: { email_address: 'acheteuse@exemple.fr' } }), purchase_units: [{ invoice_id: o.invoice_id, amount: o.amount, ...(o.captures.length && { payments: { captures: o.captures } }) }] })
   async function answer(method: string, path: string, headers: Headers, body: string): Promise<Response> {
     if (path === '/v1/oauth2/token') return headers.get('authorization') === `Basic ${btoa('marchand:secret')}` && body === 'grant_type=client_credentials' ? say({ access_token: 'jeton-paypal', expires_in: 3600 }) : say({ error: 'invalid_client' }, 401)
     if (headers.get('authorization') !== 'Bearer jeton-paypal') return say({}, 401)
@@ -32,12 +32,14 @@ export function fakePaypal() {
     if (state.declined) { state.declined = false; return say({ details: [{ issue: 'INSTRUMENT_DECLINED' }], links: [{ rel: 'redirect', href: `https://www.sandbox.paypal.com/checkoutnow?token=${id}` }] }, 422) }
     if ([...orders.values()].some((x) => x !== o && x.invoice_id === o.invoice_id && x.captures.length)) return say({ details: [{ issue: 'DUPLICATE_INVOICE_ID' }] }, 422)
     o.status = 'COMPLETED'
-    o.captures.push({ id: `PRISE${o.id}`, status: state.pending ? 'PENDING' : 'COMPLETED', amount: o.amount })
+    o.captures.push({ id: `PRISE${o.id}`, status: state.pending ? 'PENDING' : 'COMPLETED', amount: o.amount, seller_receivable_breakdown: { net_amount: { currency_code: 'EUR', value: '144.86' } } })
     return say(shown(o), 201)
   }
   return {
     orders, calls, state,
     forget: (id: string) => { forgotten.push(orders.get(id)!); orders.delete(id) },
+    /** We give all the money back, from PayPal's own pages. */
+    refund: () => { for (const o of orders.values()) for (const c of o.captures) c.status = 'REFUNDED' },
     /** What the buyer does on PayPal's page. */
     approve: (id: string) => { orders.get(id)!.status = 'APPROVED'; return `${orders.get(id)!.back}?token=${id}&PayerID=ACHETEUSE` },
     async net(method: string, path: string, headers: Headers, body: string) {

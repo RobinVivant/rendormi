@@ -3,10 +3,10 @@ import type { Net } from '../installer/cloudflare.ts'
 /** Our PayPal account. `test`: their rehearsal world, where money is false. */
 export interface Till { id: string; secret: string; test: boolean }
 /** `waiting`: PayPal has not received the money yet. `again`: her payment was refused, she can choose another at this address. */
-export type Paid = { is: 'paid'; capture: string } | { is: 'waiting' } | { is: 'refused' } | { is: 'again'; go: string } | { is: 'not-yet' }
+export type Paid = { is: 'paid'; capture: string; email?: string; net?: string } | { is: 'waiting' } | { is: 'refused' } | { is: 'again'; go: string } | { is: 'not-yet' }
 
-interface Capture { id: string; status: string; amount: { currency_code: string; value: string } }
-interface Order { id: string; status: string; links?: { rel: string; href: string }[]; purchase_units?: { invoice_id?: string; payments?: { captures?: Capture[] } }[] }
+interface Capture { id: string; status: string; amount: { currency_code: string; value: string }; seller_receivable_breakdown?: { net_amount?: { value: string } } }
+interface Order { id: string; status: string; payer?: { email_address?: string }; links?: { rel: string; href: string }[]; purchase_units?: { invoice_id?: string; payments?: { captures?: Capture[] } }[] }
 interface Refusal { details?: { issue: string }[]; links?: { rel: string; href: string }[] }
 
 /** PayPal does not answer, or not as it should. Nothing is taken for granted: the caller asks again later. */
@@ -39,7 +39,7 @@ export function paypal(net: Net, { id, secret, test }: Till) {
     if (got.status === 'PENDING') return { is: 'waiting' }
     const right = unit?.invoice_id === number && got.amount.currency_code === EUR && Number(got.amount.value) === Number(price)
     // A part given back is a gesture, not the end of the sale.
-    return ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(got.status) && right ? { is: 'paid', capture: got.id } : { is: 'refused' }
+    return ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(got.status) && right ? { is: 'paid', capture: got.id, email: order.payer?.email_address, net: got.seller_receivable_breakdown?.net_amount?.value } : { is: 'refused' }
   }
   return {
     async create({ number, price, back, cancel }: { number: string; price: string; back: string; cancel: string }): Promise<{ order: string; go: string }> {

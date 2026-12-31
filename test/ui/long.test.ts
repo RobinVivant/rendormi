@@ -3,7 +3,7 @@ import { webkit, type Browser, type Page } from 'playwright'
 import { PACKS, shelf } from '../../src/shared/engines.ts'
 import type { Snapshot } from '../../src/shared/types.ts'
 import { startServer } from '../server.ts'
-import { shot } from '../phone.ts'
+import { byDay, shot } from '../phone.ts'
 
 /** A long note against an engine that falls. The engine is replaced: it says which seconds it was given, so a hole or a repeat shows. */
 let live: Awaited<ReturnType<typeof startServer>>, safari: Browser
@@ -74,6 +74,7 @@ async function phone(seconds: number, trouble: string, who = 'Papa') {
         else if (!what) setTimeout(() => postMessage({ kind: 'said', text: by + from.toFixed(2) + '-' + data.at(-1).toFixed(2) }), 20)
       }` })
   })
+  await byDay(page)
   const open = async () => { await page.goto(`${live.url}/#k=${live.tokens.Papa}`); await page.locator('.t-voix').waitFor() }
   return { id, page, errors, started, open, trouble: (t: string) => { now = t }, close: async () => {
     await context.close()

@@ -21,6 +21,7 @@
 <header>
 <a class="name" href="/">Rendormi</a>
 <nav aria-label="Cette page"><a href="#nuit">Comment ça marche</a><a href="#a-vous">Le prix</a><a href="#questions">Vos questions</a></nav>
+<a class="chez-moi" id="chez-moi" href="/connexion">Se connecter</a>
 <a class="go" href="https://demo.rendormi.com">Essayer</a>
 </header>
 
@@ -158,6 +159,7 @@
   </section>
   <form id="form">
     <label id="practice-field"><span>Votre nom, comme les parents le liront</span><input id="practice" name="practice" autocomplete="organization" maxlength="40" required placeholder="Le cabinet de Camille"></label>
+    <label id="email-field" hidden><span>Votre e-mail</span><input id="email" name="email" type="email" autocomplete="email" maxlength="120" placeholder="camille@exemple.fr"><small>Pour vous prévenir d’une panne ou d’une mise à jour importante. Rien d’autre.</small></label>
     <label id="licence-field" hidden><span>Votre licence</span><input id="licence" name="licence" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" placeholder="RDM-…"></label>
     <button type="submit" class="go" id="own" value="compte" hidden>Installer sur mon compte</button>
     <a class="other" id="demo" href="https://demo.rendormi.com">Voir la démonstration</a>
@@ -187,8 +189,13 @@
 <section class="etape" id="done" hidden>
   <h1 id="done-title">C’est prêt.</h1>
   <p class="lead" id="done-lead">Votre app vous attend. Ajoutez une première famille, ou regardez celle d’exemple.</p>
+  <div id="pass-box" hidden>
+    <button type="button" class="go" id="pass">Créer mon accès et ouvrir</button>
+    <p class="error" id="pass-error" role="alert"></p>
+    <p class="note">Votre appareil demande votre visage, votre empreinte ou son code. Ensuite, « Se connecter » sur rendormi.com suffira pour retrouver votre app. Le secret reste dans vos appareils : nous ne le voyons pas.</p>
+  </div>
   <a class="go" id="open" target="_blank" rel="noopener">Ouvrir mon app</a>
-  <p class="note">Ce bouton marche une seule fois, sur cet appareil. Pour en ajouter un autre, passez par « Mon app » une fois dedans.</p>
+  <p class="note" id="open-note">Ce bouton marche une seule fois, sur cet appareil. Pour en ajouter un autre, passez par « Mon app » une fois dedans.</p>
   <section id="keep-box" hidden>
     <h2>Pour la garder</h2>
     <p>Elle s’efface à <b id="until"></b> avec tout ce qu’elle contient. Avec une licence, elle reste, à la même adresse, sur un compte Cloudflare à vous.</p>

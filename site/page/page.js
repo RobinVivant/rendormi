@@ -1,3 +1,5 @@
+import { OFFLINE, able, kept, make, placeOf, post } from './acces.js'
+
 const el = (id) => document.getElementById(id)
 /** One step at a time, and without the story of the home page around it. */
 const show = (id) => { document.documentElement.dataset.seul = ''; for (const m of document.querySelectorAll('.etape')) m.hidden = m.id !== id; scrollTo(0, 0) }
@@ -5,12 +7,7 @@ const STEPS = [...document.querySelectorAll('#steps li')]
 const query = new URLSearchParams(location.search)
 /** The address of an app already installed, when she comes from it to update. */
 const origin = query.get('maj')
-/** On this device only: her licence, the name she typed, and a trial still running while she is away paying. */
-const kept = { get: (k) => { try { return localStorage.getItem(`rendormi.${k}`) } catch { return null } }, set: (k, v) => { try { if (v) localStorage.setItem(`rendormi.${k}`, v); else localStorage.removeItem(`rendormi.${k}`) } catch { /* only asked again */ } } }
 let sale = 'fermée', account = false, trial = false
-
-const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json())
-const OFFLINE = 'Pas de réseau, réessayez dans un instant.'
 
 function stuck({ message, code }) {
   el('why').textContent = message
@@ -35,11 +32,32 @@ async function follow(job) {
   }
 }
 
-function finish(job, { link, trial, keep, until, updated }) {
+/** The last step: how she will find her app again. Without it, the button that opens it is all there is. */
+function access(link, name) {
+  const { origin } = new URL(link), place = placeOf(origin)
+  kept.set('adresse', origin)
+  if (name) kept.set('nom', name)
+  if (!able || !place) return
+  el('done-lead').textContent = 'Votre app vous attend. Une dernière chose : comment vous la retrouverez.'
+  el('pass-box').hidden = false
+  el('open').className = 'plain'
+  el('open').textContent = 'Plus tard, ouvrir mon app'
+  el('open-note').hidden = true
+  el('pass').onclick = async () => {
+    el('pass').disabled = true
+    el('pass-error').textContent = ''
+    const pass = await make(place, name || kept.get('nom') || 'Mon cabinet').catch(() => null)
+    el('pass').disabled = false
+    if (pass) location.href = `${link}&p=${pass}`
+    else el('pass-error').textContent = 'Rien n’a été créé. Réessayez, ou ouvrez votre app : vous pourrez le faire plus tard, dans « Mon app ».'
+  }
+}
+
+function finish(job, { link, trial, keep, until, updated, practice }) {
   el('open').href = link
   if (updated && !trial) { el('done-title').textContent = 'À jour.'; el('done-lead').textContent = 'Vos familles et leurs journaux n’ont pas bougé.' }
   show('done')
-  if (!trial) return
+  if (!trial) return access(link, practice)
   el('until').textContent = new Date(until).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   el('keep-box').hidden = false
   const mine = kept.get('licence')
@@ -61,6 +79,7 @@ function finish(job, { link, trial, keep, until, updated }) {
 async function buy(button, error) {
   button.disabled = true
   kept.set('nom', el('practice').value.trim())
+  kept.set('email', el('email').value.trim())
   const answer = await post('/achat', {}).catch(() => ({ message: OFFLINE }))
   if (answer.go) location.href = answer.go
   else { button.disabled = false; error.textContent = answer.message }
@@ -85,6 +104,9 @@ function offer(typing = false) {
   // The name is only asked once it can serve.
   el('practice-field').hidden = Boolean(origin) || !(ready || trial)
   el('practice').required = !el('practice-field').hidden
+  el('email-field').hidden = Boolean(origin) || !ready
+  // The trial, on the same form, does without.
+  el('email').required = !el('email-field').hidden && !trial
   el('demo').hidden = ready
   // One button stands out: the one that leads somewhere today.
   el('demo').className = sale === 'fermée' && !trial ? 'go' : 'other'
@@ -105,7 +127,7 @@ el('form').addEventListener('submit', async (e) => {
   const buttons = [...document.querySelectorAll('#form button')], were = buttons.map((b) => b.disabled)
   for (const b of buttons) b.disabled = true
   const typed = el('licence-field').hidden ? kept.get('licence') : el('licence').value
-  const answer = await post('/commence', { how, practice: el('practice').value, agreed: el('agree').checked, licence: how === 'compte' && !origin ? typed : undefined, update: Boolean(origin) }).catch(() => ({ message: OFFLINE }))
+  const answer = await post('/commence', { how, practice: el('practice').value, email: el('email').value, agreed: el('agree').checked, licence: how === 'compte' && !origin ? typed : undefined, update: Boolean(origin) }).catch(() => ({ message: OFFLINE }))
   buttons.forEach((b, i) => { b.disabled = were[i] })
   if (answer.go) { if (typed && !origin) kept.set('licence', typed); location.href = answer.go }
   else if (answer.job) void follow(answer.job)
@@ -136,6 +158,9 @@ if (paid === 'inconnu' && /^[A-Z0-9]{10,40}$/.test(query.get('achat') ?? '')) {
   el('notice').append(' ', again)
 }
 if (kept.get('nom')) el('practice').value = kept.get('nom')
+if (kept.get('email')) el('email').value = kept.get('email')
+// Already known here: one press, and she is in her app.
+if (placeOf(kept.get('adresse') ?? '')) { el('chez-moi').href = kept.get('adresse'); el('chez-moi').textContent = 'Mon app' }
 if (origin) {
   el('title').innerHTML = 'Une nouvelle version, <em>rien à perdre.</em>'
   el('lead').textContent = 'Vos familles, leurs journaux et votre adresse restent en place. Si la nouvelle version ne démarre pas, l’ancienne revient toute seule.'

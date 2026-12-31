@@ -1,12 +1,18 @@
 import { randomBytes } from 'node:crypto'
 import { DurableObject } from 'cloudflare:workers'
+import { secret } from '../worker/http.ts'
+import { FRESH, proven, readPass, type Pass } from '../worker/pass.ts'
 import type { Here } from '../worker/storage.ts'
 import { netOf, type Env } from './env.ts'
 import { newLicence, print } from './licence.ts'
 import { Unsure, paypal, type Paid } from './paypal.ts'
 
-interface Order { id: string; number: string; licence: string; price: string; at: number; paid: number | null; capture: string | null }
+interface Order { id: string; number: string; licence: string; price: string; at: number; paid: number | null; capture: string | null; email: string | null; net: string | null; back: number | null }
 interface Licence { hash: string; number: string; at: number; account: string | null; ended: number | null }
+
+/** A practice, as we know it: enough to help her and to warn her. `account`: the fingerprint of her Cloudflare account. */
+export interface Practice { name: string; email?: string; origin: string; version: string }
+const DAY = 24 * 3600_000
 
 /** What she reads when a licence does not open the door. */
 export const REFUSED = {
@@ -20,7 +26,7 @@ export const REFUSED = {
 export type Refused = keyof typeof REFUSED
 
 /**
- * Who bought what: an order number, fingerprints and dates. No name, no e-mail: PayPal has them, and the invoice number leads there.
+ * Who bought what, and which practice runs where. Her card and her PayPal account stay with PayPal, where the invoice number leads. No family, ever.
  * One licence opens one Cloudflare account, for good, updates included.
  */
 export class Sales extends DurableObject<Env> {
@@ -29,7 +35,12 @@ export class Sales extends DurableObject<Env> {
   constructor(ctx: Here, env: Env) {
     super(ctx, env)
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, licence TEXT NOT NULL UNIQUE, price TEXT NOT NULL, at INTEGER NOT NULL, paid INTEGER, capture TEXT);
-      CREATE TABLE IF NOT EXISTS licences (hash TEXT PRIMARY KEY, number TEXT NOT NULL, at INTEGER NOT NULL, account TEXT UNIQUE, ended INTEGER);`)
+      CREATE TABLE IF NOT EXISTS licences (hash TEXT PRIMARY KEY, number TEXT NOT NULL, at INTEGER NOT NULL, account TEXT UNIQUE, ended INTEGER);
+      CREATE TABLE IF NOT EXISTS practices (account TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, origin TEXT NOT NULL, version TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS keys (id TEXT PRIMARY KEY, alg INTEGER NOT NULL, key TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS doors (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, until INTEGER NOT NULL);`)
+    const there = new Set(this.#sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('orders')").toArray().map((c) => c.name))
+    for (const [column, type] of [['email', 'TEXT'], ['net', 'TEXT'], ['back', 'INTEGER']]) if (!there.has(column!)) this.#sql.exec(`ALTER TABLE orders ADD COLUMN ${column} ${type}`)
   }
   #licence(where: 'hash' | 'account', is: string) { return this.#sql.exec<Licence>(`SELECT * FROM licences WHERE ${where} = ?`, is).toArray()[0] }
   #order(where: 'id' | 'licence' | 'number', is: string) { return this.#sql.exec<Order>(`SELECT * FROM orders WHERE ${where} = ?`, is).toArray()[0] }
@@ -48,7 +59,7 @@ export class Sales extends DurableObject<Env> {
   /** The licence exists from the moment PayPal says the money is there, whoever asked. */
   #settle(order: Order, paid: Paid): Paid {
     if (paid.is === 'paid') this.ctx.storage.transactionSync(() => {
-      this.#sql.exec('UPDATE orders SET paid = ?, capture = ? WHERE id = ? AND paid IS NULL', Date.now(), paid.capture, order.id)
+      this.#sql.exec('UPDATE orders SET paid = ?, capture = ?, email = ?, net = ? WHERE id = ? AND paid IS NULL', Date.now(), paid.capture, paid.email ?? null, paid.net ?? null, order.id)
       this.#sql.exec('INSERT OR IGNORE INTO licences (hash, number, at) VALUES (?, ?, ?)', order.licence, order.number, Date.now())
     })
     return paid
@@ -95,6 +106,7 @@ export class Sales extends DurableObject<Env> {
   async #refunded(l: Licence): Promise<boolean> {
     const order = this.#order('number', l.number)
     if (!order?.capture || !this.#till || !await this.#till.refunded(order.capture).catch(() => false)) return false
+    this.#sql.exec('UPDATE orders SET back = ? WHERE id = ?', Date.now(), order.id)
     return this.end(l.number)
   }
 
@@ -112,6 +124,7 @@ export class Sales extends DurableObject<Env> {
     const licence = newLicence()
     // `free`: she also changes accounts, so the new one is not tied to the old account.
     this.ctx.storage.transactionSync(() => {
+      if (free && old.account) this.#sql.exec('DELETE FROM practices WHERE account = ?', old.account)
       this.#sql.exec('DELETE FROM licences WHERE hash = ?', old.hash)
       this.#sql.exec('INSERT INTO licences (hash, number, at, account) VALUES (?, ?, ?, ?)', print(licence), old.number, old.at, free ? null : old.account)
       // Else the lost one would come back to life the next time PayPal is asked.
@@ -119,7 +132,54 @@ export class Sales extends DurableObject<Env> {
     })
     return licence
   }
-  async list(): Promise<{ number: string; at: number; installed: boolean; ended: boolean }[]> {
-    return this.#sql.exec<Licence>('SELECT * FROM licences ORDER BY at').toArray().map((l) => ({ number: l.number, at: l.at, installed: l.account !== null, ended: l.ended !== null }))
+
+  /** An app was put on an account, or brought to this version. What an update does not say stays as it was. */
+  async installed(id: string, { name, email, origin, version }: Practice): Promise<void> {
+    const now = Date.now()
+    this.#sql.exec(`INSERT INTO practices (account, name, email, origin, version, first, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+      ON CONFLICT (account) DO UPDATE SET name = ifnull(nullif(excluded.name, ''), name), email = ifnull(excluded.email, email), origin = excluded.origin, version = excluded.version, last = excluded.last`, print(id), name, email ?? null, origin, version, now)
   }
+  /** Everything we know, for the one who runs this. */
+  async desk() {
+    const licences = this.#sql.exec<Licence & Partial<Practice> & { first: number | null; last: number | null }>(`SELECT l.number, l.at, l.account, l.ended, p.name, p.email, p.origin, p.version, p.first, p.last
+      FROM licences l LEFT JOIN practices p ON p.account = l.account ORDER BY l.at DESC`).toArray()
+    return {
+      sale: this.env.SALE, version: VERSION,
+      licences: licences.map(({ account, ...l }) => ({ ...l, installed: account !== null })),
+      orders: this.#sql.exec<Order>('SELECT number, price, net, email, at, paid, capture, back FROM orders ORDER BY at DESC').toArray(),
+    }
+  }
+  /** Asks PayPal which sales were given back since. */
+  async checked(): Promise<void> {
+    for (const l of this.#sql.exec<Licence>('SELECT l.* FROM licences l JOIN orders o ON o.number = l.number WHERE l.ended IS NULL AND o.capture IS NOT NULL ORDER BY l.at DESC LIMIT 200').toArray()) await this.#refunded(l)
+  }
+  /** She asks us to forget her. The sale itself stays: the law wants the accounts kept. */
+  async forget(number: string): Promise<boolean> {
+    return this.#sql.exec('DELETE FROM practices WHERE account = (SELECT account FROM licences WHERE number = ?) RETURNING account', number).toArray().length > 0
+  }
+
+  #open(kind: 'lien' | 'bureau' | 'vu', value: string, last: number) {
+    this.#sql.exec('DELETE FROM doors WHERE until < ?', Date.now())
+    this.#sql.exec('INSERT INTO doors (hash, kind, until) VALUES (?, ?, ?)', print(value), kind, Date.now() + last)
+    return value
+  }
+  #opens(kind: 'lien' | 'bureau' | 'vu', value: unknown) { return typeof value === 'string' && this.#sql.exec('SELECT 1 FROM doors WHERE hash = ? AND kind = ? AND until > ?', print(value), kind, Date.now()).toArray().length > 0 }
+  /** From our own computer only: a link that lets one device make its access to the desk, once. */
+  async door(): Promise<string> { return this.#open('lien', secret(), DAY) }
+  /** Into the desk: with that link the first time, then with a face or a finger. */
+  async enter(site: string, { code, pass, proof }: Record<string, unknown>): Promise<string | null> {
+    if (proof !== undefined) {
+      const once = await proven(proof, site, (id) => this.#sql.exec<Pass>('SELECT * FROM keys WHERE id = ?', id).toArray()[0])
+      if (!once || this.#opens('vu', once)) return null
+      this.#open('vu', once, 2 * FRESH)
+    } else {
+      const key = await readPass(pass)
+      if (!key || !this.#opens('lien', code)) return null
+      this.#sql.exec('DELETE FROM doors WHERE hash = ?', print(code as string))
+      this.#sql.exec('INSERT OR REPLACE INTO keys (id, alg, key) VALUES (?, ?, ?)', key.id, key.alg, key.key)
+    }
+    return this.#open('bureau', secret(), 30 * DAY)
+  }
+  async inside(token: string | undefined): Promise<boolean> { return this.#opens('bureau', token) }
+  async leave(token: string): Promise<void> { this.#sql.exec('DELETE FROM doors WHERE hash = ?', print(token)) }
 }

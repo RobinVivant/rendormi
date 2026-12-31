@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Administration, Rendormi</title>
+<link rel="icon" href="/icon-192.png">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body class="bureau">
+<header><a class="name" href="/">Rendormi</a><button type="button" class="plain" id="sortir" hidden>Se déconnecter</button></header>
+<main>
+<section class="etape" id="porte" hidden>
+  <h1>Administration</h1>
+  <p class="lead" id="porte-lead">Réservée à celui qui tient Rendormi.</p>
+  <button type="button" class="go" id="entrer">Se connecter</button>
+  <p class="error" id="porte-error" role="alert"></p>
+</section>
+
+<div id="bureau" hidden>
+  <h1>Administration</h1>
+  <p class="notice" id="etat" role="status" hidden></p>
+  <dl class="chiffres" id="chiffres"></dl>
+
+  <section>
+    <div class="titre"><h2>Conseillères</h2><input id="cherche" type="search" placeholder="Nom, e-mail ou numéro" aria-label="Chercher une conseillère"></div>
+    <ul class="fiches" id="fiches"></ul>
+    <p class="note" id="aucune"></p>
+  </section>
+
+  <section>
+    <h2>Offrir une licence</h2>
+    <form id="offrir"><label><span>Pour qui</span><input id="pour" maxlength="60" required placeholder="Pilote, école, amie…"></label><button type="submit" class="other">Créer la licence</button></form>
+  </section>
+
+  <section>
+    <div class="titre"><h2>Paiements</h2><button type="button" class="plain" id="verifier" hidden>Vérifier les remboursements</button></div>
+    <div class="large-table"><table id="paiements"><thead><tr><th scope="col">Date</th><th scope="col">Numéro</th><th scope="col">Payé par</th><th scope="col">État</th><th scope="col" class="n">Montant</th><th scope="col" class="n">Reçu, frais ôtés</th></tr></thead><tbody></tbody></table></div>
+    <p class="note" id="aucun"></p>
+  </section>
+  <p class="error" id="error" role="alert"></p>
+</div>
+
+<dialog id="nouvelle" aria-labelledby="nouvelle-titre">
+  <h2 id="nouvelle-titre">La licence</h2>
+  <p class="note" id="nouvelle-pour"></p>
+  <code id="nouvelle-code"></code>
+  <p class="note">Elle n’est affichée qu’une fois : nous n’en gardons que l’empreinte.</p>
+  <form method="dialog"><button type="button" class="go" id="copier">Copier</button><button class="plain">Fermer</button></form>
+</dialog>
+</main>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

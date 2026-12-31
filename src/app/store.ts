@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'preact/hooks'
 import type { Entry, EntryInput, Me, Op, OpResult, Snapshot } from '../shared/types.ts'
 import { diff } from '../shared/entry.ts'
 import { project } from '../shared/project.ts'
-import { HOME, api, keyOf } from './place.ts'
+import { AS_HER, HOME, api, keyOf } from './place.ts'
 
 type OpInput = Op extends infer O ? (O extends Op ? Omit<O, 'id' | 'at'> & { at?: number } : never) : never
 export type Link = 'starting' | 'online' | 'offline' | 'signed-out'
@@ -132,7 +132,20 @@ export function refresh(): Promise<boolean> {
 }
 
 let entered = false
-const enter = () => call(api('enter'), { method: 'POST' }).then((r) => r.ok)
+const enter = () => call(api('enter'), { method: 'POST' }).then(async (r) => { if (r.ok) become((await r.json() as Me).person); return r.ok })
+/** Someone else is here from now on: what the one before was reading is not theirs. */
+function become(person: string) {
+  if (owner === person) return
+  base = null
+  save(BASE, null)
+  belongTo(person)
+}
+/** The consultant takes her own place back, where a parent's link was tried in this browser. */
+export async function asHer(): Promise<void> {
+  const was = owner
+  if (await enter().catch(() => false) && owner !== was) { link = 'starting'; emit() }
+  hurry(true)
+}
 
 /** Sends what is waiting, or just refreshes. The queue only shrinks once the server answered. */
 export async function flush(): Promise<void> {
@@ -201,11 +214,7 @@ export async function signIn(input: string): Promise<string | null> {
     if (r.status === 401) return 'Ce lien n’est pas reconnu. Vérifie qu’il est complet.'
     if (!r.ok) return 'Le serveur ne répond pas, réessaie dans un instant.'
     const me = (await r.json()) as Me
-    if (owner !== me.person) {
-      base = null
-      save(BASE, null)
-      belongTo(me.person)
-    }
+    become(me.person)
     link = 'starting'
     await flush()
     return null
@@ -228,13 +237,17 @@ export async function signOut(): Promise<void> {
 
 export function start() {
   const hash = location.hash.match(/^#k=(\S+)$/)?.[1]
+  const her = location.hash === AS_HER
   // The secret leaves the address bar and the history at once.
-  if (hash) history.replaceState(null, '', HOME)
+  if (hash || her) history.replaceState(null, '', HOME)
   // Asked before the link is recognised, the server would answer that nobody is signed in.
-  let opening = Boolean(hash)
+  let opening = Boolean(hash) || her
   const wake = () => { if (!opening && document.visibilityState === 'visible') hurry(true) }
   document.addEventListener('visibilitychange', wake)
   addEventListener('online', wake)
+  // A link pasted in a tab already on this family changes nothing but the end of the address, and nobody would read it.
+  addEventListener('hashchange', () => { if (/^#k=/.test(location.hash) || location.hash === AS_HER) location.reload() })
   if (hash) void signIn(hash).then((e) => { opening = false; if (e) { link = base ? 'offline' : 'signed-out'; problem = e; emit() } })
-  else void flush()
+  else if (her && base?.me.role !== 'coach') void asHer().then(() => { opening = false })
+  else { opening = false; void flush() }
 }

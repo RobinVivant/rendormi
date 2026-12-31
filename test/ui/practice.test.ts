@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { closeBrowser, phone, shot } from '../phone.ts'
+import { dateOf, inNight } from '../../src/shared/time.ts'
 import { startBox } from '../server.ts'
 
 let box: Awaited<ReturnType<typeof startBox>>
@@ -33,6 +34,10 @@ test('from the first link to a parent’s first note, without anything to know',
 
   const papa = await phone()
   await papa.page.goto(links[0]!)
+  // In the evening, the night screen comes first.
+  const day = papa.page.getByRole('button', { name: 'Voir la journée' })
+  await day.or(papa.page.getByRole('button', { name: 'Remarque' })).first().waitFor()
+  if (await day.isVisible()) await day.click()
   await papa.page.getByRole('button', { name: 'Remarque' }).click()
   await papa.page.locator('.sheet textarea').fill('Il a baillé à 18 h')
   await papa.page.locator('.sheet').getByRole('button', { name: /Enregistrer|Ajouter/ }).click()
@@ -115,3 +120,36 @@ test('a used link lets nobody else in, and her devices are hers to add and remov
   } finally { await again.stop() }
   await other.context.close()
 }, 60_000)
+
+test('she tries a parent’s link in her own browser, and finds her own view again', async () => {
+  const own = await startBox()
+  // Late in the evening, on a computer: neither of them is sent to the screen made for a phone in the dark.
+  const { page, errors, context } = await phone({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false })
+  try {
+    await page.clock.setFixedTime(inNight(dateOf(Date.now()), '23:30'))
+    await page.goto(`${own.origin}/#c=${own.code}`)
+    await page.getByRole('button', { name: 'Ajouter une famille' }).click()
+    await page.getByLabel('Prénom de l’enfant').fill('Lou')
+    await page.getByLabel('Un parent').fill('Papa')
+    await page.getByRole('button', { name: 'Créer les liens' }).click()
+    const link = await page.locator('.link-of code').innerText()
+    await page.goto(link)
+    // The whole width, though nothing is written yet.
+    await page.locator('.board.for-parent.full .t-nuits').waitFor()
+    await page.getByText('Tu vois ce que voit Papa').waitFor()
+    await shot(page, 'parent-ordinateur')
+    // From her page, it is always her.
+    await page.goto(own.origin)
+    await page.locator('.family a').click()
+    await page.locator('.board.for-coach').waitFor()
+    expect(page.url()).toMatch(/\/f\/[\w-]{16}\/$/)
+    // The same link, pasted in the same tab, then the way back it offers.
+    await page.evaluate((to) => { location.href = to }, link)
+    await page.locator('.board.for-parent').waitFor()
+    await page.getByRole('button', { name: 'Revenir à ma vue' }).click()
+    await page.locator('.board.for-coach').waitFor()
+    await page.reload()
+    await page.locator('.board.for-coach').waitFor()
+    expect(errors).toEqual([])
+  } finally { await context.close(); await own.stop() }
+}, 40_000)

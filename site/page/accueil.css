@@ -7,7 +7,7 @@
 [data-theme=sombre] {
   --haut: #070917; --milieu: #171a3a; --bas: #3a2a4c; --lueur: #6d4636; --mont: #191b38; --mur: #2c2b50; --toit: #1a1a38; --vitre: #0f1026; --barre: #2c2b50; --feuille: #20224a; --porte: #1a1a38; --chat: #46436f;
 }
-[data-seul] #story, [data-seul] header nav, [data-seul] header .go { display: none; }
+[data-seul] #story, [data-seul] header nav, [data-seul] header :is(.go, .chez-moi) { display: none; }
 html { scroll-behavior: smooth; }
 #story section { padding-inline: 22px; } #story { margin-inline: -22px; overflow-x: clip; }
 .large header { max-width: 74rem; }
@@ -17,6 +17,10 @@ html:not([data-seul]) .large header :is(.name, .theme, nav a) { color: var(--cre
 header nav { display: none; gap: 4px; margin-left: auto; } header nav a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: .97rem; font-weight: 600; color: var(--ink); text-decoration: none; }
 header nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
 .large header { gap: 10px; } .large header .theme { margin: 0; } header .name { margin-right: auto; }
+header .chez-moi { display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1.5px solid #ffffff8c; border-radius: 16px; font-size: .97rem; font-weight: 680; white-space: nowrap; color: var(--creme); text-decoration: none; }
+@media (hover: hover) { header .chez-moi:hover { background: #fff2; } }
+@media (max-width: 47.99rem) { .large header .go { display: none; } }
+@media (max-width: 22rem) { .large header { gap: 4px; } header .chez-moi { padding: 0 10px; font-size: .9rem; } }
 header .go { width: auto; min-height: 44px; margin: 0; padding: 0 18px; border-radius: 16px; font-size: 1rem; }
 
 /* The night */
@@ -74,16 +78,16 @@ header .go { width: auto; min-height: 44px; margin: 0; padding: 0 18px; border-r
 .questions { padding-block: 92px 20px; } #story .questions > * { max-width: 46rem; } .questions h2 { margin-bottom: 18px; }
 details { border-bottom: 1px solid var(--line); } summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 64px; padding: 12px 0; font-size: 1.12rem; font-weight: 680; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
 summary::after { content: "+" / ""; flex: none; font-size: 1.6rem; font-weight: 500; color: var(--warm); } [open] > summary::after { content: "–" / ""; } details p { padding: 0 44px 22px 0; color: var(--soft); text-wrap: pretty; }
-.icone { display: block; width: 84px; height: 84px; margin-bottom: 24px; border-radius: 20px; box-shadow: 0 12px 30px #221f3540; }
+
 html:not([data-seul]) .etape { padding-top: 84px; }
 
 @media (min-width: 48rem) {
-  header nav { display: flex; } .large header .name { margin-right: 0; }
   .choix { display: flex; flex-wrap: wrap; } .choix :is(.go, .other) { padding-inline: 28px; }
   .fil li { grid-template: auto 1fr / minmax(0, 1fr) auto; column-gap: 40px; padding-left: 52px; align-items: start; } .fil .tel { grid-area: 1 / 2 / 3 / 3; width: 18rem; } .fil .grand { display: block; } .grand .mot { margin-top: 22px; }
   .fil .petit { display: none; } .fil .bureau { display: block; margin-top: 30px; } .lune { top: 176px; }
   .a-vous ol { grid-template-columns: 1fr 1fr; gap: 14px 40px; } .entrer > div { padding: 60px 64px; } .entrer .go { display: inline-flex; width: auto; padding-inline: 30px; }
 }
+@media (min-width: 62rem) { header nav { display: flex; } .large header .name { margin-right: 0; } }
 @media (min-width: 64rem) {
   .hero { grid-template-columns: minmax(0, 1fr) 22rem; align-items: center; gap: 60px; } .dire { padding-bottom: 60px; } .lune { right: max(27rem, 50% - 8rem); top: 84px; }
   .maison { width: 200px; } .collines { height: 330px; margin-top: -150px; } .chez-eux { right: max(26rem, 50% - 10rem); }

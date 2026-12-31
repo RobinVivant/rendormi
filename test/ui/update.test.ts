@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from 'bun:test'
 import type { Page } from 'playwright'
-import { closeBrowser, drag, phone } from '../phone.ts'
+import { byDay, closeBrowser, drag, phone } from '../phone.ts'
 
 /** Serves the built app as version `now`, and can mix versions like a release still spreading. */
 const build = (await Bun.file('build/app/index.html').text()).match(/name="build" content="(\w+)"/)![1]!
@@ -70,6 +70,7 @@ test('pulling down also brings a new version of the app', async () => {
   pageIs = workerIs = 'quatre'
   signedIn = true
   const { context, page, errors } = await phone()
+  await byDay(page)
   await page.goto(server.url.origin + AT)
   await page.locator('.t-consigne').getByText('Deux siestes').waitFor()
   await until(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
@@ -105,7 +106,7 @@ async function release(page: Page, version: string) {
 }
 
 test('an app left open updates by itself, and never goes back', async () => {
-  const { context, page, errors } = await leftOpen('six')
+  const { context, page, errors } = await leftOpen('six', '2026-12-30T10:00:00+01:00')
   await page.setViewportSize({ width: 390, height: 480 })
   // Scrolling counts as a touch, so it is over before the clock moves.
   await page.evaluate(() => new Promise((done) => { addEventListener('scroll', done, { once: true }); scrollTo(0, 200) }))

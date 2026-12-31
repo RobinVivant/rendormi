@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Net } from '../../src/installer/cloudflare.ts'
+import { version } from '../../package.json'
 
 interface Script { version: string; metadata: { bindings: { type: string; name: string; text?: string; class_name?: string }[]; migrations?: { old_tag?: string; new_tag: string; steps: object[] }; assets: { jwt: string; config: Record<string, unknown> }; observability: { enabled: boolean } }; tag?: string; code: string; live: boolean; pages: Record<string, { hash: string }> }
 /** Stands for Cloudflare, as strict as the real one where a mistake would cost: nothing here is reached by network. */
@@ -7,7 +8,7 @@ export function fakeCloudflare() {
   const accounts = new Map<string, { token: string; subdomain?: string; scripts: Map<string, Script>; versions: Script[]; files: Set<string> }>()
   const calls: string[] = [], revoked: string[] = [], uploads = new Map<string, { account: string; want: Set<string>; manifest: Script['pages'] }>(), contents = new Map<string, Uint8Array<ArrayBuffer>>()
   const codes = new Map<string, { challenge: string; token: string }>()
-  const state = { /** What a real server, which does not say it in its text, answers as its version. */ real: '0.1.0', accounts, calls, revoked, codes, /** The next versions do not start. */ broken: false, /** The new address answers after this many tries. */ slow: 0, /** After an update, one answer in two is still the old one, this many times. */ mixed: 0, /** Answers these errors, once each. */ errors: [] as { on: string; status: number; code: number }[], /** Accounts the authorization covers. */ granted: ['mine'] }
+  const state = { /** What a real server, which does not say it in its text, answers as its version. */ real: version, accounts, calls, revoked, codes, /** The next versions do not start. */ broken: false, /** The new address answers after this many tries. */ slow: 0, /** After an update, one answer in two is still the old one, this many times. */ mixed: 0, /** Answers these errors, once each. */ errors: [] as { on: string; status: number; code: number }[], /** Accounts the authorization covers. */ granted: ['mine'] }
   const ok = (result: unknown, status = 200) => Response.json({ success: true, result, errors: [] }, { status })
   const no = (status: number, code: number) => Response.json({ success: false, result: null, errors: [{ code }] }, { status })
   const open = (id: string, token: string) => { const a: { token: string; subdomain?: string; scripts: Map<string, Script>; versions: Script[]; files: Set<string> } = { token, scripts: new Map(), versions: [], files: new Set() }; accounts.set(id, a); return a }

@@ -61,7 +61,29 @@ Trois choix à connaître avant de modifier :
 
 - **Une base par famille.** Chaque famille est un Durable Object SQLite à part, verrouillé dans l'Union européenne. Aucune requête ne peut en lire deux. L'adresse, le cookie et la mémoire du téléphone sont aussi séparés, par `/f/<id>/`.
 - **Aucun secret à installer.** L'installation et chaque mise à jour donnent un lien d'ouverture à usage unique. L'app n'en reçoit que l'empreinte. C'est aussi le chemin de retour après un téléphone perdu.
-- **Le site ne voit aucune famille.** L'autorisation de Cloudflare est rendue dès que l'installation est finie, et le reste s'efface une heure après. S'il disparaît, les apps installées continuent.
+- **Le site ne voit aucune famille.** L'autorisation de Cloudflare est rendue dès que l'installation est finie, et le lien d'ouverture s'efface une heure après. S'il disparaît, les apps installées continuent.
+
+## Se connecter
+
+La consultante n'a pas à retenir l'adresse de son app. Sur `rendormi.com`, « Se connecter » demande son visage, son empreinte ou le code de son appareil, puis ouvre son app.
+
+C'est une clé d'accès (*passkey*), créée à la fin de l'installation ou depuis « Mon app » :
+
+1. Le site fait créer la clé (`site/page/acces.js`). Elle contient l'adresse de l'app, en clair.
+2. L'app reçoit la moitié publique avec un lien d'ouverture (`src/worker/practice.ts`).
+3. À la connexion, l'appareil signe une question datée. Le site envoie la réponse à l'app, qui la vérifie seule (`src/worker/pass.ts`). Une réponse ne sert qu'une fois, dans les cinq minutes.
+
+Le site conduit donc à l'app sans pouvoir l'ouvrir. Si tout est perdu, « Passer par Cloudflare » refait une mise à jour, qui donne un nouveau lien d'ouverture. « Déconnecter les autres », dans l'app, efface aussi les clés.
+
+Un navigateur ne garde qu'une identité par famille. Quand la consultante y essaie le lien d'un parent, un bandeau lui rend sa vue, et sa liste de familles l'ouvre toujours à son nom.
+
+## Administration
+
+`rendormi.com/admin` liste les consultantes, leurs licences et les paiements. On y offre, remplace, déplace ou arrête une licence, et on y efface une fiche. Elle s'ouvre avec une clé d'accès à part. La première se crée avec un lien à usage unique, valable un jour :
+
+```bash
+bun scripts/licence.ts acces
+```
 
 ## Paiement et licences
 
@@ -72,9 +94,9 @@ L'achat se fait une fois, sur la page de PayPal. Le site ne charge rien de PayPa
 3. La première installation attache la licence à un compte Cloudflare. Les mises à jour sur ce compte ne demandent plus rien.
 4. Un remboursement complet arrête les installations et les mises à jour. L'app déjà installée continue.
 
-Le site garde un numéro de commande, un montant, des dates et des empreintes. Aucun nom, aucune adresse e-mail : PayPal les a, et le numéro `RDM-…` du reçu y mène.
+Pour chaque vente, le site garde un numéro, un montant, la somme reçue, des dates, l'e-mail du compte PayPal et l'empreinte de la licence. Pour chaque app installée : le nom du cabinet, l'e-mail, l'adresse, la version et les dates. Rien sur les familles.
 
-Le registre se tient depuis notre ordinateur, avec la clé de `~/.secrets/rendormi-registre` :
+Le registre se tient sur la page d'administration, ou depuis notre ordinateur avec la clé de `~/.secrets/rendormi-registre` :
 
 ```bash
 bun scripts/licence.ts                          # toutes les licences
