@@ -46,6 +46,59 @@ test('before sales open: one name, one box to tick, and the app is there', async
   await context.close()
 }, 40_000)
 
+test('the home page: the night is there to try, and every picture is the one of the look', async () => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const { page, errors, context } = await phone({ colorScheme })
+    const missing: string[] = [], seen = new Set<string>()
+    page.on('response', (r) => { const { pathname } = new URL(r.url()); if (!r.ok()) missing.push(pathname); if (pathname.startsWith('/images/')) seen.add(pathname) })
+    await page.goto(closed.origin)
+    await page.getByRole('heading', { level: 1, name: 'Soyez là à 3 h du matin. Sans vous lever.' }).waitFor()
+    // Nothing of what comes later is fetched before one goes there.
+    expect(seen.size).toBe(0)
+    await shot(page, `accueil-${colorScheme}`)
+    /** The parents' window, once it has finished lighting up or going out. */
+    const window = (lit: boolean) => page.waitForFunction((lit) => (getComputedStyle(document.querySelector('.veille')!).fill === 'rgb(255, 214, 102)') === lit, lit)
+    await window(false)
+    const screen = page.getByRole('group', { name: 'L’écran de nuit d’un parent, à essayer' }), told = page.locator('#bulle')
+    await screen.getByRole('button', { name: 'Rendormi' }).click()
+    await told.getByText('Appuyez d’abord sur « Réveillé »').waitFor()
+    await screen.getByRole('button', { name: 'Réveillé' }).click()
+    await screen.getByText('Noté 03:10, réveillé').waitFor()
+    await window(true)
+    await screen.getByRole('button', { name: 'Rendormi' }).click()
+    await screen.getByText('Noté 03:24, rendormi').waitFor()
+    await window(false)
+    await told.getByRole('link').click()
+    await page.waitForFunction(() => Math.abs(document.getElementById('nuit')!.getBoundingClientRect().top) < 5)
+    for (const image of await page.locator('#story img:visible').all()) { await image.scrollIntoViewIfNeeded(); expect(await image.evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBeGreaterThan(700) }
+    expect([...seen].every((s) => s.endsWith(colorScheme === 'light' ? '-clair.webp' : '-sombre.webp'))).toBe(true)
+    await page.getByText('Combien vais-je payer ensuite ?').click()
+    await page.getByText('À nous, rien.').waitFor()
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 }); expect([width, await fits(page)]).toEqual([width, 0])
+      // Stars, and none of them on a word.
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      expect([width, ...await page.evaluate(() => {
+        const words = [...document.querySelectorAll('header a, .ciel h1, .ciel .lead')].flatMap((e) => { const g = document.createRange(); g.selectNodeContents(e); return [...g.getClientRects()] })
+        const stars = [...document.querySelectorAll('.luit')].map((e) => e.getBoundingClientRect())
+        return [stars.length > 5, stars.filter((s) => words.some((w) => s.right > w.left && s.left < w.right && s.bottom > w.top && s.top < w.bottom)).length]
+      })]).toEqual([width, true, 0])
+    }
+    expect([missing, errors]).toEqual([[], []])
+    await context.close()
+  }
+}, 40_000)
+
+test('whoever comes back to pay, authorize or update never sees the home page go by', async () => {
+  const { page, context } = await phone()
+  await context.addInitScript(() => { new MutationObserver((_, o) => { if (document.body) { o.disconnect(); sessionStorage.setItem('seul', String('seul' in document.documentElement.dataset)) } }).observe(document, { childList: true, subtree: true }) })
+  for (const [to, alone] of [['/', false], ['/#nuit', false], ['/?paiement=annule', true], ['/?refus=1', true], ['/?maj=https%3A%2F%2Frendormi.camille.workers.dev', true], [`/#${'x'.repeat(32)}`, true]] as const) {
+    await page.goto('about:blank'); await page.goto(closed.origin + to)
+    expect([to, await page.evaluate(() => sessionStorage.getItem('seul')), await page.locator('#story').isVisible()]).toEqual([to, String(alone), !alone])
+  }
+  await context.close()
+}, 20_000)
+
 test('she tries, buys on PayPal, comes back, and keeps the very same app', async () => {
   const { page, errors, context } = await phone()
   // PayPal's page: she agrees, and is sent back.
@@ -141,7 +194,7 @@ test('light or dark: the device decides, then the button, on every page and afte
     // What each page looked like the first time anything could be drawn: never the wrong one.
     await context.addInitScript(() => { new MutationObserver((_, o) => { if (document.body) { o.disconnect(); sessionStorage.setItem('vu', `${sessionStorage.getItem('vu') ?? ''}${document.documentElement.dataset.theme} `) } }).observe(document, { childList: true, subtree: true }) })
     const look = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.documentElement).colorScheme, getComputedStyle(document.documentElement).backgroundColor])
-    const LOOKS = { clair: ['clair', 'light', 'rgb(237, 242, 248)'], sombre: ['sombre', 'dark', 'rgb(0, 0, 0)'] }
+    const LOOKS = { clair: ['clair', 'light', 'rgb(255, 245, 230)'], sombre: ['sombre', 'dark', 'rgb(12, 14, 27)'] }
     await page.goto(closed.origin)
     await page.getByText('Les ventes ouvrent bientôt').waitFor()
     expect(await look()).toEqual(LOOKS[first])

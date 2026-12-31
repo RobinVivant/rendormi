@@ -1,12 +1,12 @@
-/* The night screen of the app, seen from the other side: one warm light, one thing to press. The colours are in `theme.css`. */
-:root { font: 17px/1.5 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+/* The steps to install, pay and update, and the pages of text. The colours are in `theme.css`, the home page around them in `accueil.css`. */
+:root { font: 17px/1.5 ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif; }
 * { box-sizing: border-box; margin: 0; }
 html { -webkit-text-size-adjust: 100%; }
 body { min-height: 100vh; min-height: 100dvh; padding: 0 22px calc(48px + env(safe-area-inset-bottom)); }
-header, main { max-width: 33rem; margin-inline: auto; }
+header, main, .etape { max-width: 33rem; margin-inline: auto; } .large main { max-width: none; padding-top: 0; }
 header { display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 0 14px; } header .theme { margin-right: -10px; }
-main { padding-top: clamp(28px, 9vh, 96px); }
-h1 { font-size: clamp(2.35rem, 1.5rem + 4vw, 3.5rem); line-height: 1.05; letter-spacing: -.035em; font-weight: 780; text-wrap: balance; } h1 em { font-style: normal; color: var(--title); }
+main, .etape { padding-top: clamp(28px, 9vh, 96px); }
+h1, .etape > h2 { font-size: clamp(2.35rem, 1.5rem + 4vw, 3.5rem); line-height: 1.05; letter-spacing: -.035em; font-weight: 780; text-wrap: balance; } h1 em, h2 em { font-style: normal; color: var(--title); }
 h2 { font-size: 1.35rem; letter-spacing: -.02em; }
 .lead { margin: 18px 0 30px; font-size: 1.15rem; color: var(--soft); text-wrap: pretty; }
 label > span { display: block; font-size: .9rem; font-weight: 600; color: var(--soft); margin-bottom: 7px; }

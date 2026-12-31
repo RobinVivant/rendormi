@@ -6,6 +6,10 @@ const release = await readRelease('build'), out = 'build/site'
 await rm(out, { recursive: true, force: true })
 await mkdir(`${out}/paquet`, { recursive: true })
 await cp('site/page', out, { recursive: true })
+await cp('site/images', `${out}/images`, { recursive: true })
+await cp('node_modules/@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2', `${out}/nunito.woff2`)
+// French marks keep their word on the same line.
+for (const f of new Bun.Glob('*.html').scanSync(out)) await Bun.write(`${out}/${f}`, (await Bun.file(`${out}/${f}`).text()).replaceAll('« ', '«\u00a0').replace(/ ([»?!:;])/g, '\u00a0$1').replace(/(\d) (h|€)\b/g, '$1\u00a0$2'))
 await cp('site/_headers', `${out}/_headers`)
 await cp('public/licences.txt', `${out}/licences.txt`)
 await Bun.write(`${out}/robots.txt`, 'User-agent: *\nDisallow: /\n')

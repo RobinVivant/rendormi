@@ -1,5 +1,5 @@
 /* The install page's one warm light, around two real screens. The colours are the site's, in `site/page/theme.css`. */
-:root { font: 16px/1.45 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+:root { font: 16px/1.45 ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif; }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
 body { height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 0 0; }

@@ -5,18 +5,150 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
-<title>Installer Rendormi</title>
+<meta name="description" content="L’app de suivi des consultantes et consultants en sommeil : vos mots au moment du réveil, la nuit racontée au petit déjeuner.">
+<title>Rendormi, l’app de suivi des consultantes en sommeil</title>
 <link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <script src="/theme.js"></script>
+<script src="/seul.js"></script>
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/accueil.css">
 <script type="module" src="/page.js"></script>
+<script type="module" src="/nuit.js"></script>
 </head>
-<body>
-<header><span class="name">Rendormi</span></header>
+<body class="large">
+<header>
+<a class="name" href="/">Rendormi</a>
+<nav aria-label="Cette page"><a href="#nuit">Comment ça marche</a><a href="#a-vous">Le prix</a><a href="#questions">Vos questions</a></nav>
+<a class="go" href="https://demo.rendormi.com">Essayer</a>
+</header>
 
-<main id="ask">
-  <h1 id="title">Votre app. Vos familles. <em>Vos données.</em></h1>
+<main>
+<div id="story">
+
+<section class="ciel" id="ciel">
+  <svg class="etoiles" aria-hidden="true"><g><circle cx="38%" cy="41%" r="1.8"/><circle cx="82%" cy="42%" r="1.3"/><circle cx="60%" cy="3%" r="1.1"/><circle cx="3%" cy="35%" r="1.3"/><circle cx="80%" cy="9%" r="1.6"/><circle cx="17%" cy="74%" r="1.8"/><circle cx="52%" cy="91%" r="2.1"/><circle cx="26%" cy="95%" r="1.1"/><circle cx="65%" cy="96%" r="2.1"/><circle cx="74%" cy="89%" r="1.4"/><circle cx="26%" cy="36%" r="1.8"/><circle cx="52%" cy="75%" r="2.1"/><circle cx="38%" cy="18%" r="1.8"/><circle cx="32%" cy="54%" r="1.3"/><circle cx="48%" cy="23%" r="1.6"/><circle cx="2%" cy="80%" r="1.6"/><circle cx="12%" cy="39%" r="1.3"/><circle cx="83%" cy="58%" r="1.6"/><circle cx="40%" cy="68%" r="1.6"/><circle cx="97%" cy="51%" r="1.1"/><circle cx="5%" cy="19%" r="1.3"/><circle cx="57%" cy="33%" r="1.6"/><circle cx="74%" cy="31%" r="1.4"/><circle cx="94%" cy="2%" r="1.3"/><circle cx="87%" cy="97%" r="1.3"/><circle cx="66%" cy="77%" r="1.8"/><circle cx="39%" cy="90%" r="1.3"/><circle cx="59%" cy="70%" r="1.6"/><circle cx="82%" cy="77%" r="1.3"/><circle cx="97%" cy="15%" r="1.6"/></g><g class="brille"><circle cx="45%" cy="55%" r="1.3"/><circle cx="98%" cy="97%" r="1.8"/><circle cx="11%" cy="7%" r="1.6"/><circle cx="11%" cy="96%" r="1.4"/><circle cx="90%" cy="21%" r="1.6"/><circle cx="45%" cy="7%" r="1.6"/><circle cx="73%" cy="69%" r="1.6"/><circle cx="4%" cy="59%" r="2.1"/><circle cx="32%" cy="82%" r="2.1"/><circle cx="68%" cy="21%" r="1.3"/><circle cx="92%" cy="70%" r="1.6"/><circle cx="23%" cy="52%" r="1.3"/><circle cx="63%" cy="51%" r="1.8"/><circle cx="26%" cy="20%" r="1.6"/></g></svg>
+  <svg class="lune" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bleu" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8fb8ff"/><stop offset="1" stop-color="#3f7cf0"/></linearGradient><radialGradient id="or"><stop stop-color="#ffeb9c"/><stop offset="1" stop-color="#ffc418"/></radialGradient></defs><path fill="url(#bleu)" d="M27.5 19.2A12.2 12.2 0 1 1 13 4.3a10 10 0 0 0 14.5 14.9Z"/><circle fill="url(#or)" cx="22.5" cy="8.5" r="3.6"/></svg>
+  <div class="hero">
+    <div class="dire">
+      <h1>Soyez là à 3 h du matin. <em>Sans vous lever.</em></h1>
+      <p class="lead">Vous accompagnez des familles dont les nuits sont courtes. Avec Rendormi, elles lisent vos mots au moment du réveil et notent la nuit d’un geste. Vous, vous retrouvez tout au petit déjeuner.</p>
+      <div class="choix"><a class="go" href="https://demo.rendormi.com">Essayer la démonstration</a><a class="other" href="#nuit">Voir comment ça marche</a></div>
+    </div>
+    <div class="essai">
+      <div class="ecran" id="ecran" role="group" aria-label="L’écran de nuit d’un parent, à essayer">
+        <p class="dit" id="dit" aria-live="polite">La nuit est en cours</p>
+        <p class="mots"><small>Cette nuit</small>Attendre un peu avant d’entrer. Puis une main posée.</p>
+        <div class="pads">
+          <button type="button" id="reveille" class="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>Réveillé</button>
+          <button type="button" id="rendormi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>Rendormi</button>
+        </div>
+      </div>
+      <p class="bulle" id="bulle" aria-live="polite">Il est 3 h 10 et vous êtes le parent. Appuyez sur « Réveillé ».</p>
+    </div>
+  </div>
+  <div class="collines" aria-hidden="true">
+    <svg class="loin" viewBox="0 0 1200 220" preserveAspectRatio="none"><path d="M0 120C160 40 300 30 470 96s290 70 430 6 220-60 300-20v138H0Z"/></svg>
+    <svg class="pres" viewBox="0 0 1200 220" preserveAspectRatio="none"><path d="M0 74c150-50 320-46 520 10s420 70 680-22v158H0Z"/></svg>
+    <div class="maison chez-vous">
+      <svg viewBox="0 0 240 200"><ellipse class="arbre" cx="30" cy="132" rx="24" ry="36"/><path class="tronc" d="M27 150h6v46h-6z"/><path class="mur" d="M66 96h132v100H66z"/><path class="toit" d="M50 100 132 40l82 60Z"/><path class="toit" d="M168 44h16v34h-16z"/><path class="fenetre" d="M84 116h30v30H84zM150 116h30v30h-30z"/><path class="barre" d="M99 116v30M84 131h30M165 116v30M150 131h30"/><path class="porte" d="M121 196v-34a11 11 0 0 1 22 0v34z"/><path class="chat" d="M206 197c-7-1-9-10-2-15 5-4 13-4 18 0 1-3 1-6 0-9l5 3h5l5-3c1 5 1 9-1 13 1 7-4 11-12 11Z"/></svg>
+      <b>Chez vous</b>
+    </div>
+    <div class="maison chez-eux">
+      <svg viewBox="0 0 240 200"><path class="mur" d="M44 92h140v104H44z"/><path class="toit" d="M28 96 114 34l86 62Z"/><path class="toit" d="M62 34h16v36H62z"/><path class="fenetre veille" d="M62 112h34v32H62z"/><path class="fenetre" d="M134 112h34v32h-34z"/><path class="barre" d="M79 112v32M62 128h34M151 112v32M134 128h34"/><path class="porte" d="M104 196v-34a11 11 0 0 1 22 0v34z"/><ellipse class="arbre" cx="214" cy="146" rx="20" ry="28"/><path class="tronc" d="M211 160h6v36h-6z"/></svg>
+      <b>Chez les parents</b>
+    </div>
+  </div>
+</section>
+
+<section class="fil" id="nuit">
+  <div class="intro">
+    <h2>La suite, heure par heure, d’une maison à l’autre.</h2>
+    <p>Les images viennent de la vraie app, avec une famille inventée. Le trait est jaune quand l’enfant est éveillé, bleu quand il dort, comme dans l’app.</p>
+  </div>
+  <ol>
+    <li>
+      <p class="heure"><b>7 h</b>chez les parents</p>
+      <div class="mot"><h3>Ils racontent la nuit en deux minutes.</h3>
+        <p>Comment il s’est rendormi, s’il a pleuré, combien de lait. Puis une question que personne ne pose&nbsp;: votre phrase <span class="uni">a-t-elle</span> pu être suivie&nbsp;?</p>
+        <p>Vous distinguez enfin une consigne qui ne marche pas d’une consigne qu’ils n’ont pas pu essayer.</p></div>
+      <figure class="tel bas long"><img class="clair" src="/images/matin-clair.webp" width="780" height="1688" alt="La relecture du matin : rendormi avec des caresses, des pleurs, et la phrase de la nuit suivie comme prévu" loading="lazy"><img class="sombre" src="/images/matin-sombre.webp" width="780" height="1688" alt="La relecture du matin : rendormi avec des caresses, des pleurs, et la phrase de la nuit suivie comme prévu" loading="lazy"></figure>
+    </li>
+    <li class="grand">
+      <p class="heure"><b>9 h</b>chez vous</p>
+      <div class="mot"><h3>Votre café, et la nuit d’un coup d’œil.</h3>
+        <p>En haut, ce qui est arrivé depuis votre dernière visite. Ensuite, chaque journée sur une ligne : lever, siestes, temps d’éveil, réveils. Sur l’ordinateur comme sur le téléphone.</p></div>
+      <figure class="tel haut petit"><img class="clair" src="/images/visite-clair.webp" width="780" height="1688" alt="Le tableau de la consultante sur son téléphone : la dernière nuit et une question de Maman" loading="lazy"><img class="sombre" src="/images/visite-sombre.webp" width="780" height="1688" alt="Le tableau de la consultante sur son téléphone : la dernière nuit et une question de Maman" loading="lazy"></figure>
+      <figure class="bureau"><img class="clair" src="/images/bureau-clair.webp" width="2640" height="1650" alt="Le tableau de la consultante : la dernière nuit, une question de Maman, et deux semaines de journées" loading="lazy"><img class="sombre" src="/images/bureau-sombre.webp" width="2640" height="1650" alt="Le tableau de la consultante : la dernière nuit, une question de Maman, et deux semaines de journées" loading="lazy"></figure>
+    </li>
+    <li>
+      <p class="heure"><b>9 h 10</b>chez vous</p>
+      <div class="mot"><h3>Vous répondez à la voix. Le texte s’écrit.</h3>
+        <p>Parlez comme au téléphone. Vos mots s’écrivent et restent avec la question, la nuit ou la consigne dont vous parlez. Plus rien à rechercher dans une conversation.</p>
+        <p>Votre voix n’est envoyée à aucun service d’IA : c’est votre appareil qui écrit.</p></div>
+      <figure class="tel haut"><img class="clair" src="/images/voix-clair.webp" width="780" height="1688" alt="La réponse vocale de Camille, avec son texte écrit dessous" loading="lazy"><img class="sombre" src="/images/voix-sombre.webp" width="780" height="1688" alt="La réponse vocale de Camille, avec son texte écrit dessous" loading="lazy"></figure>
+    </li>
+    <li class="soir">
+      <p class="heure"><b>17 h 30</b>chez vous</p>
+      <div class="mot"><h3>Vous choisissez la phrase de ce soir.</h3>
+        <p>À 3 h du matin, personne ne lit deux cents mots. Touchez ce qui compte dans votre consigne : les deux parents le verront cette nuit, tel quel, sur un écran noir.</p>
+        <p>Aucun compteur, aucun reproche. Seulement vos mots.</p></div>
+      <figure class="tel bas"><img class="clair" src="/images/phrase-clair.webp" width="780" height="1688" alt="La consultante touche deux phrases de sa consigne, qui s’afficheront cette nuit" loading="lazy"><img class="sombre" src="/images/phrase-sombre.webp" width="780" height="1688" alt="La consultante touche deux phrases de sa consigne, qui s’afficheront cette nuit" loading="lazy"></figure>
+    </li>
+    <li class="fin">
+      <p class="heure"><b>Dix jours plus tard</b>ensemble</p>
+      <div class="mot"><h3>Vous montrez le chemin parcouru.</h3>
+        <p>Chaque consigne a une date. Rendormi compare les nuits d’avant et celles d’après, et un bilan s’imprime pour la fin du suivi.</p>
+        <p>C’est une tendance, pas une promesse : les réveils changent aussi avec l’âge.</p></div>
+      <figure class="tel haut"><img class="clair" src="/images/chemin-clair.webp" width="780" height="1688" alt="Le tableau avant et depuis la consigne : quatre réveils avec aide avant, un depuis" loading="lazy"><img class="sombre" src="/images/chemin-sombre.webp" width="780" height="1688" alt="Le tableau avant et depuis la consigne : quatre réveils avec aide avant, un depuis" loading="lazy"></figure>
+    </li>
+  </ol>
+</section>
+
+<section class="entrer">
+  <div>
+    <h2>Le plus simple, c’est d’y entrer.</h2>
+    <p>La démonstration ouvre la vraie app : votre écran et le téléphone d’un papa, l’un à côté de l’autre. Notez un réveil d’un côté, il apparaît de l’autre.</p>
+    <a class="go" href="https://demo.rendormi.com">Entrer dans la démonstration</a>
+    <small>Tout se passe dans votre navigateur. Rien n’est envoyé, rien n’est gardé.</small>
+  </div>
+</section>
+
+<section class="nee">
+  <h2>Née pendant un vrai suivi.</h2>
+  <p>Un parent fatigué, une consultante attentive, et des nuits qui se perdaient dans les messages. Rendormi a été construite là, nuit après nuit, avec leurs remarques à tous les deux.</p>
+</section>
+
+<section class="a-vous" id="a-vous">
+  <div class="intro">
+    <h2>Une app à vous, pas un abonnement.</h2>
+    <p>Vous payez une fois. L’app s’installe sur un compte à votre nom, et elle y reste.</p>
+  </div>
+  <ol>
+    <li><h3>Vous prenez une licence</h3><p><span class="price">149&nbsp;€</span>, une seule fois, mises à jour comprises.</p></li>
+    <li><h3>Vous ouvrez un compte</h3><p>Chez Cloudflare, l’hébergeur. C’est gratuit, et votre compte Google suffit.</p></li>
+    <li><h3>L’app s’installe</h3><p>Vous appuyez sur « Autoriser ». Trois minutes plus tard, elle est là, au nom de votre cabinet.</p></li>
+    <li><h3>Vous invitez vos familles</h3><p>Un lien par parent, à envoyer par message. Rien à chercher dans un store, rien à payer pour eux.</p></li>
+  </ol>
+  <p class="garde"><b>Et ce que les familles vous confient ?</b> Leurs nuits restent sur votre compte, enregistrées dans l’Union européenne. Nous n’y avons pas accès, et nous ne contacterons jamais vos familles.</p>
+</section>
+
+<section class="questions" id="questions">
+  <h2>Vos questions</h2>
+  <details><summary>Je ne suis pas à l’aise avec l’informatique. J’y arriverai ?</summary><p>Oui. Il n’y a rien à télécharger ni à configurer : vous écrivez votre nom, vous vous connectez, vous appuyez sur « Autoriser ». La page fait le reste et vous donne le bouton pour ouvrir votre app.</p></details>
+  <details><summary>Que doivent faire les parents ?</summary><p>Ouvrir le lien que vous leur envoyez, puis l’ajouter à l’écran d’accueil. Il s’ouvre dans le navigateur du téléphone. Sans réseau, ce qu’ils notent est gardé et part plus tard.</p></details>
+  <details><summary>L’app donne-t-elle des conseils à ma place ?</summary><p>Non. Aucune prédiction, aucun conseil automatique. Les parents lisent vos mots, rien que vos mots.</p></details>
+  <details><summary>Combien vais-je payer ensuite ?</summary><p>À nous, rien. L’offre gratuite de Cloudflare convient pour commencer. Si votre cabinet grandit beaucoup, leur offre payante commence à 5 dollars par mois.</p></details>
+  <details><summary>Et si Rendormi s’arrête un jour ?</summary><p>Votre app continue. Elle est sur votre compte, avec vos familles, et n’a pas besoin de nous pour marcher.</p></details>
+  <details><summary>Est-ce une app médicale ?</summary><p>Non. C’est un carnet partagé pour un accompagnement. Pour toute question sur la santé d’un enfant, il faut voir un médecin.</p></details>
+</section>
+
+</div>
+
+<section class="etape" id="ask">
+  <img class="icone" src="/icon-192.png" width="84" height="84" alt="">
+  <h2 id="title">Votre app. Vos familles. <em>Vos données.</em></h2>
   <p class="lead" id="lead">Elle s’installe sur un compte Cloudflare à vous, gratuit. Rien à télécharger, rien à configurer. Comptez trois minutes.</p>
   <p class="notice" id="notice" role="status" hidden></p>
   <section class="mine" id="mine" hidden>
@@ -38,9 +170,9 @@
     </div>
     <p class="error" id="error" role="alert"></p>
   </form>
-</main>
+</section>
 
-<main id="doing" hidden>
+<section class="etape" id="doing" hidden>
   <h1 id="doing-title">On s’occupe de tout.</h1>
   <p class="lead">Gardez cette page ouverte : le bouton pour ouvrir votre app s’affichera ici.</p>
   <ol id="steps" aria-live="polite">
@@ -50,9 +182,9 @@
     <li data-step="adresse">Votre adresse à vous</li>
     <li data-step="verification">Les dernières vérifications<small>La première fois, une adresse neuve met environ deux minutes à s’ouvrir. C’est normal.</small></li>
   </ol>
-</main>
+</section>
 
-<main id="done" hidden>
+<section class="etape" id="done" hidden>
   <h1 id="done-title">C’est prêt.</h1>
   <p class="lead" id="done-lead">Votre app vous attend. Ajoutez une première famille, ou regardez celle d’exemple.</p>
   <a class="go" id="open" target="_blank" rel="noopener">Ouvrir mon app</a>
@@ -69,13 +201,14 @@
     <p class="error" id="keep-error" role="alert"></p>
     <p class="note">N’y mettez aucune vraie famille avant de l’avoir gardée.</p>
   </section>
-</main>
+</section>
 
-<main id="stuck" hidden>
+<section class="etape" id="stuck" hidden>
   <h1>Ça s’est arrêté.</h1>
   <p class="lead" id="why"></p>
   <button type="button" class="go" id="again">Réessayer</button>
   <p class="note" id="code"></p>
+</section>
 </main>
 
 <footer><a id="contact" hidden>Nous écrire</a> <a href="/confidentialite">Confidentialité</a> <a href="/mentions">Mentions</a> <a href="/licences.txt">Licences</a></footer>
