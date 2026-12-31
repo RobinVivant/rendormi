@@ -2,7 +2,7 @@
 
 Rendormi est le journal de sommeil qu'une consultante partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle.
 
-Le site d'installation et les modèles de transcription sont en ligne, les ventes sont fermées. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
+Le [site d'installation](https://rendormi.com) et les modèles de transcription sont en ligne, les ventes sont fermées. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
 
 ## Essayer
 
@@ -51,6 +51,7 @@ flowchart LR
 | `src/app` | L'app dans le téléphone (Preact). `practice.tsx` est la page de la consultante. |
 | `src/worker` | Le serveur. `practice.ts` tient le cabinet, `family.ts` une famille. |
 | `src/site`, `site` | Le site : la page, l'achat, les licences, et le suivi de chaque installation. |
+| `src/demo`, `demo` | La démonstration : la vraie app et son vrai serveur, dans le navigateur du visiteur. |
 | `src/installer` | Poser l'app sur un compte Cloudflare, vérifier qu'elle marche, revenir en arrière sinon. |
 | `src/listen`, `modeles` | La transcription dans le téléphone, et l'adresse publique de ses modèles. |
 | `src/shared` | Les règles communes au téléphone et au serveur. |
@@ -87,7 +88,7 @@ bun scripts/licence.ts arrete RDM-2026-…        # plus d'installation ni de mi
 
 ## Mettre en ligne
 
-Deux Workers, sur notre compte. Ces commandes attendent `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
+Trois Workers sur notre compte : `rendormi.com`, `demo.rendormi.com` et `modeles.rendormi.com`. Le domaine est loué chez Porkbun et géré chez Cloudflare. Ces commandes attendent `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
 
 **Les modèles**, 612 Mo en 26 morceaux. Ce sont des fichiers statiques : Cloudflare ne compte ni leurs requêtes ni leur volume.
 
@@ -96,11 +97,10 @@ bun scripts/modeles.ts recupere    # depuis la version « modeles » de ce dép�
 bun run modeles
 ```
 
-**Le site**, qui transporte l'app. `ENGINES` est l'adresse des modèles. Absente, l'app ne propose pas la transcription.
+**Le site**, qui transporte l'app, **et la démonstration**. La commande donne à l'app l'adresse des modèles, par `ENGINES`. Sans elle, l'app ne propose pas la transcription.
 
 ```bash
-ENGINES=https://rendormi-modeles.robin-vivant.workers.dev bun run site
-bunx wrangler deploy -c site/wrangler.jsonc
+bun run enligne
 ```
 
 | Variable | Rôle |
@@ -108,7 +108,7 @@ bunx wrangler deploy -c site/wrangler.jsonc
 | `SALE` | `fermée`, `essai` (l'argent factice de PayPal) ou `ouverte`. |
 | `SELLER` | Nom, statut, adresse et SIRET du vendeur. Sans elle, `ouverte` reste fermée. |
 | `PRICE` | Le prix en euros, `149.00`. |
-| `CONTACT` | L'adresse e-mail affichée. |
+| `CONTACT` | L'adresse e-mail affichée. Cloudflare fait suivre `contact@rendormi.com` vers notre boîte. |
 | `OAUTH_SCOPES` | Les droits demandés à Cloudflare : lire le nom du compte, écrire ses Workers. |
 | `PAYPAL_ID`, `PAYPAL_SECRET` | Secrets. Le compte marchand. |
 | `OAUTH_ID`, `OAUTH_SECRET` | Secrets. L'enregistrement du site auprès de Cloudflare. |
@@ -121,7 +121,9 @@ Ne mettez jamais `SALE` à `essai` sur le site public : une licence payée en ar
 bun run installe --var SALE:essai
 ```
 
-L'essai d'une heure ne marche pas depuis le site en ligne : Cloudflare refuse que ses propres serveurs créent ces comptes.
+L'acheteur factice se trouve dans « Sandbox Accounts », chez PayPal. Un remboursement fait là-bas arrête la licence à l'essai suivant.
+
+L'essai d'une heure ne marche pas depuis le site en ligne : Cloudflare refuse que ses propres serveurs créent ces comptes. La démonstration le remplace. C'est l'app et son serveur, tels quels, avec une base SQLite dans la mémoire de la page. Le site qui la sert n'a que des fichiers : ce qu'un visiteur y écrit ne peut pas nous arriver, et disparaît avec la page.
 
 ## Vérifier
 
@@ -152,6 +154,5 @@ Avant une première vente :
 
 - le SIRET, l'identité du vendeur et les conditions générales de vente ;
 - un compte PayPal professionnel et ses vraies clés ;
-- le nom de domaine, puis l'enregistrement public auprès de Cloudflare : aujourd'hui, seul notre propre compte peut autoriser l'installation ;
-- la recherche de la marque « Rendormi » à l'INPI ;
-- de quoi essayer l'app avant d'acheter, à la place de l'essai d'une heure.
+- l'ouverture au public de l'enregistrement Cloudflare, qui est définitive : aujourd'hui, seul notre propre compte peut autoriser l'installation ;
+- la recherche de la marque « Rendormi » à l'INPI.

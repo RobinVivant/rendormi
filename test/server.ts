@@ -6,7 +6,7 @@ import type { Role } from '../src/shared/types.ts'
 import { sha256 } from '../src/worker/store.ts'
 
 /** One of our real Workers on this computer, with nothing kept from before. */
-async function serve(config: string, health: string, vars: Record<string, string>) {
+export async function serve(config: string, health: string, vars: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'rendormi-'))
   const env = { PATH: process.env.PATH!, HOME: dir, WRANGLER_SEND_METRICS: 'false', CI: '1' }
   const port = 20_000 + Math.floor(Math.random() * 20_000)

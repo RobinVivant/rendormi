@@ -8,12 +8,13 @@
   // The second one: an app installed on this same account is reached like any other.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "observability": { "enabled": false },
-  "workers_dev": true,
+  // Its address, rendormi.com, is given by `bun run enligne`: written here, the local server would take itself for the real one.
+  "workers_dev": false,
   "preview_urls": false,
   "assets": { "directory": "../build/site", "binding": "ASSETS", "run_worker_first": ["/paquet/*"] },
   "durable_objects": { "bindings": [{ "name": "INSTALLS", "class_name": "Install" }, { "name": "SALES", "class_name": "Sales" }] },
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "1", "simple": { "limit": 10, "period": 60 } }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Install", "Sales"] }],
   // SALE: fermée, essai (PayPal's rehearsal world) or ouverte. Open also needs SELLER, the name, address and SIRET the law wants shown.
-  "vars": { "SALE": "fermée", "PRICE": "149.00", "OAUTH_SCOPES": "account-settings.read workers-scripts.write" }
+  "vars": { "SALE": "fermée", "PRICE": "149.00", "CONTACT": "contact@rendormi.com", "OAUTH_SCOPES": "account-settings.read workers-scripts.write" }
 }

@@ -84,7 +84,9 @@ function offer(typing = false) {
   // The name is only asked once it can serve.
   el('practice-field').hidden = Boolean(origin) || !(ready || trial)
   el('practice').required = !el('practice-field').hidden
+  el('demo').hidden = ready
   // One button stands out: the one that leads somewhere today.
+  el('demo').className = sale === 'fermée' && !trial ? 'go' : 'other'
   el('try').className = !ready && sale === 'fermée' ? 'go' : 'other'
   el('keep-buy').hidden = sale === 'fermée' || Boolean(mine)
   el('own-note').textContent = !ready ? sale === 'fermée' ? `Les ventes ouvrent bientôt.${trial ? ' L’essai, lui, marche déjà.' : ''}` : 'Une seule fois, sans abonnement, mises à jour comprises. Vous payez sur la page de PayPal.'

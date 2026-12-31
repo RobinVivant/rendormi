@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Essayez Rendormi avec une famille inventée : votre écran et le téléphone d’un parent, côte à côte.">
+<title>Rendormi, la démonstration</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/demo/style.css">
+<script type="module" src="/demo/demo.js"></script>
+</head>
+<body>
+<header>
+<a class="name" href="https://rendormi.com">Rendormi</a>
+<p>Notez un réveil côté parent : il est aussitôt sur votre écran.</p>
+<a class="go" href="https://rendormi.com">Avoir la mienne</a>
+</header>
+<nav aria-label="Quel écran voir">
+<button type="button" data-to="cabinet">Votre écran</button>
+<button type="button" data-to="parent">Côté parent</button>
+</nav>
+<main>
+<figure class="cabinet"><figcaption>Votre écran, vous êtes Camille</figcaption><iframe name="cabinet" title="L’écran de la consultante"></iframe></figure>
+<figure class="parent"><figcaption>Le téléphone de Papa</figcaption><iframe name="parent" title="Le téléphone d’un parent"></iframe></figure>
+<p class="wait" role="status">Une famille inventée s’installe…</p>
+<p class="failed" role="alert">La démonstration ne démarre pas dans ce navigateur. Essayez avec Safari ou Chrome à jour.</p>
+</main>
+<footer><p><span>Une famille inventée, dans votre navigateur seulement. </span>Rien n’est envoyé, rien n’est gardé.</p><button type="button" id="again">Recommencer</button></footer>
+</body>
+</html>

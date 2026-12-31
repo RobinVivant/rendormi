@@ -230,9 +230,11 @@ export function start() {
   const hash = location.hash.match(/^#k=(\S+)$/)?.[1]
   // The secret leaves the address bar and the history at once.
   if (hash) history.replaceState(null, '', HOME)
-  const wake = () => { if (document.visibilityState === 'visible') hurry(true) }
+  // Asked before the link is recognised, the server would answer that nobody is signed in.
+  let opening = Boolean(hash)
+  const wake = () => { if (!opening && document.visibilityState === 'visible') hurry(true) }
   document.addEventListener('visibilitychange', wake)
   addEventListener('online', wake)
-  if (hash) void signIn(hash).then((e) => { if (e) { link = base ? 'offline' : 'signed-out'; problem = e; emit() } })
+  if (hash) void signIn(hash).then((e) => { opening = false; if (e) { link = base ? 'offline' : 'signed-out'; problem = e; emit() } })
   else void flush()
 }

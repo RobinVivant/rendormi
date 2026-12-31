@@ -6,8 +6,9 @@
   "scripts": {
     "build": "bun scripts/build.ts",
     "dev": "bun run build && wrangler dev",
-    "site": "bun run build && bun scripts/site.ts",
+    "site": "bun run build && bun scripts/site.ts && bun scripts/demo.ts",
     "installe": "bun run site && wrangler dev -c site/wrangler.jsonc --port 4600 --var ANYWHERE:1 --var TRIAL:1",
+    "enligne": "ENGINES=https://modeles.rendormi.com bun run site && wrangler deploy -c site/wrangler.jsonc --domains rendormi.com && wrangler deploy -c demo/wrangler.jsonc --domains demo.rendormi.com",
     "essai": "bun scripts/essai-reel.ts",
     "modeles": "bun scripts/modeles.ts range && wrangler deploy -c modeles/wrangler.jsonc",
     "typecheck": "tsc --noEmit",
@@ -25,8 +26,10 @@
   "devDependencies": {
     "@huggingface/transformers": "4.4.0",
     "@types/bun": "^1.5.0",
+    "@types/sql.js": "^1.16.1",
     "onnxruntime-web": "1.31.1",
     "playwright": "^1.66.1",
+    "sql.js": "^1.17.0",
     "typescript": "^7.1.2",
     "wrangler": "4.172.1"
   }

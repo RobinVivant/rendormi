@@ -26,6 +26,17 @@ async function open(who: string, ts: number) {
 }
 const soon = { timeout: 5_000 }
 
+test('a link opened while the network comes and goes still opens the journal', async () => {
+  const { page, context } = await phone({ serviceWorkers: 'block' })
+  // The phone finds its network again just as the link is being recognised.
+  await page.route('**/api/session', async (r) => { await page.evaluate(() => dispatchEvent(new Event('online'))); await Bun.sleep(300); await r.continue() })
+  // What it asked meanwhile, as a stranger, is answered last.
+  await page.route('**/api/enter', async (r) => { await Bun.sleep(900); await r.continue() })
+  await page.goto(`${live.url}/#k=${live.tokens.Papa}`)
+  await page.getByRole('button', { name: /Il s’endort|Il se réveille|Réveillé|Ouvrir Le fil/ }).first().waitFor(soon)
+  await context.close()
+})
+
 test('what one parent notes shows on the other screens by itself', async () => {
   const at = instant(addDays(today, -3), '14:00')
   const [papa, coach] = await Promise.all([open('Papa', at), open('Coach', at)])
