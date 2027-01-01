@@ -11,7 +11,8 @@ const out = 'build/app'
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 await cp('public', out, { recursive: true })
-const define = { 'process.env.NODE_ENV': '"production"', __ENGINES__: JSON.stringify(engines) }
+// `__dirname`: a library would write down the folder this was built in. Without it, the same code gives the same files anywhere, and `scripts/compare.ts` can tell.
+const define = { 'process.env.NODE_ENV': '"production"', __ENGINES__: JSON.stringify(engines), __dirname: '"/"' }
 
 const js = await Bun.build({ entrypoints: ['src/app/main.tsx'], target: 'browser', minify: true, external: ['__PDF__'], define })
 if (!js.success) { console.error(js.logs); process.exit(1) }
@@ -87,6 +88,7 @@ const steps = process.env.MIGRATIONS ?? 'migrations'
 const migrations = await Promise.all((await readdir(steps)).filter((f) => f.endsWith('.sql')).sort().map((f) => Bun.file(`${steps}/${f}`).text()))
 const server = await Bun.build({ entrypoints: ['src/worker/index.ts'], target: 'browser', format: 'esm', external: ['cloudflare:workers'], define: { MIGRATIONS: JSON.stringify(migrations), VERSION: JSON.stringify(process.env.VERSION ?? version) } })
 if (!server.success) { console.error(server.logs); process.exit(1) }
+if ([app, ...Object.values(listen), await server.outputs[0]!.text()].some((x) => x.includes(process.cwd()))) { console.error('Un fichier contient le nom de ce dossier : personne ne pourrait refaire le même ailleurs.'); process.exit(1) }
 await Bun.write('build/worker.js', server.outputs[0]!)
 await Bun.write('build/release.json', JSON.stringify({ version: process.env.VERSION ?? version }))
 console.log(`build ready, ${process.env.VERSION ?? version}, page ${build}, app.js ${(app.length / 1024).toFixed(0)} kB, server ${(server.outputs[0]!.size / 1024).toFixed(0)} kB`)

@@ -56,6 +56,8 @@ test('the app it carries is not for the taking, and another site cannot press it
   const page = await go('/')
   expect([page.status, page.headers.get('content-security-policy')?.includes("default-src 'none'"), await (await go('/version')).text()]).toEqual([200, true, version])
   expect(((await Promise.all(['/confidentialite', '/mentions', '/licences.txt', '/icon-512.png'].map((p) => go(p)))).map((r) => r.status))).toEqual([200, 200, 200, 200])
+  // Whoever doubts finds the code from any page.
+  for (const path of ['/', '/confidentialite', '/mentions', '/connexion', '/licences.txt']) expect([path, (await (await go(path)).text()).includes('https://github.com/RobinVivant/rendormi')]).toEqual([path, true])
 })
 
 test('nothing is left of the shop', async () => {

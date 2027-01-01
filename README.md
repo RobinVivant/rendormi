@@ -1,14 +1,23 @@
 # Rendormi
 
-Rendormi est le journal de sommeil qu'une conseillère partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle. L'app est gratuite, avec ou sans don.
+Rendormi est le journal de sommeil qu'une conseillère partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle. L'app est gratuite et son code est libre.
 
-Le [site d'installation](https://rendormi.com) et les modèles de transcription sont en ligne, mais l'installation n'est pas encore ouverte à tous. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
+[Le site](https://rendormi.com) · [La démonstration](https://demo.rendormi.com), sans rien installer · [Contribuer](CONTRIBUTING.md) · [Signaler une faille](SECURITY.md)
+
+> **In English:** Rendormi is a free, open source sleep journal shared by a baby sleep consultant and the families she works with. Each consultant gets her own copy, installed in a few minutes on her own free Cloudflare account, with one separate database per family, kept in the European Union. The app and its documentation are in French, the code comments in English.
+
+![Le journal d'une famille inventée, vu par la conseillère](site/images/bureau-clair.webp)
+
+L'installation n'est pas encore ouverte à tous. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
 
 ## Essayer
 
-Il faut [Bun](https://bun.sh). Rien d'autre à créer ni à configurer.
+Le plus rapide est [la démonstration](https://demo.rendormi.com) : la vraie app, dans le navigateur.
+
+Pour la poser pour de vrai pendant une heure, il faut [Bun](https://bun.sh), et rien d'autre à créer ni à configurer.
 
 ```bash
+git clone https://github.com/RobinVivant/rendormi && cd rendormi
 bun install
 bun run installe
 ```
@@ -27,6 +36,21 @@ Pour travailler sur l'app sans Cloudflare, `bun run dev` la lance sur l'ordinate
 - Une nouvelle version s'installe à la même adresse, sans perdre les journaux ni déconnecter personne. Si elle ne démarre pas, l'ancienne revient. L'app en annonce la nouveauté principale, et la page de mise à jour montre tout ce qui a changé depuis la version installée.
 - Le journal d'une famille s'exporte dans un fichier Excel lisible. La conseillère peut le corriger, puis l'importer.
 - Un parent ou la conseillère écrit depuis l'app : un problème, une idée ou un avis. Le message arrive sur la page d'administration, sans rien du journal.
+
+## Pourquoi c'est gratuit
+
+D'habitude, l'éditeur d'une telle app réunit toutes ses clientes sur ses serveurs, les paie, et demande un abonnement. Ici, chaque conseillère reçoit sa propre copie, qui tient dans l'offre gratuite de Cloudflare. Personne n'a de serveur à payer, et personne ne détient les journaux de tout le monde.
+
+## Vérifier une app installée
+
+Le même code donne les mêmes fichiers, à l'octet près, sur Mac comme sous Linux. Chacun peut donc contrôler qu'une app installée vient bien d'ici. Prenez le code de sa version, puis donnez son adresse :
+
+```bash
+git checkout v0.6.1 && bun install
+bun run compare https://rendormi.mon-cabinet.workers.dev
+```
+
+La commande compare tous les fichiers que l'app envoie aux téléphones. Le programme du serveur, lui, ne se voit pas de l'extérieur. La conseillère le compare aussi en ajoutant `CLOUDFLARE_ACCOUNT_ID` et un `CLOUDFLARE_API_TOKEN` qui a le droit de lire ses Workers. La comparaison commence à la version 0.6.1.
 
 ## Comment c'est fait
 
@@ -93,98 +117,6 @@ Les réglages d'une famille proposent « Exporter » aux parents et à la consei
 - La colonne « Référence » relie une ligne à sa saisie. Sans elle, l'app cherche une saisie du même genre à la même minute.
 - Les photos, les PDF et les enregistrements n'y sont pas, seulement leur liste.
 
-## Administration
-
-`rendormi.com/admin` liste les apps installées : nom du cabinet, e-mail, adresse, version et dates. Elle compte aussi, sur 30 jours, les installations, les mises à jour et celles qui se sont arrêtées en route, avec leur code. On y bloque un compte Cloudflare qui abuse, et on y efface une fiche. La page s'ouvre avec une clé d'accès à part. La première se crée avec un lien à usage unique, valable un jour. Ces commandes lisent la clé de `~/.secrets/rendormi-registre`, et `SITE` indique un autre site que `https://rendormi.com` :
-
-```bash
-bun scripts/registre.ts acces   # le lien
-bun scripts/registre.ts         # la liste des apps installées
-```
-
-Une app effacée de son compte Cloudflare reste dans la liste : rien ne nous le dit.
-
-### Les messages reçus de l'app
-
-« Écrire un message » se trouve dans les réglages d'une famille et dans « Mon app » chez la conseillère. Le message suit ce chemin :
-
-1. L'app l'envoie à son propre serveur, qui ajoute le rôle de la personne et la version (`src/worker/letter.ts`).
-2. Ce serveur le passe à `rendormi.com/message`, avec la clé `LETTER_KEY` que l'installateur lui a donnée. Chaque mise à jour la change.
-3. Le site reconnaît l'app à cette clé, dont il garde seulement l'empreinte (`src/site/book.ts`). Une app inconnue, bloquée, ou dont la fiche est effacée, est refusée.
-
-`src/shared/letter.ts` liste tout ce qui part. N'y ajoutez rien qui vienne d'un journal : la page de confidentialité le promet. Une app envoie quarante messages par jour au plus, et chacun s'efface au bout d'un an.
-
-## Les dons
-
-Le bouton « Faire un don avec PayPal » est un simple lien vers notre page de don, dans `site/page/index.html`. N'y mettez pas le script que PayPal propose : il charge son propre pistage chez chaque visiteuse, et la page de confidentialité promet le contraire. Un don ne débloque rien, et le site n'en sait rien.
-
-Le registre vient du temps où l'app devait se vendre. Il garde donc ses anciens noms chez Cloudflare (`SALES`, `Sales`, `caisse`) : les changer perdrait ce qu'il contient. Les tables `orders` et `licences` peuvent y rester, plus rien ne les lit.
-
-## Contre les abus
-
-Chaque limite borne ce qu'un robot peut nous coûter. Celles d'une minute sont dans `site/wrangler.jsonc`, et Cloudflare les compte à peu près. Celles d'un jour sont exactes, dans `src/site/book.ts`.
-
-| Quoi | Limite |
-|---|---|
-| Gestes d'un visiteur, comme lancer une installation | 10 par minute |
-| Suivi d'installation, retour de Cloudflare, registre, messages | 300 par minute et par visiteur |
-| Installations et mises à jour demandées par un visiteur | 20 par jour |
-| Installations et mises à jour demandées, tous visiteurs réunis | 500 par jour |
-| Installations et mises à jour sur un même compte Cloudflare | 10 par jour |
-| Messages d'une app | 10 par minute, 40 par jour |
-| Taille d'une demande | 16 Ko |
-
-- Un visiteur est une adresse IPv4, ou les 56 premiers bits d'une adresse IPv6. Pour compter la journée, le site n'en garde qu'une empreinte salée, effacée à minuit, heure universelle.
-- Rien n'est envoyé chez Cloudflare avant que la personne ait autorisé son propre compte.
-- Un refus n'écrit rien. Quand le maximum du jour est atteint, la page d'administration le dit.
-
-## Mettre en ligne
-
-Trois Workers sur notre compte : `rendormi.com`, `demo.rendormi.com` et `modeles.rendormi.com`. Le domaine est loué chez Porkbun et géré chez Cloudflare. Ces commandes attendent `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`.
-
-**Les modèles**, 612 Mo en 26 morceaux. Ce sont des fichiers statiques : Cloudflare ne compte ni leurs requêtes ni leur volume.
-
-```bash
-bun scripts/modeles.ts recupere    # depuis la version « modeles » de ce dépôt
-bun run modeles
-```
-
-**Le site**, qui transporte l'app, **et la démonstration**. La commande donne à l'app l'adresse des modèles, par `ENGINES`. Sans elle, l'app ne propose pas la transcription.
-
-```bash
-bun run enligne
-```
-
-Une nouvelle version de l'app commence par son numéro dans `package.json` et ses nouveautés en tête de [`site/nouveautes.json`](site/nouveautes.json). Sans elles, la commande s'arrête avant de publier. Les conseillères lisent ces textes dans l'app, qui dit « tu », et sur le site, qui dit « vous » :
-
-- `title` : ce que la version apporte de mieux, en une ligne de 120 signes au plus. L'app l'affiche dans son bandeau.
-- `points` : deux à quatre phrases courtes, sans « tu » ni « vous ».
-
-Une petite correction peut se dire dans la version suivante : seule la dernière version doit y être.
-
-| Variable | Rôle |
-|---|---|
-| `OPEN` | `oui` : tout le monde peut installer. `non` : la page dit que cela ouvre bientôt, et seules les mises à jour passent. |
-| `CONTACT` | L'adresse e-mail affichée. Cloudflare fait suivre `contact@rendormi.com` vers notre boîte. |
-| `OAUTH_SCOPES` | Les droits demandés à Cloudflare : lire le nom du compte, écrire ses Workers. |
-| `OAUTH_ID`, `OAUTH_SECRET` | Secrets. L'enregistrement du site auprès de Cloudflare. |
-| `BOOK` | Secret. Ouvre le registre à `scripts/registre.ts`. |
-| `TRIAL` | Sur cet ordinateur seulement : l'essai d'une heure. |
-
-Ne mettez `OPEN` à `oui` qu'après avoir ouvert au public l'enregistrement chez Cloudflare. Avant, toute autre conseillère que nous n'y trouverait qu'un refus.
-
-L'essai d'une heure ne marche pas depuis le site en ligne : Cloudflare refuse que ses propres serveurs créent ces comptes. La démonstration le remplace. C'est l'app et son serveur, tels quels, avec une base SQLite dans la mémoire de la page. Le site qui la sert n'a que des fichiers : ce qu'un visiteur y écrit ne peut pas nous arriver, et disparaît avec la page.
-
-La page d'accueil (`site/page/index.html`, `accueil.css`) raconte une nuit, de 3 h du matin au compte rendu. L'écran de nuit du haut s'essaie sur place (`nuit.js`). Les images de `site/images` viennent de la vraie app, avec une famille inventée. Quand l'app change d'allure, il faut les refaire, puis les regarder :
-
-```bash
-ENGINES=/moteurs bun scripts/build.ts && bun scripts/images.ts
-```
-
-L'installation est sur la même page, plus bas. `seul.js` cache le récit à qui revient de Cloudflare ou de son app pour finir une étape. L'écriture arrondie est celle d'Apple dans Safari, et Nunito ailleurs. Le site la sert lui-même : aucune page n'appelle un autre serveur pour s'afficher.
-
-Le site et la démonstration ont un affichage clair et un sombre, dans `site/page/theme.css` et `theme.js`. L'appareil choisit, puis le bouton en haut de la page. Le site retient ce choix dans le navigateur. La démonstration, qui promet de ne rien garder, le porte seulement dans son adresse (`#clair`, `#sombre`). Ses deux écrans suivent aussi : `scripts/demo.ts` adapte pour cela la feuille de style de l'app, qui ailleurs suit le réglage du téléphone.
-
 ## Vérifier
 
 ```bash
@@ -199,7 +131,7 @@ ENGINES=https://… bun run test:modeles   # les vrais modèles, dans Chrome et 
 ## Limites du compte gratuit
 
 - 100 000 requêtes par jour, 5 Go de journaux et de documents. Le quota vaut pour tout le compte Cloudflare, donc aussi pour le nôtre et tout ce qu'il héberge.
-- Un journal ouvert demande des nouvelles toutes les 3 secondes. À 80 minutes d'écran par famille et par jour, cela fait 1 600 requêtes, donc environ 60 familles. La page de vente annonce ce nombre.
+- Un journal ouvert demande des nouvelles toutes les 3 secondes. À 80 minutes d'écran par famille et par jour, cela fait 1 600 requêtes, donc environ 60 familles. La page d'accueil annonce ce nombre.
 - La base accorde 5 millions de lignes lues par jour. Une demande sans nouveauté en lit 27, un journal entier de six semaines environ 500 (mesuré sur le serveur local). Soixante familles en lisent donc autour de 4 millions, si chacune relit son journal entier 40 fois par jour. Au-delà de 60, c'est l'une ou l'autre limite qui arrête tout jusqu'à minuit, heure universelle.
 - L'adresse en `workers.dev` convient à un essai. Cloudflare conseille un nom de domaine pour un usage professionnel, et en changer oblige les familles à réinstaller l'app.
 
@@ -215,3 +147,15 @@ Avant d'ouvrir l'installation à tous :
 
 - l'ouverture au public de l'enregistrement Cloudflare, qui est définitive : aujourd'hui, seul notre propre compte peut autoriser l'installation. Ensuite, mettez `OPEN` à `oui` ;
 - la recherche de la marque « Rendormi » à l'INPI.
+
+## Contribuer
+
+Une idée, un défaut, une question : [ouvrez un ticket](https://github.com/RobinVivant/rendormi/issues), sans aucune donnée d'une vraie famille. Pour modifier le code, lisez [CONTRIBUTING.md](CONTRIBUTING.md). Pour tenir un site d'installation comme `rendormi.com`, lisez [docs/exploitation.md](docs/exploitation.md).
+
+## Licence
+
+Copyright (C) 2026-2027 Robin Vivant.
+
+Rendormi est un logiciel libre, sous licence [GNU AGPL 3.0](LICENSE) ou ultérieure. Chacun peut l'utiliser, l'étudier, le copier et le modifier. Qui en propose une version modifiée à d'autres, même à travers un site, doit leur en donner le code sous la même licence. Il est fourni sans aucune garantie.
+
+Les logiciels, la police et les modèles de transcription sur lesquels il s'appuie gardent leurs licences, listées dans [public/licences.txt](public/licences.txt).

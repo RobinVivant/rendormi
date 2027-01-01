@@ -171,7 +171,7 @@ test('she installs for free, finds her app again, and updates it', async () => {
   expect((await told.getByRole('heading').innerText()).replaceAll('\u00a0', ' ')).toBe(news[0]!.title)
   const before = page.locator('#avant')
   expect([await told.getByRole('listitem').count(), await before.locator('summary').count()]).toEqual([news[0]!.points.length, news.length - 2])
-  await before.getByText('L’app dit').click()
+  await before.locator('summary').filter({ hasText: 'L’app dit' }).click()
   await before.getByText('Le choix se fait en ajoutant la famille').waitFor()
   await shot(page, 'site-nouveautes')
   expect([await page.locator('#practice-field').isVisible(), await page.locator('#email-field').isVisible(), await page.locator('#trial').isVisible()]).toEqual([false, false, false])

@@ -1,4 +1,8 @@
-Rendormi s'appuie sur le travail d'autres. Merci à eux.
+Rendormi est un logiciel libre, sous licence GNU AGPL 3.0 ou ultérieure.
+  Son code : https://github.com/RobinVivant/rendormi
+  La licence : https://www.gnu.org/licenses/agpl-3.0.html
+
+Il s'appuie sur le travail d'autres. Merci à eux.
 
 DANS L'APP
 Preact                  licence MIT           https://preactjs.com
