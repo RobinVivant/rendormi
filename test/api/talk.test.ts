@@ -31,7 +31,8 @@ test('everyone answers in a plan, and takes back only their own words', async ()
   expect(await op('Raccourci', reply(crypto.randomUUID(), 'x'))).toBeUndefined()
   await op('Coach', { type: 'plan.delete', planId: 'q' })
   await op('Papa', reply(crypto.randomUUID(), 'Trop tard'))
-  expect(s.read('SELECT count(*) AS n FROM replies WHERE deleted_at IS NULL')).toEqual([{ n: 1 }])
+  // Its answers go with it, words and names.
+  expect(s.read('SELECT DISTINCT text, author, deleted_at IS NULL AS there FROM replies')).toEqual([{ text: '', author: '', there: 0 }])
   expect((await state()).plans).toEqual([])
 })
 

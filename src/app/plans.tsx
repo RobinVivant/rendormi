@@ -238,7 +238,7 @@ export function PlanForm({ plan, from, question = Boolean(plan?.asks), about, sh
         <Say about={plan && [plan.id]} held={held} />
         {shown && <p class="hint">Si le texte change, sa phrase quitte l’écran de nuit : il faudra la choisir à nouveau.</p>}
         <div class="foot">
-        {sure && <p class="hint" role="alert">Elle sera effacée pour tout le monde, avec son historique et ses réponses.</p>}
+        {sure && <p class="hint" role="alert">Elle sera effacée pour tout le monde, avec son historique, ses réponses et ses phrases de la nuit.</p>}
         <div class="actions">
           {/* As for a night: a double press on « Supprimer » lands on « Garder ». */}
           {sure ? <>

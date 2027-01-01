@@ -1,4 +1,4 @@
-import { MAX_FILE, MAX_SECONDS, type DocType, type Me, type Op, type VoiceType } from '../shared/types.ts'
+import { MAX_FILE, MAX_SECONDS, type DocType, type Me, type VoiceType } from '../shared/types.ts'
 import { docPoint, voicePoint, type Point } from '../shared/timeline.ts'
 import { sha256, shaped, type Database, type Statement } from './store.ts'
 
@@ -39,11 +39,12 @@ async function bytesOf(r: Request): Promise<ArrayBuffer | null> {
 /** The bytes go first: what shows in the list can always be opened. Sent again, it counts once. */
 async function keep(env: Env, me: Me, id: string, table: 'docs' | 'voices', bytes: ArrayBuffer, now: number, row: Statement, point: Point): Promise<Kept> {
   const [docs, voices, all] = await env.DB.batch([
-    env.DB.prepare('SELECT author FROM docs WHERE id = ?').bind(id),
-    env.DB.prepare('SELECT author FROM voices WHERE id = ?').bind(id),
+    env.DB.prepare('SELECT author, deleted_at FROM docs WHERE id = ?').bind(id),
+    env.DB.prepare('SELECT author, deleted_at FROM voices WHERE id = ?').bind(id),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE deleted_at IS NULL`)])
-  const same = [...docs!.results, ...voices!.results][0] as { author: string } | undefined
-  if (same) return same.author === me.person ? { news: [] } : no(409, 'Déjà utilisé')
+  const same = [...docs!.results, ...voices!.results][0] as { author: string; deleted_at: number | null } | undefined
+  // Deleted since: sent again by a phone that had no answer, it stays deleted.
+  if (same) return same.deleted_at !== null || same.author === me.person ? { news: [] } : no(409, 'Déjà utilisé')
   if ((all!.results[0] as { n: number }).n >= MANY) return no(507, 'Trop de fichiers')
   await env.FILES.put(id, bytes)
   await env.DB.batch([row,
@@ -74,18 +75,6 @@ export async function keepVoice(env: Env, me: Me, id: string, seconds: number, a
     voicePoint({ id, author: me.person, seconds: long, addedAt: now }))
   // The others already heard of what it is about.
   return about ? { ...kept, news: [] } : kept
-}
-
-/** Deleted means gone: the bytes go too, with those of everything said about it. */
-export async function forget(env: Env, ops: Op[]): Promise<void> {
-  const own = ops.flatMap((o) => o.type === 'doc.delete' ? [o.docId] : o.type === 'voice.delete' ? [o.voiceId] : [])
-  const about = ops.flatMap((o) => o.type === 'entry.delete' ? [o.entryId] : o.type === 'plan.delete' ? [o.planId] : o.type === 'reply.delete' ? [o.replyId] : [])
-  if (about.length) {
-    const [said] = await env.DB.batch([env.DB.prepare(`SELECT id FROM voices WHERE deleted_at IS NOT NULL AND (about IN (SELECT value FROM json_each(?1))
-      OR about IN (SELECT id FROM replies WHERE plan_id IN (SELECT value FROM json_each(?1))))`).bind(JSON.stringify(about))])
-    own.push(...(said!.results as { id: string }[]).map((v) => v.id))
-  }
-  await Promise.all(own.map((id) => env.FILES.delete(id)))
 }
 
 /** Safari asks for a recording piece by piece, and plays nothing without this. */

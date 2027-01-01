@@ -114,6 +114,7 @@ export function parseOp(x: unknown): Op {
     case 'reply.delete': return { ...base, type: 'reply.delete', planId: id(o.planId), replyId: id(o.replyId) }
     case 'doc.name': return { ...base, type: 'doc.name', docId: id(o.docId), name: parseName(o.name) }
     case 'doc.delete': return { ...base, type: 'doc.delete', docId: id(o.docId) }
+    case 'consent.put': return { ...base, type: 'consent.put', yes: typeof o.yes === 'boolean' ? o.yes : fail('yes'), said: Number.isInteger(o.said) ? within(1, 1000)(o.said) : fail('said') }
     case 'voice.delete': return { ...base, type: 'voice.delete', voiceId: id(o.voiceId) }
     // Ten minutes of speech are about 12 000 characters.
     case 'voice.text': return { ...base, type: 'voice.text', voiceId: id(o.voiceId), text: text(o.text, 20_000).trim() || fail('text'), engine: optional(o.engine, (e) => key(e, { nano: 1, fr: 1 })) ?? null }

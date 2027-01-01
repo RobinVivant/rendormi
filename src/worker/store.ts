@@ -1,4 +1,4 @@
-import type { Cue, DayStatus, Doc, Entry, Me, Need, Op, OpResult, Plan, PlanVersion, Reply, Snapshot, Voice } from '../shared/types.ts'
+import type { Consent, Cue, DayStatus, Doc, Entry, Me, Need, Op, OpResult, Plan, PlanVersion, Reply, Snapshot, Voice } from '../shared/types.ts'
 import { merge, stampsOf, type Stamps } from '../shared/entry.ts'
 import { wordsFor } from '../shared/child.ts'
 import { applyChanges } from '../shared/project.ts'
@@ -48,9 +48,9 @@ type Asker = Me & { v: string; girl: string | null }
 const who = (db: Database, hash: string) =>
   db.prepare(`SELECT person, role, ${GIRL} AS girl, ${VERSION} AS v FROM access WHERE token_hash = ?`).bind(hash)
 
-/** Asked together with who is asking. The tables are only read for a known link whose screen is out of date. */
-function journal(db: Database, hash: string, known: string | null, since: number): Statement[] {
-  const open = `(SELECT 1 FROM access WHERE token_hash = ?1 AND role <> 'tap' AND ${VERSION} IS NOT ?2) CROSS JOIN`
+/** Asked together with who is asking. The tables are only read for a known link whose screen is out of date. No `hash`: the app itself, for its copy of the day. */
+function journal(db: Database, hash: string | null, known: string | null, since: number): Statement[] {
+  const open = hash === null ? '(SELECT 1 WHERE ?1 IS NULL AND ?2 IS NULL) CROSS JOIN' : `(SELECT 1 FROM access WHERE token_hash = ?1 AND role <> 'tap' AND ${VERSION} IS NOT ?2) CROSS JOIN`
   return [
     db.prepare(`SELECT id, kind, start_at, end_at, data, author, updated_at FROM ${open} entries
       WHERE deleted_at IS NULL AND start_at > ?3 ORDER BY start_at`).bind(hash, known, since),
@@ -64,13 +64,14 @@ function journal(db: Database, hash: string, known: string | null, since: number
     db.prepare(`SELECT id, type, seconds, author, added_at AS "addedAt", about, text, engine FROM ${open} voices WHERE deleted_at IS NULL ORDER BY added_at DESC`).bind(hash, known),
     db.prepare(`SELECT id, plan_id AS "planId", text, author, at, until FROM ${open} cues ORDER BY at, cues.rowid`).bind(hash, known),
     db.prepare(`SELECT id, at, author, kinds FROM ${open} needs ORDER BY at, needs.rowid`).bind(hash, known),
-    who(db, hash),
+    db.prepare(`SELECT person, at, yes, said FROM ${open} consents ORDER BY at, consents.rowid`).bind(hash, known),
+    hash === null ? db.prepare(`SELECT '' AS person, 'coach' AS role, ${GIRL} AS girl, '' AS v`) : who(db, hash),
   ]
 }
 export type Versioned = Snapshot & { v: string }
 function toSnapshot(rows: Rows): Versioned {
-  const [entries, days, plans, docs, log, replies, voices, cues, needs, me] = rows.map((r) => r.results) as
-    [Shown[], DayStatus[], (Omit<Plan, 'log' | 'replies' | 'done'> & { done_at: number | null; done_by: string })[], Doc[], (PlanVersion & { id: string })[], (Reply & { on: string })[], Voice[], Cue[], (Omit<Need, 'kinds'> & { kinds: string })[], Asker[]]
+  const [entries, days, plans, docs, log, replies, voices, cues, needs, consents, me] = rows.map((r) => r.results) as
+    [Shown[], DayStatus[], (Omit<Plan, 'log' | 'replies' | 'done'> & { done_at: number | null; done_by: string })[], Doc[], (PlanVersion & { id: string })[], (Reply & { on: string })[], Voice[], Cue[], (Omit<Need, 'kinds'> & { kinds: string })[], (Omit<Consent, 'yes'> & { yes: number })[], Asker[]]
   const { v, girl, ...self } = me[0]!
   const versions = (id: string) => log.filter((x) => x.id === id).map(({ id: _, ...version }) => version)
   const answers = (id: string) => replies.filter((x) => x.on === id).map(({ on: _, ...reply }) => reply)
@@ -81,6 +82,7 @@ function toSnapshot(rows: Rows): Versioned {
       done: done_at === null ? undefined : { at: done_at, author: done_by }, log: versions(p.id), replies: answers(p.id),
     })),
     needs: needs.map((n) => ({ ...n, kinds: JSON.parse(n.kinds) as Need['kinds'] })),
+    consents: consents.map((c) => ({ ...c, yes: c.yes === 1 })),
   }
 }
 
@@ -102,6 +104,9 @@ export async function wholeJournal(db: Database, token: string | undefined): Pro
   return { ...toSnapshot(rows.slice(3)), ...(me.role === 'coach' && { gone: rows.slice(0, 3).flatMap((r) => r.results.map((x) => (x as { id: string }).id)) }) }
 }
 
+/** All of it too, for the copy of the day: nobody is asking. */
+export const everything = async (db: Database): Promise<Snapshot> => { const { v: _, ...all } = toSnapshot(await db.batch(journal(db, null, null, 0))); return all }
+
 /** The answer to an operation that cannot be applied, told to the person who made it. */
 class Refused extends Error {}
 
@@ -110,11 +115,11 @@ const insert = (db: Database, e: Entry, at: number) =>
     .bind(e.id, e.kind, e.start, e.end, JSON.stringify(e.data), e.author, at, JSON.stringify(stampsOf(e, at)))
 
 /** Writes over the row that was read. If someone else wrote in between, `rev` becomes NULL and the batch fails. */
-function update(db: Database, row: Row, e: Entry, stamps: Stamps, deletedAt: number | null) {
+function update(db: Database, row: Row, e: Entry, stamps: Stamps) {
   if (e.end !== null && (e.end < e.start || e.end - e.start > 24 * HOUR)) throw new Refused('La fin serait avant le début')
-  return db.prepare(`UPDATE entries SET start_at = ?, end_at = ?, data = ?, updated_at = ?, stamps = ?, deleted_at = ?,
+  return db.prepare(`UPDATE entries SET start_at = ?, end_at = ?, data = ?, author = ?, updated_at = ?, stamps = ?, deleted_at = NULL,
     rev = CASE WHEN rev = ? THEN rev + 1 END WHERE id = ?`)
-    .bind(e.start, e.end, JSON.stringify(e.data), e.updatedAt, JSON.stringify(stamps), deletedAt, row.rev, row.id)
+    .bind(e.start, e.end, JSON.stringify(e.data), e.author, e.updatedAt, JSON.stringify(stamps), row.rev, row.id)
 }
 
 /** An operation, or one that could not even be read. `by`: who had noted it, in a file that comes back. */
@@ -146,14 +151,32 @@ function reads(db: Database, op: Asked): Statement[] {
     // The words on the night screen can come from this recording: the plan and what else was said about it tell whether they still stand.
     case 'voice.delete': case 'voice.text': return [seen, db.prepare('SELECT author, text_at FROM voices WHERE id = ? AND deleted_at IS NULL').bind(op.voiceId),
       db.prepare(`SELECT cues.text, plans.id, plans.text AS plan, (SELECT json_group_array(text) FROM voices WHERE about = plans.id AND id <> ?1 AND deleted_at IS NULL AND text IS NOT NULL) AS others
-        FROM voices JOIN plans ON plans.id = voices.about JOIN cues ON cues.plan_id = plans.id AND cues.until IS NULL WHERE voices.id = ?1`).bind(op.voiceId)]
+        FROM voices JOIN plans ON plans.id = voices.about JOIN cues ON cues.plan_id = plans.id AND cues.until IS NULL WHERE voices.id = ?1`).bind(op.voiceId),
+      ...(op.type === 'voice.delete' ? [db.prepare(`SELECT cues.id, cues.text, voices.text AS own, (SELECT json_group_array(text) FROM plan_log WHERE plan_id = cues.plan_id) AS versions,
+        (SELECT json_group_array(text) FROM voices WHERE about = cues.plan_id AND id <> ?1 AND deleted_at IS NULL AND text IS NOT NULL) AS others
+        FROM voices JOIN cues ON cues.plan_id = voices.about WHERE voices.id = ?1`).bind(op.voiceId)] : [])]
     default: return [seen]
   }
 }
 
+/** Recordings, bytes and words, and no more than their names left. `which`: an expression on `id` or `about`, where ?1 is `id`. */
+const silence = (db: Database, at: number, which: string, id: string) => [
+  db.prepare(`DELETE FROM files WHERE key IN (SELECT id FROM voices WHERE ${which})`).bind(id),
+  db.prepare(`UPDATE voices SET deleted_at = ifnull(deleted_at, ?2), text = NULL, engine = NULL, author = '' WHERE ${which}`).bind(id, at)]
 /** What was said about something goes with it, and so does what was said in the answers to a plan. */
-const unsay = (db: Database, at: number, id: string) =>
-  db.prepare('UPDATE voices SET deleted_at = ?1 WHERE deleted_at IS NULL AND (about = ?2 OR about IN (SELECT id FROM replies WHERE plan_id = ?2))').bind(at, id)
+const unsay = (db: Database, at: number, id: string) => silence(db, at, 'about = ?1 OR about IN (SELECT id FROM replies WHERE plan_id = ?1)', id)
+
+/** Deleted means gone. Only the name of an entry stays, with its kind, so that a phone that was offline cannot bring it back. */
+const eraseEntry = (db: Database, row: Row, at: number) => [
+  db.prepare(`UPDATE entries SET start_at = 0, end_at = NULL, data = '{}', author = '', stamps = '{}', updated_at = ?1, deleted_at = ?1,
+    rev = CASE WHEN rev = ?2 THEN rev + 1 END WHERE id = ?3`).bind(at, row.rev, row.id),
+  // The answer to a press told its hour.
+  db.prepare('UPDATE ops SET message = NULL WHERE message IS NOT NULL AND (id = ?1 OR target = ?1)').bind(row.id), ...unsay(db, at, row.id)]
+/** A plan goes with its versions, its answers, the words shown at night, and all that was said about it. */
+const erasePlan = (db: Database, id: string, at: number) => [...unsay(db, at, id),
+  db.prepare("UPDATE plans SET from_date = '', text = '', author = '', done_by = NULL, until_date = NULL, about = NULL, deleted_at = ifnull(deleted_at, ?1) WHERE id = ?2").bind(at, id),
+  db.prepare('DELETE FROM plan_log WHERE plan_id = ?').bind(id), db.prepare('DELETE FROM cues WHERE plan_id = ?').bind(id),
+  db.prepare("UPDATE replies SET text = '', author = '', deleted_at = ifnull(deleted_at, ?1) WHERE plan_id = ?2").bind(at, id)]
 
 /** Takes the words off the night screen: all of them, or only those of a plan that no longer says them. */
 const hush = (db: Database, at: number, planId: string | null = null) =>
@@ -163,6 +186,13 @@ const hush = (db: Database, at: number, planId: string | null = null) =>
 function unsaid(db: Database, at: number, shown: unknown, text: string | null): Statement[] {
   const cue = shown as { text: string; id: string; plan: string; others: string } | undefined
   return !cue || isSaid(cue.text, [typed(cue.plan), ...JSON.parse(cue.others) as string[], ...(text ? [text] : [])]) ? [] : [hush(db, at, cue.id)]
+}
+
+/** The words shown on past nights that only this recording had said. */
+function quoted(db: Database, all: unknown[]): Statement[] {
+  return (all as { id: string; text: string; own: string | null; versions: string; others: string }[])
+    .filter((c) => c.own && isSaid(c.text, [c.own]) && !isSaid(c.text, [...(JSON.parse(c.versions) as string[]).map((v) => typed(v)), ...JSON.parse(c.others) as string[]]))
+    .map((c) => db.prepare('DELETE FROM cues WHERE id = ?').bind(c.id))
 }
 
 interface Decision { writes: Statement[]; message?: string; hint?: string; target?: string; /** New in the thread, so worth telling the others. */ news?: Point[] }
@@ -184,7 +214,7 @@ function decide(db: Database, op: Op, me: Asker, found: Rows): Decision {
         // Worked out from the current row, so it stands even when the press is older than that row.
         const before = JSON.parse(row.stamps) as Stamps
         const { entry, stamps } = merge(toEntry(row), c.set, Math.max(op.at, ...Object.values(before)), before)
-        return update(db, row, entry, stamps, null)
+        return update(db, row, entry, stamps)
       })
       writes.push(db.prepare('UPDATE turn SET n = CASE WHEN n = ? THEN n + 1 END').bind(turn))
       const after = applyChanges(before, changes, op.at)
@@ -199,21 +229,21 @@ function decide(db: Database, op: Op, me: Asker, found: Rows): Decision {
       if (row.kind !== entry.kind) throw new Refused('Saisie déjà utilisée')
       if (row.deleted_at !== null && row.deleted_at > op.at) return { writes: [], message: 'Supprimé depuis' }
       // Created on both phones, or created again after a deletion.
-      const kept = row.deleted_at === null ? toEntry(row) : { ...toEntry(row), data: {} } as Entry
-      const { entry: next, stamps } = merge(kept, { start: entry.start, end: entry.end, data: { ...entry.data } }, op.at, row.deleted_at === null ? JSON.parse(row.stamps) : {})
-      return { writes: [update(db, row, next, stamps, null)], news: news(next) }
+      if (row.deleted_at !== null) return { writes: [update(db, row, entry, stampsOf(entry, op.at))], news: news(entry) }
+      const { entry: next, stamps } = merge(toEntry(row), { start: entry.start, end: entry.end, data: { ...entry.data } }, op.at, JSON.parse(row.stamps))
+      return { writes: [update(db, row, next, stamps)], news: news(next) }
     }
     case 'entry.patch': {
       const it = row ?? (found[2]!.results[0] as Row | undefined)
       if (!it || it.kind !== op.kind) throw new Refused('Saisie introuvable')
       if (it.deleted_at !== null) return { writes: [], message: 'Supprimé depuis' }
       const { entry, stamps } = merge(toEntry(it), op.set, op.at, JSON.parse(it.stamps))
-      return { writes: [update(db, it, entry, stamps, null)], news: newPoints([toEntry(it)], [entry], words) }
+      return { writes: [update(db, it, entry, stamps)], news: newPoints([toEntry(it)], [entry], words) }
     }
     case 'entry.delete':
       // A press that joined someone else's note leaves that note in place.
       if (!row || row.deleted_at !== null) return { writes: [] }
-      return { writes: [update(db, row, toEntry(row), JSON.parse(row.stamps), op.at), unsay(db, op.at, op.entryId)] }
+      return { writes: eraseEntry(db, row, op.at) }
     case 'day.put': {
       const writes = [db.prepare('INSERT INTO days (date) VALUES (?) ON CONFLICT (date) DO NOTHING').bind(op.date)]
       if (op.night) writes.push(db.prepare('UPDATE days SET night = ?1, night_at = ?2 WHERE date = ?3 AND night_at <= ?2').bind(op.night, op.at, op.date))
@@ -245,7 +275,7 @@ function decide(db: Database, op: Op, me: Asker, found: Rows): Decision {
       }
     }
     case 'plan.delete':
-      return { writes: [db.prepare('UPDATE plans SET deleted_at = ? WHERE id = ?').bind(op.at, op.planId), unsay(db, op.at, op.planId), hush(db, op.at, op.planId)] }
+      return { writes: erasePlan(db, op.planId, op.at) }
     case 'plan.mark': {
       const was = row as unknown as PlanRow | undefined
       if (!was || was.deleted_at !== null) return { writes: [], message: 'Supprimé depuis' }
@@ -274,6 +304,13 @@ function decide(db: Database, op: Op, me: Asker, found: Rows): Decision {
       const need = { id: op.id, at: op.at, author: me.person, kinds: op.kinds }
       return { writes: [db.prepare('INSERT INTO needs (id, at, author, kinds) VALUES (?, ?, ?, ?)').bind(need.id, need.at, need.author, JSON.stringify(need.kinds))], news: [needPoint(need)] }
     }
+    case 'consent.put': {
+      const writes = [db.prepare('INSERT INTO consents (id, person, at, yes, said) VALUES (?, ?, ?, ?, ?)').bind(op.id, me.person, op.at, op.yes, op.said)]
+      // Nothing of theirs writes or rings any more: the shortcut of the night screen, then their phones.
+      if (!op.yes) writes.push(db.prepare("DELETE FROM access WHERE person = ? AND role = 'tap'").bind(me.person),
+        db.prepare("DELETE FROM devices WHERE token_hash IN (SELECT token_hash FROM access WHERE person = ? AND role = 'parent')").bind(me.person))
+      return { writes }
+    }
     case 'reply.put': {
       if (!row) return { writes: [], message: 'Consigne supprimée depuis' }
       if (found[2]!.results.length) return { writes: [] }
@@ -286,16 +323,16 @@ function decide(db: Database, op: Op, me: Asker, found: Rows): Decision {
     case 'reply.delete':
       if (!row) return { writes: [] }
       if (row.author !== me.person) throw new Refused('Réponse écrite par quelqu’un d’autre')
-      return { writes: [db.prepare('UPDATE replies SET deleted_at = ? WHERE id = ?').bind(op.at, op.replyId), unsay(db, op.at, op.replyId)] }
+      return { writes: [db.prepare("UPDATE replies SET text = '', author = '', deleted_at = ? WHERE id = ?").bind(op.at, op.replyId), ...unsay(db, op.at, op.replyId)] }
     case 'doc.name': case 'doc.delete':
       if (!row) return { writes: [], message: 'Supprimé depuis' }
       if (me.role !== 'parent' && row.author !== me.person) throw new Refused('Document ajouté par quelqu’un d’autre')
-      return { writes: [op.type === 'doc.name' ? db.prepare('UPDATE docs SET name = ? WHERE id = ?').bind(op.name, op.docId)
-        : db.prepare('UPDATE docs SET deleted_at = ? WHERE id = ?').bind(op.at, op.docId)] }
+      return { writes: op.type === 'doc.name' ? [db.prepare('UPDATE docs SET name = ? WHERE id = ?').bind(op.name, op.docId)]
+        : [db.prepare('DELETE FROM files WHERE key = ?').bind(op.docId), db.prepare("UPDATE docs SET name = '', author = '', deleted_at = ? WHERE id = ?").bind(op.at, op.docId)] }
     case 'voice.delete':
       if (!row) return { writes: [], message: 'Supprimé depuis' }
       if (me.role !== 'parent' && row.author !== me.person) throw new Refused('Note vocale de quelqu’un d’autre')
-      return { writes: [db.prepare('UPDATE voices SET deleted_at = ? WHERE id = ?').bind(op.at, op.voiceId), ...unsaid(db, op.at, found[2]!.results[0], null)] }
+      return { writes: [...silence(db, op.at, 'id = ?1', op.voiceId), ...unsaid(db, op.at, found[2]!.results[0], null), ...quoted(db, found[3]!.results)] }
     case 'voice.text':
       // Whoever hears it can write it down or correct it: the recording itself stays as it is.
       if (!row) return { writes: [], message: 'Supprimé depuis' }

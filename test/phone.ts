@@ -31,6 +31,8 @@ export async function closeBrowser() {
 }
 /** Ten in the morning, after all that was just written. In the evening a parent's phone opens on the night screen, and these tests run at any hour. */
 export const byDay = (page: Page) => page.clock.setFixedTime(inNight(dateOf(Date.now()), '10:00'))
+/** What a parent answers the first time a real link is opened. */
+export const sayYes = (page: Page) => page.getByRole('button', { name: 'Je suis d’accord' }).click()
 /** One finger drawn down the screen from the middle of `on`, then let go unless `hold`. */
 export const drag = (page: Page, on: string, dy: number, { dx = 0, hold = false } = {}) => page.evaluate(async ([on, dy, dx, hold]) => {
   const target = [...document.querySelectorAll(on)].at(-1)!

@@ -57,7 +57,7 @@ check('la famille d’exemple se remplit', example.ok)
 
 // The next version brings a table more.
 const steps = join(tmpdir(), `rendormi-etapes-${Date.now()}`)
-Bun.spawnSync(['cp', '-R', 'migrations', steps]); await Bun.write(`${steps}/0009_essai.sql`, 'CREATE TABLE essai (n INTEGER); INSERT INTO essai VALUES (1);')
+Bun.spawnSync(['cp', '-R', 'migrations', steps]); await Bun.write(`${steps}/9998_essai.sql`, 'CREATE TABLE essai (n INTEGER); INSERT INTO essai VALUES (1);')
 const second = await put(await make('0.1.1', { MIGRATIONS: steps }))
 check('mise à jour en place, à la même adresse', second.updated && second.origin === first.origin)
 check('le journal est toujours là, et le parent toujours connecté', (await read()).includes(words))
@@ -65,7 +65,7 @@ check('la conseillère est toujours connectée', (await ask('/api/practice', 'GE
 check('la mise à jour donne un nouveau lien d’ouverture', await enter(second.code) !== null)
 
 // One that cannot open the journals must not stay.
-await Bun.write(`${steps}/0010_casse.sql`, 'CREATE TABLE essai (n INTEGER);')
+await Bun.write(`${steps}/9999_casse.sql`, 'CREATE TABLE essai (n INTEGER);')
 const broken = await put(await make('0.1.2', { MIGRATIONS: steps })).then(() => 'installée', (e: Stopped) => e.code)
 check('une version cassée est retirée', broken === 'retour')
 // Its return takes some seconds to reach all their servers, as an update does.

@@ -1,14 +1,18 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
+import { agreed, answerOf } from '../shared/consent.ts'
+import { dateOf, hm, longDate } from '../shared/time.ts'
+import type { Consent } from '../shared/types.ts'
 import type { Visits } from '../shared/visit.ts'
 import { Devices, FAILED, MyKey, Share, ask, thisDevice, when, type Device, type Pass } from './devices.tsx'
 import { Mark } from './icons.tsx'
 import { AS_HER, keyOf, markHers } from './place.ts'
+import { Saver, everyJournal } from './excel.tsx'
 import { Letter } from './letter.tsx'
 import { Choice, WIDE, useScreen } from './ui.tsx'
 
 /** The consultant's first page: her families, those who wrote since her last visit first. `girl`: null until she has chosen. */
-interface Family { id: string; child: string; girl: boolean | null; parents: string[]; at: number; last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null }
+interface Family { id: string; child: string; girl: boolean | null; parents: string[]; at: number; last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null; consents: Consent[] }
 /** `latest`: a version newer than this one, if there is one, and what it brings. */
 interface Practice { name: string; version: string; latest: { version: string; title: string } | null; installer: string | null; keys: Pass[]; devices: Device[]; families: Family[] }
 interface Link { person: string; url: string }
@@ -23,8 +27,18 @@ function newsOf(f: Family, me: string) {
   const read = Math.max(visited(f.id, me), f.seen), example = f.child === EXAMPLE
   const said = !example && f.said && f.said.at > read ? f.said : null
   // A question waits for her until she answers it, read or not.
-  const waits = example || !f.asks ? '' : f.asks > 1 ? `${f.asks} questions attendent ta réponse` : `${f.asker} attend ta réponse`
+  const no = f.parents.filter((p) => answerOf(f.consents, p)?.yes === false)
+  const waits = no.length ? `${no.join(' et ')} ${no.length > 1 ? 'ont retiré leur' : 'a retiré son'} accord` : example || !f.asks ? '' : f.asks > 1 ? `${f.asks} questions attendent ta réponse` : `${f.asker} attend ta réponse`
   return { example, fresh: !example && f.last !== null && f.last > read, calls: waits || (said ? `${said.author} ${said.kind === 'voice' ? 'a laissé une note vocale' : 'a répondu'}` : '') }
+}
+/** Hers to be able to show: who said yes, and when. */
+function Consents({ family: f }: { family: Family }) {
+  return (
+    <div class="field agreed"><span>L’accord des parents</span>
+      <ul>{f.parents.map((p) => { const last = answerOf(f.consents, p), at = last && `le ${longDate(dateOf(last.at))} ${dateOf(last.at).slice(0, 4)} à ${hm(last.at)}`
+        return <li key={p}><b>{p}</b> {!last ? 'n’a pas encore répondu' : !last.yes ? `a retiré son accord ${at}` : agreed(f.consents, p) ? `a accepté ${at}` : 'doit relire ce qui a changé'}</li> })}</ul>
+      {f.parents.some((p) => answerOf(f.consents, p)?.yes === false) && <small>Arrête de noter, et vois avec la famille s’il faut effacer le journal.</small>}</div>
+  )
 }
 /** A family that left leaves nothing on this device either. */
 const forget = (id: string) => { try { for (const k of Object.keys(localStorage)) if (k.startsWith('rendormi.') && k.endsWith(`@${id}`)) localStorage.removeItem(k) } catch { /* nothing stored */ } }
@@ -79,6 +93,7 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
         <label class="field"><span>Un parent</span><input required maxLength={40} value={one} onInput={(e) => setOne(e.currentTarget.value)} /></label>
         <label class="field"><span>L’autre, si besoin</span><input maxLength={40} value={two} onInput={(e) => setTwo(e.currentTarget.value)} /></label>
       </div>
+      <p class="hint">En ouvrant son lien, chaque parent lit ce que devient le journal et donne son accord.</p>
       <p class="error" role="alert">{error}</p>
       <div class="actions"><button type="submit" class="act" disabled={busy}>{busy ? 'Un instant…' : 'Créer les liens'}</button><button type="button" class="pill" onClick={() => setOpen(false)}>Annuler</button></div>
     </form>
@@ -88,6 +103,7 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
 function Card({ family: f, me, now, onLinks, onChange, onGone }: { family: Family; me: string; now: number; onLinks: (child: string, links: Link[]) => void; onChange: () => void; onGone: () => void }) {
   const [error, setError] = useState('')
   const { example, fresh, calls } = newsOf(f, me), written = f.last !== null && `${fresh && !calls ? 'Du nouveau' : 'Dernière saisie'} ${when(f.last, now)}`
+  const missing = f.parents.filter((p) => !answerOf(f.consents, p))
   const call = async (girl: boolean) => {
     if (girl === f.girl) return
     const r = await ask(`families/${f.id}`, 'POST', { girl }).catch(() => null)
@@ -110,16 +126,38 @@ function Card({ family: f, me, now, onLinks, onChange, onGone }: { family: Famil
         <h2>{f.child}</h2>
         {example ? <p>Une famille inventée, pour essayer</p> : <>
           <p class="news">{calls || written || 'Rien de noté encore'}</p>
-          {f.last !== null && <p class="hint">{calls ? written : f.night ? 'La nuit dernière est relue.' : 'La nuit dernière n’est pas encore relue.'}</p>}</>}
+          {f.last !== null && <p class="hint">{calls ? written : f.night ? 'La nuit dernière est relue.' : 'La nuit dernière n’est pas encore relue.'}</p>}
+          {missing.length > 0 && <p class="hint">Accord attendu : {missing.join(' et ')}.</p>}</>}
       </a>
       <details>
         <summary><span>{f.parents.join(' et ')}</span><small>Liens et réglages</small></summary>
         <Called value={f.girl} onChange={(girl) => void call(girl)}>{f.girl === null && <small>Pas encore choisi : pour l’instant, l’app dit « il ».</small>}</Called>
+        {!example && <Consents family={f} />}
         <div class="doing">{f.parents.map((p) => <button key={p} type="button" class="pill" onClick={() => void renew(p)}>Nouveau lien pour {p}</button>)}
           <button type="button" class="pill danger" onClick={() => void erase()}>Effacer cette famille</button></div>
         <p class="error" role="alert">{error}</p>
       </details>
     </li>
+  )
+}
+
+/** When this device last kept all the journals. */
+const SAVED = 'rendormi.copie'
+const savedOn = () => { try { return Number(localStorage.getItem(SAVED)) || null } catch { return null } }
+/** The daily copies stay on her account. This one leaves it. */
+function Everything({ families, now }: { families: Family[]; now: number }) {
+  const [step, setStep] = useState(0), [last, setLast] = useState(savedOn), ids = families.filter((f) => f.child !== EXAMPLE).map((f) => f.id)
+  if (!ids.length) return null
+  return (
+    <details class="tile about all">
+      <summary>Garder une copie ailleurs</summary>
+      <p>L’app fait déjà des copies de secours, mais sur ton compte Cloudflare. Si tu le perdais, elles partiraient avec. De temps en temps, garde {ids.length > 1 ? `tes ${ids.length} journaux` : 'ton journal'} sur ton appareil.</p>
+      <Saver label={ids.length > 1 ? 'Tout télécharger' : 'Télécharger'} failed="Un journal n’a pas répondu, donc rien n’est enregistré. Vérifie le réseau, puis réessaie." make={async () => {
+        try { const file = await everyJournal(ids, setStep); try { localStorage.setItem(SAVED, String(Date.now())) } catch { /* not remembered */ } setLast(Date.now()); return file } finally { setStep(0) }
+      }} />
+      {step > 0 && <p class="hint" role="status">Journal {step} sur {ids.length}</p>}
+      <p class="hint">{last ? `La dernière depuis cet appareil : ${when(last, now)}. ` : ''}Un fichier Excel par famille, sans les photos, les PDF ni les enregistrements. Il parle d’enfants : range-le avec soin.</p>
+    </details>
   )
 }
 
@@ -228,6 +266,7 @@ export function PracticePage() {
         {(wide || !families.length) && add}
         <Devices site={installer} devices={data.devices} keys={data.keys} now={now} onChange={() => void load()} onOut={signedOut} />
         {!first && key}
+        <Everything families={families} now={now} />
         <details class="tile about">
           <summary>Mon app</summary>
           <h3>Version {version}</h3>

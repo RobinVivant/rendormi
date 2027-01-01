@@ -273,6 +273,11 @@ a.pill { display: inline-flex; align-items: center; color: inherit; text-decorat
 .t-reglages p, .in li { margin-bottom: 8px; } .in .legend li { margin: 0; } .in > section > ol:not(.thread) { padding-left: 22px; } .in .thread li { margin-bottom: 0; } .in > section > p { margin-bottom: 10px; }
 
 .sign-in { max-width: 420px; margin: 0 auto; padding: 16vh 20px 40px; } .sign-in .mark { width: 72px; height: 72px; margin-left: -6px; } .sign-in h1 { font-size: 40px; margin: 10px 0 8px; } .sign-in .act { width: 100%; margin-top: 16px; text-decoration: none; } .sign-in .act + .pill { margin: 10px 0 14px; } .sign-in input { background: var(--bg) !important; }
+.sign-in.consent { max-width: 560px; padding-top: max(28px, 6vh); } .sign-in.consent h1 { font-size: 32px; } .sign-in.consent > p { margin: 10px 0; } .sign-in.consent .notice { width: 100%; margin: 16px 0 0; padding: 12px 18px; }
+.terms { display: grid; gap: 12px; margin: 16px 0; padding: 0; list-style: none; } .terms li { margin: 0; } .terms b { display: block; } .terms a { color: inherit; } .consent details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.about .pill + .hint { margin-top: 10px; } .about .hint + .hint { margin-top: 8px; }
+.consent details + :is(.pill, .hint) { margin-top: 10px; }
+.agreed ul { margin: 0; padding: 0; list-style: none; } .agreed li { padding: 4px 0 4px 4px; font-size: 15px; } .agreed small { display: block; margin: 6px 0 0 4px; font-size: 14px; } .family .agreed { margin: 2px 0 16px; } .family.ask .agreed > span { color: var(--tint-ink); }
 
 /* five choices on one line of a phone */
 @media (max-width: 430px) { .controls .seg button { padding: 0 4px; font-size: 14px; } }

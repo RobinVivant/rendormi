@@ -42,7 +42,9 @@ function storage(SQL: SqlJsStatic): Storage {
       try { const x = work(); db.run('RELEASE whole'); return x } catch (e) { db.run('ROLLBACK TO whole'); db.run('RELEASE whole'); throw e }
     },
     deleteAll: async () => { db.close(); db = new SQL.Database() },
-    get: never, put: never, setAlarm: never,
+    get: never, put: never,
+    // Closed long before any copy of the journal reaches its end.
+    setAlarm: async () => undefined,
   }
 }
 
