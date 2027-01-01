@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Page } from 'playwright'
+import { SAID } from '../../src/shared/consent.ts'
 import { demoOps } from '../../src/shared/demo.ts'
 import { addDays, dateOf, inNight, instant } from '../../src/shared/time.ts'
 import { closeBrowser, phone, shot } from '../phone.ts'
@@ -15,7 +16,7 @@ beforeAll(async () => {
   const [at, token] = family.links[0]!.url.split('#k=')
   // The notes of the example were written about a boy.
   const ops = demoOps(day).map((o) => JSON.parse(JSON.stringify(o).replace('Réveillé par le bruit.', 'Un bruit.').replace('Posé éveillé au coucher', 'Une chanson au coucher')) as object)
-  const r = await fetch(`${at}api/ops`, { method: 'POST', headers: { cookie: `rendormi=${token}` }, body: JSON.stringify({ ops }) })
+  const r = await fetch(`${at}api/ops`, { method: 'POST', headers: { cookie: `rendormi=${token}` }, body: JSON.stringify({ ops: [{ id: 'oui', at: Date.now(), type: 'consent.put', yes: true, said: SAID }, ...ops] }) })
   if (!r.ok) throw new Error(`notes: ${r.status}`)
 }, 60_000)
 afterAll(async () => { await closeBrowser(); await box.stop() })

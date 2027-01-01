@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.0",
+    "title": "L’accord des parents, et des copies de secours chaque jour",
+    "points": [
+      "À l’ouverture, chaque parent lit ce que devient le journal et donne son accord. La liste des familles dit qui a répondu, et quand.",
+      "Chaque jour, l’app garde une copie du journal pendant 14 jours. Une nuit supprimée par erreur se remet depuis les réglages de la famille.",
+      "Ce qui est supprimé est vraiment effacé du journal, et de ses copies 14 jours plus tard.",
+      "Tous les journaux se téléchargent d’un coup, pour en garder une copie ailleurs."
+    ]
+  },
+  {
     "version": "0.6.1",
     "title": "Le code de l’app est public",
     "points": [

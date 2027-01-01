@@ -22,7 +22,7 @@ export function applyChanges(entries: Entry[], changes: Change[], at: number): E
 export function project(base: Snapshot, queue: Op[]): Snapshot {
   // The same object while nothing waits, so what was worked out from it still stands.
   if (!queue.length) return base
-  let { entries, days, plans, docs, voices, cues, needs } = base
+  let { entries, days, plans, docs, voices, cues, needs, consents } = base
   const author = base.me.person, words = wordsFor(base.girl)
   // What was said about something goes with it.
   const unsay = (...ids: string[]) => { voices = voices.filter((v) => !v.about || !ids.includes(v.about)) }
@@ -46,7 +46,7 @@ export function project(base: Snapshot, queue: Op[]): Snapshot {
     else if (op.type === 'plan.delete') {
       unsay(op.planId, ...(plans.find((p) => p.id === op.planId)?.replies ?? []).map((r) => r.id))
       plans = plans.filter((p) => p.id !== op.planId)
-      hush(op.at, op.planId)
+      cues = cues.filter((c) => c.planId !== op.planId)
     }
     else if (op.type === 'plan.mark') {
       const { done, until } = op
@@ -60,6 +60,7 @@ export function project(base: Snapshot, queue: Op[]): Snapshot {
       cues = [...cues, { id: op.cueId, planId: op.planId, text: op.text, author, at: op.at, until: null }]
     }
     else if (op.type === 'cue.clear') hush(op.at)
+    else if (op.type === 'consent.put') consents = [...(consents ?? []), { person: author, at: op.at, yes: op.yes, said: op.said }]
     else if (op.type === 'needs.put') needs = [...needs, { id: op.id, at: op.at, author, kinds: op.kinds }]
     else if (op.type === 'reply.put') plans = plans.map((p) => p.id === op.planId ? { ...p, replies: upsert(p.replies, { id: op.replyId, at: op.at, author, text: op.text }) } : p)
     else if (op.type === 'reply.delete') { plans = plans.map((p) => p.id === op.planId ? { ...p, replies: p.replies.filter((r) => r.id !== op.replyId) } : p); unsay(op.replyId) }
@@ -75,5 +76,5 @@ export function project(base: Snapshot, queue: Op[]): Snapshot {
       days = [...days.filter((x) => x.date !== op.date), { ...d, night: op.night ?? d.night, naps: op.naps ?? d.naps, ...(op.night && { nightAt: op.at }), ...(op.followed !== undefined && { followed: op.followed }) }]
     }
   }
-  return { ...base, entries, days, plans, docs, voices, cues, needs }
+  return { ...base, entries, days, plans, docs, voices, cues, needs, consents }
 }

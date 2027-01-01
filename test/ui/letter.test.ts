@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Page } from 'playwright'
 import { version } from '../../package.json'
-import { closeBrowser, phone, shot } from '../phone.ts'
+import { closeBrowser, phone, sayYes, shot } from '../phone.ts'
 import { startBox, startSite } from '../server.ts'
 import { standIn } from '../site/stand-in.ts'
 
@@ -29,6 +29,7 @@ test('a parent tells of a problem, the consultant of an idea, and both are read 
   const papa = await phone({ serviceWorkers: 'block', reducedMotion: 'reduce' }), { page } = papa
   await page.clock.setFixedTime(new Date(new Date().setHours(10, 0, 0, 0)))
   await page.goto(made.links[0]!.url)
+  await sayYes(page)
   // Where it may have happened.
   await page.locator('.t-nuits').getByRole('button').first().click()
   await page.getByRole('dialog', { name: 'Jours et nuits' }).getByRole('button', { name: 'Fermer' }).click()

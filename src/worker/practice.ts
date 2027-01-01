@@ -198,10 +198,10 @@ export class Practice extends DurableObject<PracticeEnv> {
       // Two people under one name would share their links and their notes.
       if (!child || !parents.length || parents.length !== said.length || parents.length > 4 || new Set([...parents, this.#name()].map((p) => p.toLowerCase())).size !== parents.length + 1) return error(400, 'Il faut un prénom d’enfant et des parents aux noms différents')
       const id = b64(crypto.getRandomValues(new Uint8Array(12))), family = european(this.env.FAMILY, id, this.env)
-      await family.begin({ home: `/f/${id}/`, child, key: await this.#key() })
+      await family.begin({ home: `/f/${id}/`, child, key: await this.#key(), practice: this.#name() })
       const girl = example ? false : typeof asked?.girl === 'boolean' ? asked.girl : null
       if (girl !== null) await family.speak(girl)
-      if (example) await family.pretend('Papa')
+      if (example) await family.pretend('Papa', parents)
       const row = { id, child, parents: JSON.stringify(parents), at: Date.now(), girl: girl === null ? null : Number(girl) }
       this.#sql.exec('INSERT INTO families (id, child, parents, at, girl) VALUES (?, ?, ?, ?, ?)', row.id, row.child, row.parents, row.at, row.girl)
       return json({ id, links: await this.#links(row, origin, parents) })

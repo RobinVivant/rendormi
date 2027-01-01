@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { asHer, dismiss, refresh, signIn, signOut, start, useStore, words } from './store.ts'
 import { Ribbon, WIDE, miniX, useBusy, useNow, useScreen } from './ui.tsx'
 import { longestText } from '../shared/summary.ts'
-import { RINGS } from '../shared/types.ts'
+import { RINGS, type Snapshot } from '../shared/types.ts'
 import { addDays, dateOf, hm, instant, nightName, shortDate } from '../shared/time.ts'
+import { agreed, answerOf } from '../shared/consent.ts'
+import { Consent, MyConsent } from './consent.tsx'
 import { Docs, DocsFace, Reader } from './docs.tsx'
 import { yesterday } from './edit.tsx'
 import { Fil, FilFace } from './fil.tsx'
@@ -22,7 +24,7 @@ import { Review } from './review.tsx'
 import { Grown, Tile, usePlace, type Place } from './tiles.tsx'
 import { keepUpdated, onDay, renew, show } from './update.ts'
 import { Transcription, VoiceSheet, Voices, VoicesFace } from './voice.tsx'
-import { Excel } from './excel.tsx'
+import { Copies, Excel } from './excel.tsx'
 import { Letter } from './letter.tsx'
 import { Visit } from './visit.tsx'
 import { loose } from '../shared/voices.ts'
@@ -45,13 +47,15 @@ function App() {
   const [date, setDate] = useState(yesterday(now))
   const [reading, read] = useState<string | null>(null)
   const parent = data?.me.role === 'parent'
+  // An older server could not keep the answer, so nothing is asked until it says what it knows.
+  const [look, setLook] = useState(false), yes = !data?.consents || !parent || look || agreed(data.consents, data.me.person)
   // The other parent can start the night at any moment: that never takes away what is being read or written here.
   const busy = useBusy()
   const dark = useRef(false)
-  const night = dark.current = Boolean(data && parent && !left && !computer && isNightTime(data, now)) && (dark.current || !(busy || place === 'bilan'))
+  const night = dark.current = Boolean(data && parent && yes && !left && !computer && isNightTime(data, now)) && (dark.current || !(busy || place === 'bilan'))
   // On a computer the consultant's plans are always on the board, so nothing opens there.
   const full = wide, beside = full && !parent
-  const { news, fresh, readPlans } = useNews(data, night || (beside && place === 'consigne') ? null : place, night ? null : reading)
+  const { news, fresh, readPlans } = useNews(data, night || !yes || (beside && place === 'consigne') ? null : place, night || !yes ? null : reading)
   const person = data?.me.person
 
   // Picking the phone up again at night brings back the night screen, and in the morning the new night.
@@ -61,11 +65,15 @@ function App() {
     return () => document.removeEventListener('visibilitychange', back)
   }, [])
   useEffect(() => { document.documentElement.classList.toggle('dark-room', night) }, [night])
-  useEffect(() => { if (data) void follow(data) }, [data])
-  useEffect(() => { if (person) void followPhone(person).catch(() => { /* next opening */ }) }, [person])
+  useEffect(() => { if (data && yes) void follow(data) }, [data, yes])
+  // The server has let go of this phone: it must know, or it would believe it still rings. Never in the consultant's browser, where the subscription is hers.
+  const withdrawn = data && parent && !hers() && answerOf(data.consents, data.me.person)?.yes === false
+  useEffect(() => { if (withdrawn) void turnOff().catch(() => { /* next opening */ }) }, [withdrawn])
+  useEffect(() => { if (person && yes) void followPhone(person).catch(() => { /* next opening */ }) }, [person, yes])
 
   if (link === 'signed-out') return <SignIn problem={problem} />
   if (!data) return <main class="sign-in"><p>{link === 'offline' ? 'Pas de réseau. L’app s’ouvrira dès qu’il revient.' : 'Ouverture…'}</p></main>
+  if (!yes) return <Consent data={data} offline={link === 'offline'} onLook={() => setLook(true)} />
   if (night) return <NightScreen data={data} link={link} kept={kept} problem={problem} now={now} onLeave={() => setLeft(true)} />
   if (place === 'bilan') return <Report data={data} now={now} onClose={close} />
 
@@ -95,7 +103,7 @@ function App() {
     voix: () => <Grown id="voix" title="Notes vocales" onClose={close}><Voices data={data} /></Grown>,
     documents: () => <Grown id="documents" title="Documents" onClose={close}><Docs data={data} onRead={read} /></Grown>,
     bilan: () => null,
-    reglages: () => <Grown id="reglages" title="Réglages" onClose={close}><Settings person={data.me.person} parent={parent} waiting={waiting} /></Grown>,
+    reglages: () => <Grown id="reglages" title="Réglages" onClose={close}><Settings data={data} waiting={waiting} /></Grown>,
   }
 
   return (
@@ -198,8 +206,8 @@ function ShortcutCode() {
   </>
 }
 
-function Settings({ person, parent, waiting }: { person: string; parent: boolean; waiting: number }) {
-  const { fem } = words()
+function Settings({ data, waiting }: { data: Snapshot; waiting: number }) {
+  const { fem } = words(), { person } = data.me, parent = data.me.role === 'parent'
   return (
     <>
       <section>
@@ -225,6 +233,7 @@ function Settings({ person, parent, waiting }: { person: string; parent: boolean
         <p class="hint">Le code raccourci sait seulement poser un repère : il ne permet pas de lire le journal. Sans réseau, le raccourci échoue ; l’écran de nuit de l’app, lui, garde la saisie.</p>
       </section>}
       <Excel parent={parent} />
+      {parent ? <MyConsent data={data} /> : <Copies />}
       <Letter to={api('letter')} parent={parent} title="h2" />
       <section>
         <h2>Cet appareil</h2>

@@ -75,7 +75,11 @@ export interface Snapshot {
   child?: string
   /** The consultant chose « elle ». Until she has, the app says « il ». */
   girl?: boolean
+  /** What the consultant is called, once known. */
+  coach?: string
   entries: Entry[]; days: DayStatus[]; plans: Plan[]; docs: Doc[]; voices: Voice[]; cues: Cue[]; needs: Need[]
+  /** In the order they were given. Missing from an older server. */
+  consents?: Consent[]
 }
 
 /** Only what changed. A null inside `data` removes that detail. */
@@ -103,8 +107,11 @@ export type Op = { id: string; at: number } & (
   | { type: 'doc.name'; docId: string; name: string }
   | { type: 'doc.delete'; docId: string }
   | { type: 'voice.delete'; voiceId: string }
+  | { type: 'consent.put'; yes: boolean; said: number }
   | { type: 'voice.text'; voiceId: string; text: string; engine: Engine | null }
 )
+/** What a parent answered before anything is written. `said`: which wording they read, see `consent.ts`. */
+export interface Consent { person: string; at: number; yes: boolean; said: number }
 /** `hint`: what was planned for the night, when he has just woken up. */
 export interface OpResult { id: string; ok: boolean; message?: string; hint?: string }
 

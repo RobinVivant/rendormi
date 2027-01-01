@@ -8,7 +8,7 @@ Rendormi est le journal de sommeil qu'une conseillère partage avec les familles
 
 ![Le journal d'une famille inventée, vu par la conseillère](site/images/bureau-clair.webp)
 
-Toute conseillère peut [installer la sienne](https://rendormi.com/#ask) : comptez trois minutes, sur un compte Cloudflare gratuit. Avant d'y suivre une vraie famille, lisez [Ce qui manque](#ce-qui-manque).
+Toute conseillère peut [installer la sienne](https://rendormi.com/#ask) : comptez trois minutes, sur un compte Cloudflare gratuit. Avant d'y suivre une vraie famille, lisez [Ce qui reste à la conseillère](#ce-qui-reste-à-la-conseillère).
 
 ## Essayer
 
@@ -46,7 +46,7 @@ D'habitude, l'éditeur d'une telle app réunit toutes ses clientes sur ses serve
 Le même code donne les mêmes fichiers, à l'octet près, sur Mac comme sous Linux. Chacun peut donc contrôler qu'une app installée vient bien d'ici. Prenez le code de sa version, puis donnez son adresse :
 
 ```bash
-git checkout v0.6.1 && bun install
+git checkout v0.7.0 && bun install
 bun run compare https://rendormi.mon-cabinet.workers.dev
 ```
 
@@ -135,13 +135,18 @@ ENGINES=https://… bun run test:modeles   # les vrais modèles, dans Chrome et 
 - La base accorde 5 millions de lignes lues par jour. Une demande sans nouveauté en lit 27, un journal entier de six semaines environ 500 (mesuré sur le serveur local). Soixante familles en lisent donc autour de 4 millions, si chacune relit son journal entier 40 fois par jour. Au-delà de 60, c'est l'une ou l'autre limite qui arrête tout jusqu'à minuit, heure universelle.
 - L'adresse en `workers.dev` convient à un essai. Cloudflare conseille un nom de domaine pour un usage professionnel, et en changer oblige les familles à réinstaller l'app.
 
-## Ce qui manque
+## Accord, suppression et copies
 
-L'app ne fait pas encore ceci. Avec une vraie famille, c'est donc à la conseillère d'y veiller, et [le site](https://rendormi.com/#questions) le lui dit :
+- **Accord.** Un parent ne voit ni n'écrit rien avant d'avoir répondu à `src/app/consent.tsx`. Sa réponse passe par la même file d'attente que ses saisies : sans réseau, à 3 h du matin, un appui suffit. Chaque réponse est gardée avec sa date et la version du texte lu (`SAID`, dans `src/shared/consent.ts`). Augmentez `SAID` quand le sens du texte change : tout le monde est alors interrogé de nouveau. C'est l'app qui pose la question, le serveur ne bloque pas un parent qui n'a pas répondu. Un retrait coupe le raccourci et les notifications de ce parent, sans rien effacer.
+- **Suppression.** Supprimer vide la ligne dans la même transaction : textes, versions, réponses, phrases de la nuit, fichiers. Seul l'identifiant reste, pour qu'un téléphone longtemps hors ligne ne ramène rien.
+- **Copies.** Avant le premier changement de chaque jour, la famille garde son journal compressé (`src/worker/copies.ts`), pendant 14 jours. Une alarme l'efface à l'heure, même si personne n'ouvre l'app. La conseillère seule les lit. Remettre une ligne passe par la même comparaison que l'import Excel.
+- **Chez Cloudflare.** Une base y garde un historique technique de 30 jours, que l'app ne peut pas effacer. Ce qui est supprimé peut donc y rester jusqu'à 44 jours après.
 
-- informer les parents et recueillir leur accord, avant d'ajouter la famille ;
-- effacer pour de bon un texte isolé. Supprimé, il ne s'affiche plus, mais il reste dans la base jusqu'à l'effacement de la famille ;
-- garder une copie de secours d'un journal. L'export Excel se fait à la main, famille par famille.
+## Ce qui reste à la conseillère
+
+- garder de temps en temps une copie hors de son compte Cloudflare, avec « Tout télécharger » : les copies de chaque jour disparaîtraient avec le compte ;
+- effacer la famille à la fin du suivi, ou quand un parent le demande ;
+- garder ailleurs les photos, les PDF et les enregistrements importants : aucune copie ne les contient.
 
 ## Contribuer
 

@@ -1,8 +1,10 @@
-import { RINGS, type Me, type Op } from '../shared/types.ts'
+import { RINGS, type Consent, type Me, type Op } from '../shared/types.ts'
 import { DurableObject } from 'cloudflare:workers'
+import { SAID } from '../shared/consent.ts'
 import { demoOps } from '../shared/demo.ts'
 import { dateOf } from '../shared/time.ts'
-import { forget, keepFile, keepVoice, readFile, type Files } from './files.ts'
+import { clear, copyFirst, expire, listCopies, readCopy } from './copies.ts'
+import { keepFile, keepVoice, readFile, type Files } from './files.ts'
 import { COOKIE, YEAR, body, cookieOf, error, json, say, secret, setCookie } from './http.ts'
 import { publicKey, readDevice, send, tell, type PushEnv } from './push.ts'
 import { database, files, migrate, type Here } from './storage.ts'
@@ -10,7 +12,8 @@ import { passOn, type LetterEnv } from './letter.ts'
 import { apply, dropDevice, keepDevice, sha256, snapshot, wholeJournal, whoIs, type Asked } from './store.ts'
 import { isInvalid, parseId, parseName, parseOp, parsePerson, parseTap } from './validate.ts'
 
-interface Env extends PushEnv, LetterEnv { FILES: Files }
+/** `COACH`: what the consultant is called, for the parents to know who reads. `wake`: sets the alarm of this family. */
+interface Env extends PushEnv, LetterEnv { FILES: Files; COACH?: string; wake(at: number): Promise<void> }
 /** Work that goes on once the answer has left. */
 interface Context { waitUntil(p: Promise<unknown>): void }
 
@@ -54,7 +57,9 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     const id = crypto.randomUUID()
     const raw = (await body(r))?.action
     const press = orRefused(id, () => ({ id, at: now, type: 'tap', action: parseTap(raw) }))
+    const copy = await copyFirst(env, bearer(r), now)
     const done = await apply(env.DB, bearer(r), [press], (me) => me.role !== 'coach', now, 'results')
+    if (copy) ctx.waitUntil(copy())
     if (!done || done.me.role === 'coach') return say('Code du raccourci non reconnu', 401)
     ctx.waitUntil(tell(env, done.news, done.me.person, origin, now))
     const { ok, message, hint } = done.results[0]!
@@ -66,7 +71,7 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     // She is reading this on one of her devices: her others stop calling it new. Kept to the minute, and told to nobody.
     if (searchParams.has('vu') && (state === 'same' ? searchParams.get('v')!.endsWith('.coach') : state.me.role === 'coach'))
       await env.DB.batch([env.DB.prepare("INSERT INTO about (k, v) VALUES ('seen', ?1) ON CONFLICT (k) DO UPDATE SET v = ?1 WHERE ?1 - CAST(v AS INTEGER) > 60000").bind(String(now))])
-    return state === 'same' ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : json({ ...state, child: env.CHILD })
+    return state === 'same' ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : json({ ...state, child: env.CHILD, coach: env.COACH })
   }
   if (route === 'POST /api/ops') {
     const list = (await body(r))?.ops
@@ -79,13 +84,13 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
       // A phone with a fast clock must not write into the future.
       return { ...op, at: Math.min(op.at, now) }
     }))
+    const copy = ops.length ? await copyFirst(env, cookieToken(r), now) : null
     const done = await apply(env.DB, cookieToken(r), ops, allowed, now, 'journal')
+    if (copy) ctx.waitUntil(copy())
     // The shortcut code is not a session: `allowed` refused all it asked, and it reads nothing.
     if (!done || done.me.role === 'tap') return error(401, 'session')
-    const gone = ops.filter((o, i): o is Op => done.results[i]!.ok && 'type' in o && o.type.endsWith('.delete'))
-    if (gone.length) ctx.waitUntil(forget(env, gone))
     ctx.waitUntil(tell(env, done.news, done.me.person, origin, now))
-    return json({ results: done.results, state: { ...done.state, child: env.CHILD } })
+    return json({ results: done.results, state: { ...done.state, child: env.CHILD, coach: env.COACH } })
   }
   if (route === 'GET /api/export') {
     const all = await wholeJournal(env.DB, cookieToken(r))
@@ -101,8 +106,20 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
       return { ...op, at: Math.min(op.at, now), by: parsePerson((raw as { by?: unknown }).by) }
     }))
     // Nobody is told: a file brings back what happened before, sometimes months of it.
+    const copy = await copyFirst(env, cookieToken(r), now)
     const done = await apply(env.DB, cookieToken(r), ops, carried, now, 'results')
+    if (copy) ctx.waitUntil(copy())
     return done ? json({ results: done.results }) : error(401, 'session')
+  }
+  const [copies, day] = pathname.match(/^\/api\/copies(?:\/(\d{4}-\d\d-\d\d))?$/) ?? []
+  if (copies) {
+    // Hers alone: what a parent deleted is still in there for some days.
+    const me = await whoIs(env.DB, cookieToken(r))
+    if (me?.role !== 'coach') return me && me.role !== 'tap' ? error(403, 'conseillère') : error(401, 'session')
+    if (!day && r.method === 'GET') return json({ days: await listCopies(env) })
+    if (!day && r.method === 'DELETE') { await clear(env); return json({}) }
+    const all = day && r.method === 'GET' ? await readCopy(env, day) : null
+    return all ? json({ ...all, child: env.CHILD }) : error(404, 'introuvable')
   }
   const file = pathname.match(/^\/api\/files\/([\w-]{16,64})$/)?.[1]
   if (file && r.method === 'GET') return await readFile(env, cookieToken(r), file, r.headers.get('range')) ?? error(404, 'introuvable')
@@ -153,7 +170,7 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
 }
 
 /** `seen`: when she last read it, on any of her devices. `asks`: the parents' questions she has not answered. `said`: the last thing a parent told her. */
-export interface Glance { last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null }
+export interface Glance { last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null; /** What each parent answered last. */ consents: Consent[] }
 
 /** One family: its own database, kept in the European Union, that no other family's request can reach. */
 export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & LetterEnv> {
@@ -168,7 +185,7 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & Letter
   }
 
   /** Called once, by the practice it belongs to. */
-  async begin(about: { home: string; child: string; key: string }): Promise<void> {
+  async begin(about: { home: string; child: string; key: string; practice: string }): Promise<void> {
     this.#open = migrate(this.ctx.storage, MIGRATIONS, true)
     for (const [k, v] of Object.entries(about)) this.#keep(k, v)
   }
@@ -187,6 +204,7 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & Letter
   async enter(person: string, device: string): Promise<string | null> {
     if (!this.#open) return null
     const token = secret(), now = Date.now()
+    this.#keep('practice', person)
     const hash = await sha256(token)
     await this.#db.batch([this.#db.prepare("DELETE FROM access WHERE role = 'coach' AND (person <> ? OR created_at < ?)").bind(person, now - YEAR * 1000),
       this.#db.prepare("INSERT INTO access (token_hash, person, role, created_at, device) VALUES (?, ?, 'coach', ?, ?)").bind(hash, person, now, device)])
@@ -198,7 +216,7 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & Letter
   }
   /** What her first page says of it: when someone last wrote, whether last night was read again, and what waits for her. */
   async glance(): Promise<Glance> {
-    if (!this.#open) return { last: null, night: false, seen: 0, asks: 0, asker: null, said: null }
+    if (!this.#open) return { last: null, night: false, seen: 0, asks: 0, asker: null, said: null, consents: [] }
     const parents = "(SELECT person FROM access WHERE role = 'parent')"
     const rows = await this.#db.batch([
       this.#db.prepare('SELECT max(ops.applied_at) AS at FROM ops'),
@@ -207,16 +225,20 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & Letter
       this.#db.prepare(`SELECT count(*) AS n, min(author) AS asker FROM plans WHERE asks = 1 AND deleted_at IS NULL AND done_at IS NULL AND author IN ${parents}
         AND NOT EXISTS (SELECT 1 FROM replies WHERE plan_id = plans.id AND deleted_at IS NULL AND replies.author NOT IN ${parents})`),
       this.#db.prepare(`SELECT author, at, 'reply' AS kind FROM replies WHERE deleted_at IS NULL AND author IN ${parents}
-        UNION ALL SELECT author, added_at, 'voice' FROM voices WHERE deleted_at IS NULL AND about IS NULL AND author IN ${parents} ORDER BY at DESC LIMIT 1`)])
+        UNION ALL SELECT author, added_at, 'voice' FROM voices WHERE deleted_at IS NULL AND about IS NULL AND author IN ${parents} ORDER BY at DESC LIMIT 1`),
+      this.#db.prepare('SELECT person, max(at) AS at, yes, said FROM consents GROUP BY person')])
+    const consents = (rows.pop()!.results as (Omit<Consent, 'yes'> & { yes: number })[]).map((c) => ({ ...c, yes: c.yes === 1 }))
     const [last, night, seen, asked, said] = rows.map((r) => r.results[0]) as [{ at: number | null }, object | undefined, { v: string } | undefined, { n: number; asker: string | null }, Glance['said'] | undefined]
-    return { last: last.at, night: Boolean(night), seen: Number(seen?.v ?? 0), asks: asked.n, asker: asked.asker, said: said ?? null }
+    return { last: last.at, night: Boolean(night), seen: Number(seen?.v ?? 0), asks: asked.n, asker: asked.asker, said: said ?? null, consents }
   }
   /** An invented fortnight, to show the app without showing anyone's child. */
-  async pretend(person: string): Promise<void> {
+  async pretend(person: string, parents: string[]): Promise<void> {
     const token = secret(), hash = await sha256(token)
     await this.#db.batch([this.#db.prepare("INSERT INTO access (token_hash, person, role, created_at) VALUES (?, ?, 'parent', 0)").bind(hash, person)])
     await apply(this.#db, token, demoOps(dateOf(Date.now())), () => true, Date.now(), 'results')
-    await this.#db.batch([this.#db.prepare('DELETE FROM access WHERE token_hash = ?').bind(hash)])
+    await this.#db.batch([this.#db.prepare('DELETE FROM access WHERE token_hash = ?').bind(hash),
+      // They do not exist, so nobody is asked.
+      ...parents.map((p) => this.#db.prepare('INSERT INTO consents (id, person, at, yes, said) VALUES (?, ?, ?, 1, ?)').bind(`exemple-${p}`, p, Date.now(), SAID))])
   }
   /** For good: the journal, the recordings, the documents and every link. */
   async erase(): Promise<void> {
@@ -224,11 +246,15 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & Letter
     await this.ctx.storage.deleteAll()
   }
 
+  #stores() { return { DB: this.#db, FILES: files(this.ctx.storage), wake: (at: number) => this.ctx.storage.setAlarm(at) } }
+  /** A copy of the journal has reached its end. */
+  async alarm(): Promise<void> { if (this.#open) await expire(this.#stores(), Date.now()) }
+
   async fetch(r: Request): Promise<Response> {
     if (!this.#open) return error(401, 'famille')
-    const { home, child, key } = this.#about()
+    const { home, child, key, practice } = this.#about()
     try {
-      return await api(r, { DB: this.#db, FILES: files(this.ctx.storage), PUSH_KEY: key, PUSH_TEST_ORIGIN: this.env.PUSH_TEST_ORIGIN, INSTALLER: this.env.INSTALLER, LETTER_KEY: this.env.LETTER_KEY, HOME: home!, CHILD: child }, this.ctx)
+      return await api(r, { ...this.#stores(), COACH: practice, PUSH_KEY: key, PUSH_TEST_ORIGIN: this.env.PUSH_TEST_ORIGIN, INSTALLER: this.env.INSTALLER, LETTER_KEY: this.env.LETTER_KEY, HOME: home!, CHILD: child }, this.ctx)
     } catch (e) {
       if (isInvalid(e)) return error(400, 'invalide')
       // Name only: a database error can quote the values it was given.

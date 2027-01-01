@@ -240,6 +240,7 @@ test('a parent given another name loses nothing, even while the app opens', asyn
   await note('Avant le changement')
   await page.getByText('1 saisie en attente de réseau').waitFor()
   live.sql("UPDATE access SET person = 'Prénom' WHERE person = 'Provisoire'")
+  live.sql("UPDATE consents SET person = 'Prénom' WHERE person = 'Provisoire'")
 
   // The app opens again and its first request is slow: something is noted meanwhile.
   // Laid over the first one, with no gap between the two: the app tries again by itself.

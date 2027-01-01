@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Role } from '../src/shared/types.ts'
+import { SAID } from '../src/shared/consent.ts'
 import { sha256 } from '../src/worker/store.ts'
 
 /** One of our real Workers on this computer, with nothing kept from before. */
@@ -56,6 +57,8 @@ async function settle(box: Awaited<ReturnType<typeof startBox>>, people: Record<
   for (const [person, role] of Object.entries(people)) {
     tokens[person] = `test-${person}-`.padEnd(43, 'x')
     db.run('INSERT INTO access (token_hash, person, role, created_at) VALUES (?, ?, ?, 0)', [await sha256(tokens[person]!), person, role])
+    // They have said yes already, unless a test is about that.
+    if (role === 'parent') db.run('INSERT INTO consents (id, person, at, yes, said) VALUES (?, ?, 0, 1, ?)', [`test-${person}`, person, SAID])
   }
   if (PUSH_KEY) db.run("UPDATE about SET v = ? WHERE k = 'key'", [PUSH_KEY])
   return {
@@ -64,8 +67,8 @@ async function settle(box: Awaited<ReturnType<typeof startBox>>, people: Record<
     key: (name: string) => `rendormi.${name}@${id}`,
     sql: (command: string) => { db.run(command) },
     read: (query: string) => db.query(query).all() as Record<string, unknown>[],
-    /** The files really kept. */
-    files: () => db.query('SELECT DISTINCT key FROM files').all().map((r) => (r as { key: string }).key),
+    /** The files really kept, without the copies of the journal. */
+    files: () => db.query("SELECT DISTINCT key FROM files WHERE key NOT LIKE 'copie/%'").all().map((r) => (r as { key: string }).key),
     stop: async () => { db.close(); await box.stop() },
   }
 }

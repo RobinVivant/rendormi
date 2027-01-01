@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { closeBrowser, phone, shot } from '../phone.ts'
+import { closeBrowser, phone, sayYes, shot } from '../phone.ts'
 import { dateOf, inNight } from '../../src/shared/time.ts'
 import { startBox } from '../server.ts'
 import { version } from '../../package.json'
@@ -40,6 +40,9 @@ test('from the first link to a parent’s first note, without anything to know',
 
   const papa = await phone()
   await papa.page.goto(links[0]!)
+  await papa.page.getByRole('heading', { name: 'Avant de commencer' }).waitFor()
+  await shot(papa.page, 'accord')
+  await sayYes(papa.page)
   // In the evening, the night screen comes first.
   const day = papa.page.getByRole('button', { name: 'Voir la journée' })
   await day.or(papa.page.getByRole('button', { name: 'Remarque' })).first().waitFor()
@@ -146,6 +149,11 @@ test('she tries a parent’s link in her own browser, and finds her own view aga
     await page.getByRole('button', { name: 'Créer les liens' }).click()
     const link = await page.locator('.link-of code').innerText()
     await page.goto(link)
+    // The answer is his to give, not hers.
+    await page.getByText('C’est à Papa de répondre').waitFor()
+    expect(await page.getByRole('button', { name: 'Je suis d’accord' }).count()).toBe(0)
+    await shot(page, 'accord-chez-elle')
+    await page.getByRole('button', { name: 'Regarder sans répondre' }).click()
     // The whole width, though nothing is written yet.
     await page.locator('.board.for-parent.full .t-nuits').waitFor()
     await page.getByText('Tu vois ce que voit Papa').waitFor()
@@ -157,6 +165,7 @@ test('she tries a parent’s link in her own browser, and finds her own view aga
     expect(page.url()).toMatch(/\/f\/[\w-]{16}\/$/)
     // The same link, pasted in the same tab, then the way back it offers.
     await page.evaluate((to) => { location.href = to }, link)
+    await page.getByRole('button', { name: 'Regarder sans répondre' }).click()
     await page.locator('.board.for-parent').waitFor()
     await page.getByRole('button', { name: 'Revenir à ma vue' }).click()
     await page.locator('.board.for-coach').waitFor()
