@@ -1,4 +1,5 @@
 import type { Entry, FoodEntry, Patch, SleepEntry, TapAction, WakeEntry } from './types.ts'
+import { HE } from './child.ts'
 import { HOUR, MIN, hm, local } from './time.ts'
 import { sleepsOf } from './once.ts'
 import { SAME, wakingAt } from './wakings.ts'
@@ -45,7 +46,7 @@ export const nightOver = (entries: Entry[], at: number) =>
  * and the server runs it again on the real state. A press can arrive hours late,
  * so it is read against its own moment, and it always leaves a trace.
  */
-export function applyTap(entries: Entry[], action: TapAction, at: number, id: string, author: string, as?: SleepEntry['data']['type']): TapResult {
+export function applyTap(entries: Entry[], action: TapAction, at: number, id: string, author: string, as?: SleepEntry['data']['type'], { fem } = HE): TapResult {
   const base = { id, start: at, author, updatedAt: at }
   const wakes = entries.filter((e): e is WakeEntry => e.kind === 'wake')
   const sleeps = entries.filter((e): e is SleepEntry => e.kind === 'sleep')
@@ -69,7 +70,7 @@ export function applyTap(entries: Entry[], action: TapAction, at: number, id: st
 
   if (action === 'toggle') {
     const last = Math.max(0, ...[...sleeps, ...wakes].flatMap((e) => [e.start, e.end ?? 0]).filter((t) => t <= at))
-    if (at - last < SAME_TOGGLE) return already(waking || !sleep ? 'réveillé' : 'endormi')
+    if (at - last < SAME_TOGGLE) return already(waking || !sleep ? `réveillé${fem}` : `endormi${fem}`)
     action = waking ? 'asleep' : sleep || (isDeepNight(at) && !nightOver(entries, at)) ? 'awake' : 'down'
   }
 
@@ -78,38 +79,38 @@ export function applyTap(entries: Entry[], action: TapAction, at: number, id: st
 
   if (action === 'awake') {
     const twice = wakes.find((w) => w.author === author && !w.data.unknownStart && near(w.start, TWICE) && !since(w.start, true))
-    if (twice) return already(`réveillé à ${hm(twice.start)}`, twice.id)
+    if (twice) return already(`réveillé${fem} à ${hm(twice.start)}`, twice.id)
     if (sleep?.data.type === 'sieste') {
       if (sleep.end === null) return close(sleep, at, 'fin de sieste')
-      return near(sleep.end) ? already(`fin de sieste à ${hm(sleep.end)}`, sleep.id) : mark('réveillé')
+      return near(sleep.end) ? already(`fin de sieste à ${hm(sleep.end)}`, sleep.id) : mark(`réveillé${fem}`)
     }
-    if (sleep?.author === author && at - sleep.start < SLIP) return already(`endormi à ${hm(sleep.start)}`, sleep.id)
+    if (sleep?.author === author && at - sleep.start < SLIP) return already(`endormi${fem} à ${hm(sleep.start)}`, sleep.id)
     if (!sleep) {
       const over = latest(sleeps, at)
-      if (near(over?.end)) return already(`réveillé à ${hm(over!.end!)}`, over!.id)
-      if (!isBedtime(at)) return mark('réveillé')
+      if (near(over?.end)) return already(`réveillé${fem} à ${hm(over!.end!)}`, over!.id)
+      if (!isBedtime(at)) return mark(`réveillé${fem}`)
     }
-    return create({ ...base, kind: 'wake', end: null, data: {} }, 'réveillé')
+    return create({ ...base, kind: 'wake', end: null, data: {} }, `réveillé${fem}`)
   }
 
   if (action === 'asleep') {
     const twice = wakes.find((w) => w.author === author && near(w.end, TWICE) && !since(w.end!, false))
-    if (twice) return already(`rendormi à ${hm(twice.end!)}`, twice.id)
-    if (sleep && (sleep.data.type === 'sieste' || near(sleep.start, TWICE))) return already(`endormi à ${hm(sleep.start)}`, sleep.id)
+    if (twice) return already(`rendormi${fem} à ${hm(twice.end!)}`, twice.id)
+    if (sleep && (sleep.data.type === 'sieste' || near(sleep.start, TWICE))) return already(`endormi${fem} à ${hm(sleep.start)}`, sleep.id)
     if (sleep || waking || isDeepNight(at))
-      return create({ ...base, kind: 'wake', end: at, data: { unknownStart: true } }, waking ? 'rendormi' : 'rendormi, heure du réveil à compléter')
+      return create({ ...base, kind: 'wake', end: at, data: { unknownStart: true } }, `rendormi${fem}${waking ? '' : ', heure du réveil à compléter'}`)
     action = 'down'
   }
 
   if (action === 'down') {
     const same = sleep ?? sleeps.find((s) => s.start > at && near(s.start))
-    if (same) return already(`endormi à ${hm(same.start)}`, same.id)
-    return create({ ...base, kind: 'sleep', end: null, data: { type: as ?? (isBedtime(at) ? 'nuit' : 'sieste') } }, 'endormi')
+    if (same) return already(`endormi${fem} à ${hm(same.start)}`, same.id)
+    return create({ ...base, kind: 'sleep', end: null, data: { type: as ?? (isBedtime(at) ? 'nuit' : 'sieste') } }, `endormi${fem}`)
   }
 
   const night = latest(sleeps.filter((s) => s.data.type === 'nuit'), at)
-  if (!night || at - night.start > 16 * HOUR) return mark('levé')
-  if (night.end !== null) return already(`levé à ${hm(night.end)}`, night.id)
+  if (!night || at - night.start > 16 * HOUR) return mark(`levé${fem}`)
+  if (night.end !== null) return already(`levé${fem} à ${hm(night.end)}`, night.id)
   // He never went back to sleep: the night ended when he woke up, not when the parent pressed.
-  return close(night, waking?.end === null && at - waking.start <= HOUR ? waking.start : at, 'levé')
+  return close(night, waking?.end === null && at - waking.start <= HOUR ? waking.start : at, `levé${fem}`)
 }

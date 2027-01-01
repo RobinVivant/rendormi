@@ -9,7 +9,7 @@ import { movedFrom, onWaking } from '../shared/timeline.ts'
 import { heard, typed } from '../shared/voices.ts'
 import { CueSheet } from './cue.tsx'
 import { markOf } from './news.ts'
-import { send, useStore } from './store.ts'
+import { send, useStore, words } from './store.ts'
 import { Choice, Sheet, useSingle } from './ui.tsx'
 import { Said, Say, useHeld } from './voice.tsx'
 
@@ -211,7 +211,7 @@ export function PlanForm({ plan, from, question = Boolean(plan?.asks), about, sh
   const [sure, ask] = useState(false)
   // An empty date shows today's in grey on an iPhone, as if it were set: it is only there once wanted.
   const [dated, date] = useState(Boolean(seen.until))
-  const coach = useStore().data?.me.role === 'coach'
+  const coach = useStore().data?.me.role === 'coach', { il, fem } = words()
   return (
     <Sheet title={plan ? `Modifier la ${thing}` : about ? onWaking(about.start) : `Nouvelle ${thing}`} onClose={onClose}>
       <form onSubmit={async (e) => {
@@ -234,7 +234,7 @@ export function PlanForm({ plan, from, question = Boolean(plan?.asks), about, sh
           {dated ? <label class="field"><span>Bilan le (facultatif)</span><input type="date" min={next.from} value={next.until} onInput={(e) => set({ ...next, until: e.currentTarget.value })} /></label>
             : <button type="button" class="pill" onClick={() => date(true)}>Fixer un bilan</button>}
         </div>}
-        <label class="field wide"><span>{next.asks ? 'Ta question' : 'Ce qui change'}</span><textarea rows={4} required={!held.any() && plan?.text !== SPOKEN} maxLength={2000} placeholder={about ? 'Rendormi comment ?' : next.asks ? 'Comment s’est-il rendormi à 3 h ?' : 'Posé éveillé au coucher'} value={next.text} onInput={(e) => set({ ...next, text: e.currentTarget.value })} /></label>
+        <label class="field wide"><span>{next.asks ? 'Ta question' : 'Ce qui change'}</span><textarea rows={4} required={!held.any() && plan?.text !== SPOKEN} maxLength={2000} placeholder={about ? `Rendormi${fem} comment ?` : next.asks ? `Comment s’est-${il} rendormi${fem} à 3 h ?` : `Posé${fem} éveillé${fem} au coucher`} value={next.text} onInput={(e) => set({ ...next, text: e.currentTarget.value })} /></label>
         <Say about={plan && [plan.id]} held={held} />
         {shown && <p class="hint">Si le texte change, sa phrase quitte l’écran de nuit : il faudra la choisir à nouveau.</p>}
         <div class="foot">

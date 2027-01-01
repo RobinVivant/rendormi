@@ -20,6 +20,7 @@ Pour travailler sur l'app sans Cloudflare, `bun run dev` la lance sur l'ordinate
 ## Ce que fait l'app
 
 - La conseillère a une page avec toutes ses familles. Elle en ajoute une avec le prénom de l'enfant et ceux des parents, et reçoit un lien par parent à leur envoyer.
+- L'app parle de chaque enfant au féminin ou au masculin : « Elle s'endort », « Réveillée ». La conseillère le choisit en ajoutant la famille et peut le changer depuis sa fiche. Tout texte qui s'accorde passe par `src/shared/child.ts`.
 - Chaque famille a son journal : nuits, siestes, réveils, repas, consignes, documents, messages, notes vocales. Il s'installe sur l'écran d'accueil et marche sans réseau.
 - Une famille d'exemple, inventée, permet de montrer l'app sans rien dévoiler.
 - La conseillère peut refaire un lien perdu, effacer une famille avec tout son journal, ouvrir l'app sur un autre appareil, et déconnecter d'un coup un téléphone perdu.

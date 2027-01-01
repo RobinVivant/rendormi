@@ -1,12 +1,13 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Visits } from '../shared/visit.ts'
 import { Devices, FAILED, MyKey, Share, ask, thisDevice, when, type Device, type Pass } from './devices.tsx'
 import { Mark } from './icons.tsx'
 import { AS_HER, keyOf, markHers } from './place.ts'
-import { WIDE, useScreen } from './ui.tsx'
+import { Choice, WIDE, useScreen } from './ui.tsx'
 
-/** The consultant's first page: her families, those who wrote since her last visit first. */
-interface Family { id: string; child: string; parents: string[]; at: number; last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null }
+/** The consultant's first page: her families, those who wrote since her last visit first. `girl`: null until she has chosen. */
+interface Family { id: string; child: string; girl: boolean | null; parents: string[]; at: number; last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null }
 /** `latest`: a version newer than this one, if there is one. */
 interface Practice { name: string; version: string; latest: string | null; installer: string | null; keys: Pass[]; devices: Device[]; families: Family[] }
 interface Link { person: string; url: string }
@@ -40,9 +41,16 @@ function Links({ child, links, again, onDone }: { child: string; links: Link[]; 
   )
 }
 
+/** Every screen and every message speaks of the child: only she can say how. */
+const Called = ({ value, onChange, children }: { value: boolean | null; onChange: (girl: boolean) => void; children?: ComponentChildren }) => (
+  <div class="field called"><span>Dans le journal, l’app dit</span>
+    <Choice label="Elle ou il" options={{ elle: 'Elle s’endort', il: 'Il s’endort' }} value={value === null ? null : value ? 'elle' : 'il'} onChange={(x) => onChange(x === 'elle')} />
+    {children}</div>
+)
+
 function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, links: Link[]) => void }) {
   const [open, setOpen] = useState(false)
-  const [child, setChild] = useState(''), [one, setOne] = useState(''), [two, setTwo] = useState('')
+  const [child, setChild] = useState(''), [girl, setGirl] = useState<boolean | null>(null), [one, setOne] = useState(''), [two, setTwo] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const add = async (body: object, called: string) => {
     setBusy(true); setError('')
@@ -50,7 +58,7 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
       const r = await ask('families', 'POST', body)
       const answer = await r.json() as { links: Link[]; error?: string }
       if (!r.ok) setError(r.status === 400 ? `${answer.error}.` : FAILED)
-      else { setOpen(false); setChild(''); setOne(''); setTwo(''); onAdded(called, answer.links) }
+      else { setOpen(false); setChild(''); setGirl(null); setOne(''); setTwo(''); onAdded(called, answer.links) }
     } catch { setError(FAILED) }
     setBusy(false)
   }
@@ -62,9 +70,10 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
     </div>
   )
   return (
-    <form class="tile" onSubmit={(e) => { e.preventDefault(); void add({ child, parents: [one, two].filter((p) => p.trim()) }, child.trim()) }}>
+    <form class="tile" onSubmit={(e) => { e.preventDefault(); if (girl === null) return setError('Choisis « Elle s’endort » ou « Il s’endort ».'); void add({ child, girl, parents: [one, two].filter((p) => p.trim()) }, child.trim()) }}>
       <header class="head"><h2>Nouvelle famille</h2></header>
       <label class="field"><span>Prénom de l’enfant</span><input required maxLength={40} value={child} onInput={(e) => setChild(e.currentTarget.value)} /></label>
+      <Called value={girl} onChange={(x) => { setGirl(x); setError('') }} />
       <div class="fields two">
         <label class="field"><span>Un parent</span><input required maxLength={40} value={one} onInput={(e) => setOne(e.currentTarget.value)} /></label>
         <label class="field"><span>L’autre, si besoin</span><input maxLength={40} value={two} onInput={(e) => setTwo(e.currentTarget.value)} /></label>
@@ -75,9 +84,15 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
   )
 }
 
-function Card({ family: f, me, now, onLinks, onGone }: { family: Family; me: string; now: number; onLinks: (child: string, links: Link[]) => void; onGone: () => void }) {
+function Card({ family: f, me, now, onLinks, onChange, onGone }: { family: Family; me: string; now: number; onLinks: (child: string, links: Link[]) => void; onChange: () => void; onGone: () => void }) {
   const [error, setError] = useState('')
   const { example, fresh, calls } = newsOf(f, me), written = f.last !== null && `${fresh && !calls ? 'Du nouveau' : 'Dernière saisie'} ${when(f.last, now)}`
+  const call = async (girl: boolean) => {
+    if (girl === f.girl) return
+    const r = await ask(`families/${f.id}`, 'POST', { girl }).catch(() => null)
+    setError(r?.ok ? '' : FAILED)
+    if (r?.ok) onChange()
+  }
   const renew = async (person: string) => {
     if (!confirm(`Créer un nouveau lien pour ${person} ? L’ancien s’arrête tout de suite, sur tous ses appareils.`)) return
     const r = await ask(`families/${f.id}/link`, 'POST', { person }).catch(() => null)
@@ -97,7 +112,8 @@ function Card({ family: f, me, now, onLinks, onGone }: { family: Family; me: str
           {f.last !== null && <p class="hint">{calls ? written : f.night ? 'La nuit dernière est relue.' : 'La nuit dernière n’est pas encore relue.'}</p>}</>}
       </a>
       <details>
-        <summary><span>{f.parents.join(' et ')}</span><small>Liens</small></summary>
+        <summary><span>{f.parents.join(' et ')}</span><small>Liens et réglages</small></summary>
+        <Called value={f.girl} onChange={(girl) => void call(girl)}>{f.girl === null && <small>Pas encore choisi : pour l’instant, l’app dit « il ».</small>}</Called>
         <div class="doing">{f.parents.map((p) => <button key={p} type="button" class="pill" onClick={() => void renew(p)}>Nouveau lien pour {p}</button>)}
           <button type="button" class="pill danger" onClick={() => void erase()}>Effacer cette famille</button></div>
         <p class="error" role="alert">{error}</p>
@@ -205,7 +221,7 @@ export function PracticePage() {
         {first && key}
         {/* Under six families, nobody would find it on a phone. */}
         {!wide && families.length > 0 && add}
-        {families.length > 0 && <ul class="families">{sorted.map((f) => <Card key={f.id} family={f} me={name} now={now} onLinks={(child, l) => { setLinks({ child, links: l, again: true }); scrollTo(0, 0) }} onGone={() => void load()} />)}</ul>}
+        {families.length > 0 && <ul class="families">{sorted.map((f) => <Card key={f.id} family={f} me={name} now={now} onLinks={(child, l) => { setLinks({ child, links: l, again: true }); scrollTo(0, 0) }} onChange={() => void load()} onGone={() => void load()} />)}</ul>}
         </div>
         <div>
         {(wide || !families.length) && add}

@@ -16,7 +16,8 @@ const DAY = 24 * 3600_000
  * `ANYWHERE`: tests on this computer only, which has no countries. Never set by the installer, so a real one fails rather than keep a journal elsewhere. */
 export interface PracticeEnv { FAMILY: Objects<Family>; CLAIM?: string; PRACTICE?: string; INSTALLER?: string; ANYWHERE?: string }
 
-interface Row { id: string; child: string; parents: string; at: number }
+/** `girl`: 1 for « elle », 0 for « il », null until she has chosen. */
+interface Row { id: string; child: string; parents: string; at: number; girl: number | null }
 const name = (x: unknown, most = 40) => typeof x === 'string' && x.trim() && x.trim().length <= most ? x.trim() : null
 
 /** Who the consultant is, and which families she follows. What the families write is never here. */
@@ -29,8 +30,8 @@ export class Practice extends DurableObject<PracticeEnv> {
       CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, until INTEGER NOT NULL, used INTEGER);
       CREATE TABLE IF NOT EXISTS passes (id TEXT PRIMARY KEY, alg INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS families (id TEXT PRIMARY KEY, child TEXT NOT NULL, parents TEXT NOT NULL, at INTEGER NOT NULL);`)
-    // What tells one device from another came later than the first practices.
-    for (const [table, column, type] of [['devices', 'name', 'TEXT'], ['devices', 'seen', 'INTEGER'], ['passes', 'name', 'TEXT']])
+    // What tells one device from another, and « elle » from « il », came later than the first practices.
+    for (const [table, column, type] of [['devices', 'name', 'TEXT'], ['devices', 'seen', 'INTEGER'], ['passes', 'name', 'TEXT'], ['families', 'girl', 'INTEGER']])
       if (!this.#sql.exec(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).toArray().length) this.#sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   }
   #about(k: string): string | undefined { return this.#sql.exec<{ v: string }>('SELECT v FROM about WHERE k = ?', k).toArray()[0]?.v }
@@ -146,7 +147,7 @@ export class Practice extends DurableObject<PracticeEnv> {
       if (on) this.#sql.exec('UPDATE devices SET name = ? WHERE hash = ? AND name IS NOT ?', on, me.device, on)
       const rows = this.#sql.exec<Row>('SELECT * FROM families ORDER BY at').toArray()
       const [said, families] = await Promise.all([this.#latest(), Promise.all(rows.map(async (f) => ({
-        id: f.id, child: f.child, parents: JSON.parse(f.parents) as string[], at: f.at, ...await european(this.env.FAMILY, f.id, this.env).glance(),
+        id: f.id, child: f.child, girl: f.girl === null ? null : f.girl === 1, parents: JSON.parse(f.parents) as string[], at: f.at, ...await european(this.env.FAMILY, f.id, this.env).glance(),
       })))])
       // The site was asked up to half a day ago: just after an update, its answer is older than the app, and nothing is to be offered.
       const latest = said && said.localeCompare(VERSION, 'en', { numeric: true }) > 0 ? said : null
@@ -189,9 +190,11 @@ export class Practice extends DurableObject<PracticeEnv> {
       if (!child || !parents.length || parents.length !== said.length || parents.length > 4 || new Set([...parents, this.#name()].map((p) => p.toLowerCase())).size !== parents.length + 1) return error(400, 'Il faut un prénom d’enfant et des parents aux noms différents')
       const id = b64(crypto.getRandomValues(new Uint8Array(12))), family = european(this.env.FAMILY, id, this.env)
       await family.begin({ home: `/f/${id}/`, child, key: await this.#key() })
+      const girl = example ? false : typeof asked?.girl === 'boolean' ? asked.girl : null
+      if (girl !== null) await family.speak(girl)
       if (example) await family.pretend('Papa')
-      const row = { id, child, parents: JSON.stringify(parents), at: Date.now() }
-      this.#sql.exec('INSERT INTO families (id, child, parents, at) VALUES (?, ?, ?, ?)', row.id, row.child, row.parents, row.at)
+      const row = { id, child, parents: JSON.stringify(parents), at: Date.now(), girl: girl === null ? null : Number(girl) }
+      this.#sql.exec('INSERT INTO families (id, child, parents, at, girl) VALUES (?, ?, ?, ?, ?)', row.id, row.child, row.parents, row.at, row.girl)
       return json({ id, links: await this.#links(row, origin, parents) })
     }
     const [, id, link] = pathname.match(/^\/api\/families\/([\w-]{16})(\/link)?$/) ?? []
@@ -201,6 +204,13 @@ export class Practice extends DurableObject<PracticeEnv> {
       const person = (await body(r))?.person
       if (!(JSON.parse(row.parents) as string[]).includes(person as string)) return error(400, 'parent')
       return json({ links: await this.#links(row, origin, [person as string]) })
+    }
+    if (!link && r.method === 'POST') {
+      const girl = (await body(r))?.girl
+      if (typeof girl !== 'boolean') return error(400, 'elle ou il')
+      await european(this.env.FAMILY, row.id, this.env).speak(girl)
+      this.#sql.exec('UPDATE families SET girl = ? WHERE id = ?', Number(girl), row.id)
+      return json({})
     }
     if (!link && r.method === 'DELETE') {
       // Erased first: a family still listed can be erased again, a forgotten one could not.

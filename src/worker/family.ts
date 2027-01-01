@@ -145,8 +145,11 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string }> {
   /** Called once, by the practice it belongs to. */
   async begin(about: { home: string; child: string; key: string }): Promise<void> {
     this.#open = migrate(this.ctx.storage, MIGRATIONS, true)
-    for (const [k, v] of Object.entries(about)) this.ctx.storage.sql.exec('INSERT OR REPLACE INTO about (k, v) VALUES (?, ?)', k, v)
+    for (const [k, v] of Object.entries(about)) this.#keep(k, v)
   }
+  #keep(k: string, v: string) { this.ctx.storage.sql.exec('INSERT OR REPLACE INTO about (k, v) VALUES (?, ?)', k, v) }
+  /** « Elle » or « il », on every screen of this family. The ones open now change within seconds. */
+  async speak(girl: boolean): Promise<void> { if (this.#open) this.#keep('girl', girl ? '1' : '0') }
   /** A parent's link. A new one closes the old one, on every phone it opened. */
   async link(person: string): Promise<string> {
     const token = secret()

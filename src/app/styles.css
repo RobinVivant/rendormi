@@ -372,4 +372,5 @@ a.pill { display: inline-flex; align-items: center; color: inherit; text-decorat
   .top:has(+ .practice.some), .top:has(~ .practice.some) { max-width: 1240px; }
 }
 .fields.two { margin: 12px 0 0; } .family .doing { margin-top: 4px; }
+.called { margin-top: 12px; } .called .choice button { flex: 1 1 0; } .called small { display: block; margin: 6px 0 0 4px; font-size: 14px; color: var(--ink2); } .family .called { margin: 2px 0 16px; } .family.ask .called :is(span, small) { color: var(--tint-ink); }
 .back { display: inline-flex; align-items: center; min-height: 44px; margin-left: -8px; color: var(--ink2); } .top h1 small { display: block; font-size: 15px; font-weight: 700; letter-spacing: 0; color: var(--tint-ink); }

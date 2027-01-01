@@ -6,13 +6,14 @@ import { heard } from '../shared/voices.ts'
 import { bedTime, weeksOf } from '../shared/weeks.ts'
 import { Left } from './icons.tsx'
 import { allNights } from './nights.tsx'
+import { words } from './store.ts'
 
 const num = (x: number) => String(x).replace('.', ',')
 /** The whole follow-up on a page: a line a week, and what was tried in it. Made to be printed or kept as a PDF. */
 export function Report({ data: noted, now, onClose }: { data: Snapshot; now: number; onClose: () => void }) {
   const data = heard(noted)
   const nights = allNights(data, now)
-  const weeks = weeksOf(nights, data.plans, dateOf(now))
+  const weeks = weeksOf(nights, data.plans, dateOf(now)), { fem } = words()
   useEffect(() => { scrollTo(0, 0) }, [])
   const cell = (s: Summary, show: (x: number) => string) => s.value === null ? '–' : show(s.value)
   const first = nights[0]!.date, last = nights.at(-1)!.date
@@ -26,7 +27,7 @@ export function Report({ data: noted, now, onClose }: { data: Snapshot; now: num
       <p class="hint">Du {longDate(first)} au {longDate(last)}, {nights.filter((n) => n.usable).length} nuits complètes sur {nights.length}. Établi le {longDate(dateOf(now))}{data.me.role === 'coach' && ` par ${data.me.person}`}.</p>
       <p class="hint slide">Le tableau continue à droite : fais-le glisser.</p>
       <div class="scroll"><table>
-        <thead><tr><th>Semaine</th><th>Nuits complètes</th><th>Réveils avec aide</th><th>Réveils en tout</th><th>Éveillé la nuit</th><th>Plus long bloc</th><th>Endormi à</th><th>Siestes par jour</th></tr></thead>
+        <thead><tr><th>Semaine</th><th>Nuits complètes</th><th>Réveils avec aide</th><th>Réveils en tout</th><th>Éveillé{fem} la nuit</th><th>Plus long bloc</th><th>Endormi{fem} à</th><th>Siestes par jour</th></tr></thead>
         {weeks.map(({ from, to, nights, confirmed, figures: f, plans }) => (
           <tbody key={from}>
             <tr><th scope="row">{from === to ? dayMonth(from) : `${dayMonth(from)} au ${dayMonth(to)}`}</th><td>{confirmed} sur {nights}</td>

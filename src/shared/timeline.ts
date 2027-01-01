@@ -1,4 +1,5 @@
-import { AMOUNTS, MEALS, MOODS, SETTLES, TAGS, WOKE, type Coverage, type Cue, type Doc, type Entry, type Need, type NoteEntry, type Plan, type PlanVersion, type Reply, type Voice } from './types.ts'
+import { AMOUNTS, MEALS, MOODS, TAGS, WOKE, type Coverage, type Cue, type Doc, type Entry, type Need, type NoteEntry, type Plan, type PlanVersion, type Reply, type Voice } from './types.ts'
+import { HE } from './child.ts'
 import { needWords } from './cues.ts'
 import { condense, diffWords, plain, type Part } from './diff.ts'
 import { dateOf, dayMonth, duration, hm, nightName } from './time.ts'
@@ -18,16 +19,16 @@ export const degrees = (t: number) => `${String(t).replace('.', ',')} °C`
 export const noteWords = (n: NoteEntry) => [n.data.temp && degrees(n.data.temp), n.data.text].filter(Boolean).join(' · ')
 
 /** Short text for a journal line. Wakings are read together, see `readWakings`. */
-export function describe(e: Entry): { what: string; detail: string } {
+export function describe(e: Entry, { settles } = HE): { what: string; detail: string } {
   const own = (before: string, text?: string) => [before, text].filter(Boolean).join(' · ')
   const place = 'place' in e.data && e.data.place === 'creche' ? 'crèche' : ''
   const parts = (...xs: (string | false | undefined)[]) => xs.filter(Boolean).join(', ')
   if (e.kind === 'sleep') {
     const span = e.end === null ? (sleepAt([e], Date.now()) ? RUNNING : 'fin inconnue') : `jusqu’à ${hm(e.end)} (${duration(e.end - e.start)})`
-    return { what: e.data.type === 'nuit' ? 'Nuit' : 'Sieste', detail: own(parts(span, names(e.data.how, SETTLES), place, e.data.mood && WOKE[e.data.mood]), e.data.text) }
+    return { what: e.data.type === 'nuit' ? 'Nuit' : 'Sieste', detail: own(parts(span, names(e.data.how, settles), place, e.data.mood && WOKE[e.data.mood]), e.data.text) }
   }
   if (e.kind === 'wake') {
-    return { what: 'Réveil', detail: names(e.data.how, SETTLES) }
+    return { what: 'Réveil', detail: names(e.data.how, settles) }
   }
   if (e.kind === 'food') {
     const { ml, text } = milkWords(e)
@@ -43,12 +44,12 @@ export const isEmptyNote = (e: Entry) => e.kind === 'note' && !e.data.text && !e
 export interface Line { key: string; at: number; what: string; detail: string; entry?: Entry; waking?: Waking; ending?: boolean }
 
 /** What was noted, one line per thing that happened. */
-export function journalLines(entries: Entry[]): Line[] {
+export function journalLines(entries: Entry[], words = HE): Line[] {
   const wakings = readWakings(entries).map((w): Line => {
     const span = !w.startKnown ? 'heure du réveil inconnue' : w.end === null ? AWAKE : duration(w.end - w.start)
-    return { key: w.ids[0]!, at: w.start, what: 'Réveil', detail: [[span, names(w.how, SETTLES), w.mood && MOODS[w.mood].toLowerCase()].filter(Boolean).join(', '), w.text].filter(Boolean).join(' · '), waking: w }
+    return { key: w.ids[0]!, at: w.start, what: 'Réveil', detail: [[span, names(w.how, words.settles), w.mood && MOODS[w.mood].toLowerCase()].filter(Boolean).join(', '), w.text].filter(Boolean).join(' · '), waking: w }
   })
-  const others = entries.filter((e) => e.kind !== 'wake' && !isEmptyNote(e)).map((e): Line => ({ key: e.id, at: e.start, entry: e, ...describe(e) }))
+  const others = entries.filter((e) => e.kind !== 'wake' && !isEmptyNote(e)).map((e): Line => ({ key: e.id, at: e.start, entry: e, ...describe(e, words) }))
   // At the same minute he wakes up, drinks, then falls asleep.
   const turn = (l: Line) => l.waking ? 0 : l.entry?.kind === 'food' ? 1 : 2
   return [...wakings, ...others].sort((a, b) => a.at - b.at || turn(a) - turn(b))
@@ -62,15 +63,15 @@ export interface Point {
 }
 
 /** One point per moment. A sleep gives two: when it starts and when it ends. */
-export function entryPoints(entries: Entry[]): Point[] {
-  return journalLines(entries).flatMap((l): Point[] => {
+export function entryPoints(entries: Entry[], words = HE): Point[] {
+  return journalLines(entries, words).flatMap((l): Point[] => {
     const e = l.entry
     if (l.waking) return [{ key: l.key, at: l.at, what: l.what, detail: l.detail, mark: 'wake', line: l }]
     if (e?.kind === 'sleep') {
       const night = e.data.type === 'nuit'
       // How he woke up is told once, where the sleep ends.
-      const start: Point = { key: l.key, at: e.start, what: night ? 'Endormi pour la nuit' : 'Sieste', detail: describe({ ...e, data: { ...e.data, mood: undefined } }).detail, mark: 'sleep', line: l }
-      return e.end === null ? [start] : [start, { key: `${l.key}-fin`, at: e.end, what: night ? 'Levé' : 'Fin de sieste', detail: `après ${duration(e.end - e.start)}${e.data.mood ? `, ${MOODS[e.data.mood].toLowerCase()}` : ''}`, quiet: true, mark: 'wake', line: { ...l, ending: true } }]
+      const start: Point = { key: l.key, at: e.start, what: night ? `Endormi${words.fem} pour la nuit` : 'Sieste', detail: describe({ ...e, data: { ...e.data, mood: undefined } }, words).detail, mark: 'sleep', line: l }
+      return e.end === null ? [start] : [start, { key: `${l.key}-fin`, at: e.end, what: night ? `Levé${words.fem}` : 'Fin de sieste', detail: `après ${duration(e.end - e.start)}${e.data.mood ? `, ${MOODS[e.data.mood].toLowerCase()}` : ''}`, quiet: true, mark: 'wake', line: { ...l, ending: true } }]
     }
     const timeless = l.key.startsWith('ctx-')
     return [{ key: l.key, at: l.at, what: timeless ? 'Contexte' : l.what, detail: l.detail, mark: e?.kind === 'food' ? 'food' : 'note', timeless, line: l }]
@@ -115,20 +116,20 @@ export const needPoint = (n: Need): Point => ({ key: n.id, at: n.at, what: NEED,
 
 const some = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 /** « 3 réveils, 1 avec aide, 35 min éveillé ». What was not noted is said, never guessed. */
-export function nightWords(n: Pick<Night, 'wakings' | 'awakeMs' | 'coverage'>): string {
+export function nightWords(n: Pick<Night, 'wakings' | 'awakeMs' | 'coverage'>, { fem } = HE): string {
   const c = n.wakings.length
   if (!c) return n.coverage === 'complete' ? 'aucun réveil' : 'aucun réveil noté'
   const by = (want: boolean | null) => n.wakings.filter((w) => w.aided === want).length
-  return [some(c, 'réveil'), by(true) ? `${by(true)} avec aide` : !by(null) && 'sans aide', by(null) && `${by(null)} à préciser`, n.awakeMs !== null && `${duration(n.awakeMs)} éveillé`].filter(Boolean).join(', ')
+  return [some(c, 'réveil'), by(true) ? `${by(true)} avec aide` : !by(null) && 'sans aide', by(null) && `${by(null)} à préciser`, n.awakeMs !== null && `${duration(n.awakeMs)} éveillé${fem}`].filter(Boolean).join(', ')
 }
 /** Not a point of the thread, where the night already is: only what the consultant is told once it can be read. */
-export const nightPoint = (date: string, entries: Entry[], night: Coverage, at: number): Point =>
-  ({ key: `nuit-${date}`, at, what: READ, detail: `${nightName(date)}, ${nightWords(buildNight(date, entries, [{ date, night, naps: null }]))}${night === 'partial' ? ' (notée en partie)' : ''}`, mark: 'sleep' })
+export const nightPoint = (date: string, entries: Entry[], night: Coverage, at: number, words = HE): Point =>
+  ({ key: `nuit-${date}`, at, what: READ, detail: `${nightName(date)}, ${nightWords(buildNight(date, entries, [{ date, night, naps: null }]), words)}${night === 'partial' ? ' (notée en partie)' : ''}`, mark: 'sleep' })
 
 /** The points a change adds to the thread. Completing one that was there adds none. */
-export function newPoints(before: Entry[], after: Entry[]): Point[] {
+export function newPoints(before: Entry[], after: Entry[], words = HE): Point[] {
   const known = new Set([...entryPoints(before).map((p) => p.key), ...before.map((e) => e.id)])
-  return entryPoints(after).filter(({ key, line }) => {
+  return entryPoints(after, words).filter(({ key, line }) => {
     if (line!.waking) return !line!.waking.ids.some((id) => known.has(id))
     // A sleep noted at once with its end is one thing to tell, not two.
     return !known.has(key) && (!line!.ending || known.has(line!.key))

@@ -6,6 +6,7 @@ import { condense, plain } from '../shared/diff.ts'
 import { cuePoint, docPoint, entryPoints, isEmptyNote, needPoint, planPoints, voicePoint, type Line, type Point } from '../shared/timeline.ts'
 import { heard, loose, saidAbout } from '../shared/voices.ts'
 import { LineSheet } from './edit.tsx'
+import { words } from './store.ts'
 import { Diff } from './plans.tsx'
 import { LineVoices } from './voice.tsx'
 
@@ -19,11 +20,11 @@ function Thread({ rows, entries, now, onPick, can = () => true, onRead }: { rows
     // The bottle he fell asleep with has the same minute, and he was not asleep yet.
     return next ? momentAt(entries, next.at === at && rows[i - 1]?.mark === 'sleep' ? at - 1 : (at + next.at) / 2).state : 'end'
   }
-  const state = now === undefined ? 'unknown' : momentAt(entries, now).state
+  const state = now === undefined ? 'unknown' : momentAt(entries, now).state, { Il, fem } = words()
   return (
     <ol class="thread">
       {now !== undefined && <li class={`now is-${state} below-${below(now, 0)}`}><div>
-        <time>{hm(now)}</time><i /><b>{state === 'asleep' ? 'Il dort' : state === 'awake' ? 'Éveillé' : 'Maintenant'}</b>
+        <time>{hm(now)}</time><i /><b>{state === 'asleep' ? `${Il} dort` : state === 'awake' ? `Éveillé${fem}` : 'Maintenant'}</b>
       </div></li>}
       {rows.map((r, i) => {
         const { opens, line } = r
@@ -49,7 +50,7 @@ const written = (data: Snapshot) => [...planPoints(heard(data).plans, data.entri
 export function FilFace({ data, now, count }: { data: Snapshot; now: number; count: number }) {
   const near = since(heard(data).entries, now - 2 * LOOK_BACK)
   // The server dates a document, and its clock can be a little ahead of this phone's.
-  const rows = latest([...entryPoints(since(near, now - LOOK_BACK)), ...written(data).filter((p) => p.at > now - LOOK_BACK)]).filter((r) => r.at <= now || r.opens)
+  const rows = latest([...entryPoints(since(near, now - LOOK_BACK), words()), ...written(data).filter((p) => p.at > now - LOOK_BACK)]).filter((r) => r.at <= now || r.opens)
   return rows.length ? <Thread rows={rows.slice(0, count)} entries={near} now={now} /> : <p class="empty">Rien de noté pour l’instant.</p>
 }
 
@@ -61,7 +62,7 @@ export function Fil({ data, now, onRead }: { data: Snapshot; now: number; onRead
   const parent = data.me.role === 'parent'
   const byDay = new Map<string, Point[]>()
   const papers = written(data)
-  for (const r of latest([...entryPoints(near), ...papers])) {
+  for (const r of latest([...entryPoints(near, words()), ...papers])) {
     if (r.at < from) continue
     const d = dateOf(r.at)
     byDay.set(d, [...(byDay.get(d) ?? []), r])

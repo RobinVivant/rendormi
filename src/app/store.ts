@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'preact/hooks'
 import type { Entry, EntryInput, Me, Op, OpResult, Snapshot } from '../shared/types.ts'
+import { wordsFor } from '../shared/child.ts'
 import { diff } from '../shared/entry.ts'
 import { project } from '../shared/project.ts'
 import { AS_HER, HOME, api, keyOf } from './place.ts'
@@ -67,6 +68,9 @@ export function useStore(): State {
   }, [])
   return seen
 }
+
+/** How the screens of this family speak of the child. Read at each drawing. */
+export const words = () => wordsFor(state.data?.girl)
 
 /** What is waiting is only in the memory of this page. */
 export const unkept = () => !kept

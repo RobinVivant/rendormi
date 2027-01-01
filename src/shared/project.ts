@@ -1,5 +1,6 @@
 import type { Entry, Op, Snapshot } from './types.ts'
 import { merge } from './entry.ts'
+import { wordsFor } from './child.ts'
 import { isSaid } from './cues.ts'
 import { applyTap, type Change } from './tap.ts'
 import { wordsOf } from './voices.ts'
@@ -22,13 +23,13 @@ export function project(base: Snapshot, queue: Op[]): Snapshot {
   // The same object while nothing waits, so what was worked out from it still stands.
   if (!queue.length) return base
   let { entries, days, plans, docs, voices, cues, needs } = base
-  const author = base.me.person
+  const author = base.me.person, words = wordsFor(base.girl)
   // What was said about something goes with it.
   const unsay = (...ids: string[]) => { voices = voices.filter((v) => !v.about || !ids.includes(v.about)) }
   /** The words on the night screen stop there: all of them, or only those of a plan that no longer says them. */
   const hush = (at: number, planId?: string) => { cues = cues.map((c) => c.until === null && (!planId || c.planId === planId) ? { ...c, until: Math.max(c.at, at) } : c) }
   for (const op of queue) {
-    if (op.type === 'tap') entries = applyChanges(entries, applyTap(entries, op.action, op.at, op.id, author, op.as).changes, op.at)
+    if (op.type === 'tap') entries = applyChanges(entries, applyTap(entries, op.action, op.at, op.id, author, op.as, words).changes, op.at)
     else if (op.type === 'entry.put') entries = upsert(entries, { ...op.entry, author, updatedAt: op.at } as Entry)
     else if (op.type === 'entry.patch') {
       const current = entries.find((e) => e.id === op.entryId)
@@ -74,5 +75,5 @@ export function project(base: Snapshot, queue: Op[]): Snapshot {
       days = [...days.filter((x) => x.date !== op.date), { ...d, night: op.night ?? d.night, naps: op.naps ?? d.naps, ...(op.night && { nightAt: op.at }), ...(op.followed !== undefined && { followed: op.followed }) }]
     }
   }
-  return { me: base.me, entries, days, plans, docs, voices, cues, needs }
+  return { ...base, entries, days, plans, docs, voices, cues, needs }
 }

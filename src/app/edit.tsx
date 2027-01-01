@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import {
-  AMOUNTS, MEALS, MOODS, SETTLES, SPOKEN, TAGS,
+  AMOUNTS, MEALS, MOODS, SPOKEN, TAGS,
   type Amount, type Entry, type EntryInput, type EntryKind, type FoodEntry, type Meal, type Mood, type Settle, type Tag,
 } from '../shared/types.ts'
 import { HOUR, addDays, dateOf, exists, hm, inNight, instant, local, nightOf } from '../shared/time.ts'
-import { send, useStore, write } from './store.ts'
+import { send, useStore, words, write } from './store.ts'
 import { bottleOf, bottleWith, isTold, mlOf, onlyQuantity } from '../shared/milk.ts'
 import { bareMilk } from '../shared/tap.ts'
 import { editWaking, readWakings, type Waking } from '../shared/wakings.ts'
@@ -27,7 +27,7 @@ const mealAt = (ts: number): Meal => {
 
 /** `entries`: what is already noted, when the form adds something. */
 export function EntrySheet({ editing, entries = [], onClose: close }: { editing: Editing; entries?: Entry[]; onClose: () => void }) {
-  const { kind, entry } = editing
+  const { kind, entry } = editing, { Il, fem, settles } = words()
   const { data } = useStore()
   const id = useRef(entry?.id ?? crypto.randomUUID()).current
   const held = useHeld()
@@ -116,16 +116,16 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
         <div class="fields">
           <label class="field"><span>{isNight ? 'Nuit du' : 'Jour'}</span>
             <input type="date" value={date} max={dateOf(now)} required onInput={(e) => setDate(e.currentTarget.value)} /></label>
-          <label class="field"><span>{kind === 'sleep' ? 'Endormi' : kind === 'wake' ? 'Réveillé' : 'Heure'}</span>
+          <label class="field"><span>{kind === 'sleep' ? `Endormi${fem}` : kind === 'wake' ? `Réveillé${fem}` : 'Heure'}</span>
             <input type="time" value={start} onInput={(e) => setStart(e.currentTarget.value)} /></label>
-          {(kind === 'sleep' || kind === 'wake') && <label class="field"><span>{kind === 'wake' ? 'Rendormi' : isNight ? 'Levé' : 'Réveillé'}</span>
+          {(kind === 'sleep' || kind === 'wake') && <label class="field"><span>{kind === 'wake' ? 'Rendormi' : isNight ? 'Levé' : 'Réveillé'}{fem}</span>
             <input type="time" value={end} onInput={(e) => setEnd(e.currentTarget.value)} /></label>}
         </div>
         {early && <button type="button" class="pill wide" onClick={() => { write({ ...early, data: { ...early.data, type: 'nuit', place: undefined } }, early); close() }}>C’est la nuit, pas une sieste</button>}
-        {slept && <><h3>{kind === 'wake' ? 'Rendormi' : 'Endormi'} comment ?</h3><Chips label={`${kind === 'wake' ? 'Rendormi' : 'Endormi'} comment`} options={SETTLES} value={how} onChange={setHow} />
+        {slept && <><h3>{kind === 'wake' ? 'Rendormi' : 'Endormi'}{fem} comment ?</h3><Chips label={`${kind === 'wake' ? 'Rendormi' : 'Endormi'}${fem} comment`} options={settles} value={how} onChange={setHow} />
           {milky && <Quantity milk={bottle} value={poured} onInput={setMl} />}</>}
-        {kind === 'wake' && <><h3>Il était comment ?</h3><MoodChips value={mood} onChange={setMood} /></>}
-        {kind === 'sleep' && end && <><h3>Réveillé comment ?</h3><MoodChips label="Réveillé comment" value={mood} onChange={setMood} /></>}
+        {kind === 'wake' && <><h3>{Il} était comment ?</h3><MoodChips value={mood} onChange={setMood} /></>}
+        {kind === 'sleep' && end && <><h3>Réveillé{fem} comment ?</h3><MoodChips label={`Réveillé${fem} comment`} value={mood} onChange={setMood} /></>}
         {kind === 'food' && <>
           <Choice label="Repas" options={MEALS} value={meal} onChange={setMeal} />
           {meal === 'lait'
@@ -134,7 +134,7 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
         </>}
         {kind === 'note' && <Chips label="Contexte" options={TAGS} value={tags} onChange={setTags} />}
         {(kind !== 'sleep' || isNap) && <><label class="field wide"><span>{kind === 'food' ? (meal === 'lait' ? 'Remarque' : 'Quoi ?') : isNap ? 'Note' : kind === 'wake' ? TELL : 'Remarque'}</span>
-          <textarea rows={3} maxLength={2000} placeholder={kind === 'wake' ? TOLD : undefined} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
+          <textarea rows={3} maxLength={2000} placeholder={kind === 'wake' ? sample(fem) : undefined} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
           <Say about={[id]} held={held} /></>}
         {kind === 'note' && <label class="field wide"><span>Température de la chambre, en °C (facultatif)</span><input type="text" inputMode="decimal" autocomplete="off" placeholder="19" value={temp} onInput={(e) => setTemp(e.currentTarget.value)} /></label>}
         {!isNight && <Choice label="Lieu" options={{ maison: 'Maison', creche: 'Crèche' }} value={place} onChange={setPlace} />}
@@ -158,9 +158,9 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
   )
 }
 
-const TELL = 'Comment ça s’est passé ?', TOLD = 'Rendormi dans les bras, puis posé dans son lit'
+const TELL = 'Comment ça s’est passé ?', sample = (fem: string) => `Rendormi${fem} dans les bras, puis posé${fem} dans son lit`
 /** One of them, or none: pressed again, it is taken back. */
-export const MoodChips = ({ label = 'Il était comment', value, onChange }: { label?: string; value: Mood | null; onChange: (m: Mood | null) => void }) =>
+export const MoodChips = ({ label = `${words().Il} était comment`, value, onChange }: { label?: string; value: Mood | null; onChange: (m: Mood | null) => void }) =>
   <Chips label={label} options={MOODS} value={value ? [value] : []} onChange={(m) => onChange(m.at(-1) ?? null)} />
 
 /** Which bottle is asked about: one noted by itself says its time. */
@@ -270,7 +270,7 @@ export function CrecheSheet({ date: initial, onClose: close }: { date: string; o
 export function WakingForm({ waking: w, entries, night, onGone, asked, children }: {
   waking: Waking; entries: Entry[]; night: string; onGone?: () => void; /** What was asked about it. */ asked?: ComponentChildren; children?: ComponentChildren
 }) {
-  const [error, setError] = useState('')
+  const [error, setError] = useState(''), { Il, fem, settles } = words()
   const change = (c: Parameters<typeof editWaking>[2]) => {
     const start = c.start ?? (w.startKnown ? w.start : null)
     const end = c.end ?? w.end
@@ -290,13 +290,13 @@ export function WakingForm({ waking: w, entries, night, onGone, asked, children 
     <article class="wake-card">
       {asked}
       <div class="fields">
-        <TimeField label="Réveillé" value={w.startKnown ? w.start : null} onCommit={timed('start')} />
-        <TimeField label="Rendormi" value={w.end} onCommit={timed('end')} />
+        <TimeField label={`Réveillé${fem}`} value={w.startKnown ? w.start : null} onCommit={timed('start')} />
+        <TimeField label={`Rendormi${fem}`} value={w.end} onCommit={timed('end')} />
       </div>
-      <h3>Rendormi comment ?</h3><Chips label="Rendormi comment" options={SETTLES} value={w.how} onChange={(how) => { if (milky && !how.includes('lait')) spill(w.ids); change({ how }) }} />
+      <h3>Rendormi{fem} comment ?</h3><Chips label={`Rendormi${fem} comment`} options={settles} value={w.how} onChange={(how) => { if (milky && !how.includes('lait')) spill(w.ids); change({ how }) }} />
       {milky && <MilkField milk={wakingBottle(w, entries)} goes={{ id: w.ids[0]!, start: w.start }} />}
-      <h3>Il était comment ?</h3><MoodChips value={w.mood ?? null} onChange={(mood) => change({ mood })} />
-      <Kept label={TELL} placeholder={TOLD} rows={2} value={w.text ?? ''} onCommit={(text) => change({ text })} />
+      <h3>{Il} était comment ?</h3><MoodChips value={w.mood ?? null} onChange={(mood) => change({ mood })} />
+      <Kept label={TELL} placeholder={sample(fem)} rows={2} value={w.text ?? ''} onCommit={(text) => change({ text })} />
       <Say about={w.ids} />
       {error && <p class="error" role="alert">{error}</p>}
       <div class="row-actions">
