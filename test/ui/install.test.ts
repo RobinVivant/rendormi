@@ -184,9 +184,29 @@ test('she buys first: the licence is shown once more each time, and installing i
   await shot(page, 'site-mise-a-jour')
   await page.getByRole('button', { name: 'Mettre à jour' }).click()
   await page.getByRole('heading', { name: 'À jour.' }).waitFor({ timeout: 15_000 })
+  // She has her key since the first day: no other is asked for, and the button opens her app, pressed once or twice.
+  await page.getByText('Si vous avez une clé, elle marche toujours').waitFor()
+  expect([await page.getByRole('button', { name: /Créer ma clé/ }).count(), await page.locator('#open-note').isVisible()]).toEqual([0, false])
+  await shot(page, 'site-a-jour')
+  const open = page.getByRole('link', { name: 'Ouvrir mon app' }), link = (await open.getAttribute('href'))!
+  expect(link).toMatch(/^https:\/\/rendormi\.[a-z0-9-]+\.workers\.dev\/#c=[\w-]{43}$/)
+  const [fresh] = await Promise.all([context.waitForEvent('page'), open.click()])
+  await fresh.waitForURL(link)
+  await fresh.close()
+  await page.waitForFunction((to) => document.querySelector<HTMLAnchorElement>('#open')!.getAttribute('href') === to, new URL(link).origin)
+  // Everything is lost, her key too: the same way round gives her a link, and asks for another key.
+  await page.goto(`${shop.origin}/connexion`)
+  await page.getByText('J’ai tout perdu').click()
+  await page.getByRole('button', { name: 'Passer par Cloudflare' }).click()
+  await page.getByRole('button', { name: 'Créer ma clé et ouvrir' }).waitFor({ timeout: 15_000 })
+  // The next update is like any other.
+  await page.goto(`${shop.origin}/?maj=https%3A%2F%2Frendormi.camille.workers.dev`)
+  await page.getByRole('button', { name: 'Mettre à jour' }).click()
+  await page.getByText('Si vous avez une clé, elle marche toujours').waitFor({ timeout: 15_000 })
+  expect(await page.getByRole('button', { name: /Créer ma clé/ }).count()).toBe(0)
   expect(errors).toEqual([])
   await context.close()
-}, 50_000)
+}, 80_000)
 
 test('what goes wrong is told in plain words, and leads somewhere', async () => {
   const { page, errors, context } = await phone(wide)
