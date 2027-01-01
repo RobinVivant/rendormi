@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { chromium, devices, webkit, type Browser, type BrowserContextOptions } from 'playwright'
 import { shot } from '../phone.ts'
 import { serve } from '../server.ts'
@@ -72,6 +73,16 @@ test('on a laptop, her side is a whole computer drawn smaller, not a narrow one'
   expect(errors).toEqual([])
   await close()
 }, 20_000)
+
+test('on a Mac, in Safari too, the journal becomes a file and comes back', async () => {
+  const { page, coach, errors, close } = await visit(safari, { viewport: { width: 1280, height: 800 } })
+  await coach.getByRole('button', { name: 'Réglages' }).click()
+  const [file] = await Promise.all([page.waitForEvent('download'), coach.getByRole('button', { name: 'Exporter' }).click()])
+  await coach.getByLabel('Fichier à importer').setInputFiles({ name: 'journal.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: readFileSync(await file.path()) })
+  await coach.getByText('le journal dit déjà la même chose').waitFor()
+  expect(errors).toEqual([])
+  await close()
+}, 40_000)
 
 test('on a tall window, a phone and a computer keep their real size', async () => {
   const { page, errors, close } = await visit(chrome, { viewport: { width: 2560, height: 1300 } })
