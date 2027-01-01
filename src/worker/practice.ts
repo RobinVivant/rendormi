@@ -4,9 +4,10 @@ import { b64 } from './push.ts'
 import { YEAR, body, cookieOf, error, json, secret, setCookie } from './http.ts'
 import { european, type Objects } from './europe.ts'
 import { FRESH, proven, readPass, type Pass } from './pass.ts'
+import { FIRST_STEP } from './move.ts'
 import { sha256, shaped } from './store.ts'
 import type { Family } from './family.ts'
-import type { Here } from './storage.ts'
+import { STEPS, type Here } from './storage.ts'
 import { passOn, type LetterEnv } from './letter.ts'
 
 /** The consultant's own session, on the whole address. A family's session never reaches this. */
@@ -26,7 +27,8 @@ function readLatest(list: unknown): Latest | null {
 }
 
 /** `girl`: 1 for « elle », 0 for « il », null until she has chosen. */
-interface Row { id: string; child: string; parents: string; at: number; girl: number | null }
+/** `coming`: 1 while it is brought from a file. Left at 1, that was never finished. */
+interface Row { id: string; child: string; parents: string; at: number; girl: number | null; coming: number | null }
 const name = (x: unknown, most = 40) => typeof x === 'string' && x.trim() && x.trim().length <= most ? x.trim() : null
 
 /** Who the consultant is, and which families she follows. What the families write is never here. */
@@ -40,7 +42,7 @@ export class Practice extends DurableObject<PracticeEnv> {
       CREATE TABLE IF NOT EXISTS passes (id TEXT PRIMARY KEY, alg INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS families (id TEXT PRIMARY KEY, child TEXT NOT NULL, parents TEXT NOT NULL, at INTEGER NOT NULL);`)
     // What tells one device from another, and « elle » from « il », came later than the first practices.
-    for (const [table, column, type] of [['devices', 'name', 'TEXT'], ['devices', 'seen', 'INTEGER'], ['passes', 'name', 'TEXT'], ['families', 'girl', 'INTEGER']])
+    for (const [table, column, type] of [['devices', 'name', 'TEXT'], ['devices', 'seen', 'INTEGER'], ['passes', 'name', 'TEXT'], ['families', 'girl', 'INTEGER'], ['families', 'coming', 'INTEGER']])
       if (!this.#sql.exec(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).toArray().length) this.#sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   }
   #about(k: string): string | undefined { return this.#sql.exec<{ v: string }>('SELECT v FROM about WHERE k = ?', k).toArray()[0]?.v }
@@ -109,7 +111,7 @@ export class Practice extends DurableObject<PracticeEnv> {
   async check(code: unknown): Promise<boolean> {
     if (typeof code !== 'string' || !this.env.CLAIM || await sha256(code) !== this.env.CLAIM) return false
     await this.#key()
-    const rows = this.#sql.exec<Row>('SELECT * FROM families').toArray()
+    const rows = this.#sql.exec<Row>('SELECT * FROM families WHERE coming IS NULL').toArray()
     await Promise.all(rows.map((f) => european(this.env.FAMILY, f.id, this.env).glance()))
     return true
   }
@@ -154,13 +156,13 @@ export class Practice extends DurableObject<PracticeEnv> {
       // The page says what it runs on. A device opened before we asked gets its name the next time it comes.
       const on = name(new URL(r.url).searchParams.get('on'), 60)
       if (on) this.#sql.exec('UPDATE devices SET name = ? WHERE hash = ? AND name IS NOT ?', on, me.device, on)
-      const rows = this.#sql.exec<Row>('SELECT * FROM families ORDER BY at').toArray()
+      const all = this.#sql.exec<Row>('SELECT * FROM families ORDER BY at').toArray(), rows = all.filter((f) => !f.coming)
       const [said, families] = await Promise.all([this.#latest(), Promise.all(rows.map(async (f) => ({
         id: f.id, child: f.child, girl: f.girl === null ? null : f.girl === 1, parents: JSON.parse(f.parents) as string[], at: f.at, ...await european(this.env.FAMILY, f.id, this.env).glance(),
       })))])
       // The site was asked up to an hour ago: just after an update, its answer is older than the app, and nothing is to be offered.
       const latest = said && said.version.localeCompare(VERSION, 'en', { numeric: true }) > 0 ? said : null
-      return json({ name: this.#name(), version: VERSION, latest, installer: this.env.INSTALLER ?? null, keys: this.#sql.exec('SELECT id, at, name FROM passes ORDER BY at DESC').toArray(), devices: this.#devices(me.device), families })
+      return json({ name: this.#name(), version: VERSION, latest, installer: this.env.INSTALLER ?? null, keys: this.#sql.exec('SELECT id, at, name FROM passes ORDER BY at DESC').toArray(), devices: this.#devices(me.device), families, coming: all.filter((f) => f.coming).map(({ id, child, at }) => ({ id, child, at })) })
     }
     if (route === 'POST /api/device') {
       const code = secret()
@@ -202,13 +204,34 @@ export class Practice extends DurableObject<PracticeEnv> {
       const girl = example ? false : typeof asked?.girl === 'boolean' ? asked.girl : null
       if (girl !== null) await family.speak(girl)
       if (example) await family.pretend('Papa', parents)
-      const row = { id, child, parents: JSON.stringify(parents), at: Date.now(), girl: girl === null ? null : Number(girl) }
+      const row = { id, child, parents: JSON.stringify(parents), at: Date.now(), girl: girl === null ? null : Number(girl), coming: null }
       this.#sql.exec('INSERT INTO families (id, child, parents, at, girl) VALUES (?, ?, ?, ?, ?)', row.id, row.child, row.parents, row.at, row.girl)
       return json({ id, links: await this.#links(row, origin, parents) })
     }
-    const [, id, link] = pathname.match(/^\/api\/families\/([\w-]{16})(\/link)?$/) ?? []
+    if (route === 'POST /api/families/import') {
+      const asked = await body(r), child = name(asked?.child), said = Array.isArray(asked?.parents) ? asked.parents : [], parents = said.map((p) => name(p)).filter((p) => p !== null), step = Number(asked?.step)
+      if (!Number.isInteger(step) || step < FIRST_STEP) return error(400, 'Ce fichier ne se lit pas')
+      if (step > STEPS.length) return error(409, 'Ce fichier vient d’une version plus récente. Mets d’abord ton app à jour')
+      if (!child || !parents.length || parents.length !== said.length || parents.length > 4 || new Set(parents.map((p) => p.toLowerCase())).size !== parents.length) return error(400, 'Ce fichier ne se lit pas')
+      if (parents.some((p) => p.toLowerCase() === this.#name().toLowerCase())) return error(400, 'Un parent porte le même nom que ton cabinet')
+      const id = b64(crypto.getRandomValues(new Uint8Array(12))), girl = typeof asked?.girl === 'boolean' ? asked.girl : null
+      // Listed first: whatever happens next, it can be erased.
+      this.#sql.exec('INSERT INTO families (id, child, parents, at, girl, coming) VALUES (?, ?, ?, ?, ?, 1)', id, child, JSON.stringify(parents), Date.now(), girl === null ? null : Number(girl))
+      const family = european(this.env.FAMILY, id, this.env)
+      await family.expect({ home: `/f/${id}/`, child, key: await this.#key(), practice: this.#name() }, step)
+      if (girl !== null) await family.speak(girl)
+      return json({ id })
+    }
+    const [, id, more] = pathname.match(/^\/api\/families\/([\w-]{16})(\/link|\/ready)?$/) ?? [], link = more === '/link'
     const row = id && this.#family(id)
     if (!row) return error(404, 'introuvable')
+    if (more === '/ready' && r.method === 'POST') {
+      const asked = await body(r), counts = asked?.counts
+      if (!row.coming || !counts || typeof counts !== 'object' || !await european(this.env.FAMILY, row.id, this.env).ready(counts as Record<string, unknown>, asked?.coach === this.#name())) return error(400, 'incomplet')
+      this.#sql.exec('UPDATE families SET coming = NULL WHERE id = ?', row.id)
+      return json({ links: await this.#links(row, origin, JSON.parse(row.parents) as string[]) })
+    }
+    if (more === '/ready' || (row.coming && r.method !== 'DELETE')) return error(404, 'introuvable')
     if (link && r.method === 'POST') {
       const person = (await body(r))?.person
       if (!(JSON.parse(row.parents) as string[]).includes(person as string)) return error(400, 'parent')
@@ -221,7 +244,7 @@ export class Practice extends DurableObject<PracticeEnv> {
       this.#sql.exec('UPDATE families SET girl = ? WHERE id = ?', Number(girl), row.id)
       return json({})
     }
-    if (!link && r.method === 'DELETE') {
+    if (!more && r.method === 'DELETE') {
       // Erased first: a family still listed can be erased again, a forgotten one could not.
       await european(this.env.FAMILY, row.id, this.env).erase()
       this.#sql.exec('DELETE FROM families WHERE id = ?', row.id)
