@@ -42,6 +42,11 @@ test('two screens side by side: what the parent notes is on hers, and nothing le
   await plan.getByRole('button', { name: 'Envoyer la consigne' }).click()
   await papa.getByText('Chanson, puis lumière éteinte').first().waitFor({ timeout: 2_000 })
   await shot(page, 'demo-echange')
+  // Nothing leaves it, so it does not offer to write to us either.
+  await papa.getByRole('button', { name: 'Réglages' }).click()
+  await papa.getByRole('heading', { name: 'Cet appareil' }).waitFor()
+  expect(await papa.getByText(/problème/i).count()).toBe(0)
+  await papa.getByRole('button', { name: 'Fermer' }).click()
   // Only files were asked for, and never the address of a server.
   expect([...asked].filter((a) => !a.startsWith('GET ') || a.includes('/api/'))).toEqual([])
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([0, 0, ''])

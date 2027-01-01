@@ -25,6 +25,7 @@ Pour travailler sur l'app sans Cloudflare, `bun run dev` la lance sur l'ordinate
 - Une famille d'exemple, inventée, permet de montrer l'app sans rien dévoiler.
 - La conseillère peut refaire un lien perdu, effacer une famille avec tout son journal, ouvrir l'app sur un autre appareil, et déconnecter d'un coup un téléphone perdu.
 - Une nouvelle version s'installe à la même adresse, sans perdre les journaux ni déconnecter personne. Si elle ne démarre pas, l'ancienne revient. L'app en annonce la nouveauté principale, et la page de mise à jour montre tout ce qui a changé depuis la version installée.
+- Un parent ou la conseillère écrit depuis l'app : un problème, une idée ou un avis. Le message arrive sur la page d'administration, sans rien du journal.
 
 ## Comment c'est fait
 
@@ -89,6 +90,16 @@ Un navigateur ne garde qu'une identité par famille. Quand la conseillère y ess
 ```bash
 bun scripts/licence.ts acces
 ```
+
+### Les messages reçus de l'app
+
+« Écrire un message » se trouve dans les réglages d'une famille et dans « Mon app » chez la conseillère. Le message suit ce chemin :
+
+1. L'app l'envoie à son propre serveur, qui ajoute le rôle de la personne et la version (`src/worker/letter.ts`).
+2. Ce serveur le passe à `rendormi.com/message`, avec la clé `LETTER_KEY` que l'installateur lui a donnée. Chaque mise à jour la change.
+3. Le site reconnaît l'app à cette clé, dont il garde seulement l'empreinte (`src/site/sales.ts`). Une app inconnue, ou dont la fiche est effacée, est refusée.
+
+`src/shared/letter.ts` liste tout ce qui part. N'y ajoutez rien qui vienne d'un journal : la page de confidentialité le promet. Une app envoie quarante messages par jour au plus, et chacun s'efface au bout d'un an.
 
 ## Paiement et licences
 

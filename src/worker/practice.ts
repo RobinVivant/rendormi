@@ -7,6 +7,7 @@ import { FRESH, proven, readPass, type Pass } from './pass.ts'
 import { sha256, shaped } from './store.ts'
 import type { Family } from './family.ts'
 import type { Here } from './storage.ts'
+import { passOn, type LetterEnv } from './letter.ts'
 
 /** The consultant's own session, on the whole address. A family's session never reaches this. */
 export const COACH = 'rendormi_cabinet'
@@ -14,7 +15,7 @@ const HOUR = 3600_000, DAY = 24 * HOUR
 
 /** `CLAIM`: the fingerprint of the link this installation or update gives. `INSTALLER`: where the next versions come from.
  * `ANYWHERE`: tests on this computer only, which has no countries. Never set by the installer, so a real one fails rather than keep a journal elsewhere. */
-export interface PracticeEnv { FAMILY: Objects<Family>; CLAIM?: string; PRACTICE?: string; INSTALLER?: string; ANYWHERE?: string }
+export interface PracticeEnv extends LetterEnv { FAMILY: Objects<Family>; CLAIM?: string; PRACTICE?: string; ANYWHERE?: string }
 
 /** A version, and what it brings in one line. */
 interface Latest { version: string; title: string }
@@ -147,6 +148,7 @@ export class Practice extends DurableObject<PracticeEnv> {
     const me = await this.owner(cookieOf(r, COACH))
     if (!me) return error(401, 'session')
 
+    if (route === 'POST /api/letter') return passOn(r, this.env, 'coach')
     if (route === 'GET /api/devices') return json({ devices: this.#devices(me.device) })
     if (route === 'GET /api/practice') {
       // The page says what it runs on. A device opened before we asked gets its name the next time it comes.

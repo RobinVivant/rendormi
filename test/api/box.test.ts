@@ -266,3 +266,29 @@ test('the site is asked for a new version once an hour, and a site that is down 
     expect([await latest(), asked]).toEqual([{ version: '99.0.0', title: 'Du neuf' }, 4])
   } finally { await own.stop(); await site.stop(true) }
 }, 40_000)
+
+test('a message is passed on with who writes it and the version, and nothing of the family', async () => {
+  let status = 200
+  const got: { key: string | null; body: Record<string, unknown> }[] = []
+  const site = Bun.serve({ port: 0, fetch: async (r) => { if (new URL(r.url).pathname !== '/message') return Response.json([]); got.push({ key: r.headers.get('authorization'), body: await r.json() as Record<string, unknown> }); return new Response('{}', { status }) } })
+  const own = await startBox({ INSTALLER: `http://localhost:${site.port}`, LETTER_KEY: 'la-cle' })
+  const tell = async (path: string, cookie: string, more: object = {}, at = own.origin) => (await fetch(at + path, { method: 'POST', headers: { cookie }, body: JSON.stringify({ id: crypto.randomUUID(), kind: 'probleme', text: 'Rien ne bouge.', email: null, device: 'iPhone', agent: 'Mozilla', trail: 'nuits', ...more }) })).status
+  try {
+    const { cookie } = await own.claim(), made = (await (await fetch(`${own.origin}/api/families`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ child: 'Zélie', girl: true, parents: ['Maximilien'] }) })).json()) as Links
+    const [at, token] = made.links[0]!.url.split('#k=') as [string, string], path = `${new URL(at).pathname}api/letter`, papa = `rendormi=${token}`
+    expect([await tell(path, papa, { by: 'coach', child: 'Zélie' }), await tell('/api/letter', cookie)]).toEqual([200, 200])
+    expect(got.map((g) => [g.key, g.body.by])).toEqual([['Bearer la-cle', 'parent'], ['Bearer la-cle', 'coach']])
+    for (const { body } of got) expect(Object.keys(body).sort()).toEqual(['agent', 'by', 'device', 'email', 'id', 'kind', 'text', 'trail', 'version'])
+    expect(JSON.stringify(got)).not.toMatch(new RegExp(`Zélie|Maximilien|${made.id}|${token}`))
+    // Nobody from outside, and not the shortcut, which only sets a mark.
+    const { code } = (await (await fetch(`${at}api/shortcut`, { method: 'POST', headers: { cookie: papa } })).json()) as { code: string }
+    expect([await tell(path, ''), await tell('/api/letter', ''), await tell(path, `rendormi=${code}`), await tell(path, papa, { text: '' })]).toEqual([401, 401, 401, 400])
+    expect(got.length).toBe(2)
+    status = 500
+    expect(await tell(path, papa)).toBe(502)
+    status = 404
+    expect(await tell(path, papa)).toBe(503)
+    // An app nobody installed has nobody to tell.
+    expect(await tell('/api/letter', coach, {}, box.origin)).toBe(503)
+  } finally { await own.stop(); await site.stop(true) }
+}, 40_000)

@@ -6,13 +6,18 @@ import type { Here } from '../worker/storage.ts'
 import { netOf, type Env } from './env.ts'
 import { newLicence, print } from './licence.ts'
 import { Unsure, paypal, type Paid } from './paypal.ts'
+import type { Told } from '../shared/letter.ts'
 
 interface Order { id: string; number: string; licence: string; price: string; at: number; paid: number | null; capture: string | null; email: string | null; net: string | null; back: number | null }
 interface Licence { hash: string; number: string; at: number; account: string | null; ended: number | null }
 
 /** A practice, as we know it: enough to help her and to warn her. `account`: the fingerprint of her Cloudflare account. */
-export interface Practice { name: string; email?: string; origin: string; version: string }
+export interface Practice { name: string; email?: string; origin: string; version: string; letterKey: string }
+/** What someone wrote to us, from an app. `number`: her licence. */
+interface Received extends Told { at: number; done: number | null; number: string | null; name: string | null; hers: string | null }
 const DAY = 24 * 3600_000
+/** What one app may send in a day, and how long it is kept. Both are told on the page about privacy. */
+const MANY = 40, KEPT = 365 * DAY
 
 /** What she reads when a licence does not open the door. */
 export const REFUSED = {
@@ -26,7 +31,7 @@ export const REFUSED = {
 export type Refused = keyof typeof REFUSED
 
 /**
- * Who bought what, and which practice runs where. Her card and her PayPal account stay with PayPal, where the invoice number leads. No family, ever.
+ * Who bought what, and which practice runs where. Her card and her PayPal account stay with PayPal, where the invoice number leads. Of a family, only what someone wrote to us themselves.
  * One licence opens one Cloudflare account, for good, updates included.
  */
 export class Sales extends DurableObject<Env> {
@@ -37,10 +42,11 @@ export class Sales extends DurableObject<Env> {
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, number TEXT NOT NULL UNIQUE, licence TEXT NOT NULL UNIQUE, price TEXT NOT NULL, at INTEGER NOT NULL, paid INTEGER, capture TEXT);
       CREATE TABLE IF NOT EXISTS licences (hash TEXT PRIMARY KEY, number TEXT NOT NULL, at INTEGER NOT NULL, account TEXT UNIQUE, ended INTEGER);
       CREATE TABLE IF NOT EXISTS practices (account TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, origin TEXT NOT NULL, version TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS letters (id TEXT PRIMARY KEY, account TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, by TEXT NOT NULL, text TEXT NOT NULL, email TEXT, version TEXT NOT NULL, device TEXT NOT NULL, agent TEXT NOT NULL, trail TEXT NOT NULL, done INTEGER);
       CREATE TABLE IF NOT EXISTS keys (id TEXT PRIMARY KEY, alg INTEGER NOT NULL, key TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS doors (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, until INTEGER NOT NULL);`)
-    const there = new Set(this.#sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('orders')").toArray().map((c) => c.name))
-    for (const [column, type] of [['email', 'TEXT'], ['net', 'TEXT'], ['back', 'INTEGER']]) if (!there.has(column!)) this.#sql.exec(`ALTER TABLE orders ADD COLUMN ${column} ${type}`)
+    for (const [table, column, type] of [['orders', 'email', 'TEXT'], ['orders', 'net', 'TEXT'], ['orders', 'back', 'INTEGER'], ['practices', 'letter_key', 'TEXT']])
+      if (!this.#sql.exec(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).toArray().length) this.#sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   }
   #licence(where: 'hash' | 'account', is: string) { return this.#sql.exec<Licence>(`SELECT * FROM licences WHERE ${where} = ?`, is).toArray()[0] }
   #order(where: 'id' | 'licence' | 'number', is: string) { return this.#sql.exec<Order>(`SELECT * FROM orders WHERE ${where} = ?`, is).toArray()[0] }
@@ -143,27 +149,44 @@ export class Sales extends DurableObject<Env> {
   }
 
   /** An app was put on an account, or brought to this version. What an update does not say stays as it was. */
-  async installed(id: string, { name, email, origin, version }: Practice): Promise<void> {
+  async installed(id: string, { name, email, origin, version, letterKey }: Practice): Promise<void> {
     const now = Date.now()
-    this.#sql.exec(`INSERT INTO practices (account, name, email, origin, version, first, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
-      ON CONFLICT (account) DO UPDATE SET name = ifnull(nullif(excluded.name, ''), name), email = ifnull(excluded.email, email), origin = excluded.origin, version = excluded.version, last = excluded.last`, print(id), name, email ?? null, origin, version, now)
+    this.#sql.exec(`INSERT INTO practices (account, name, email, origin, version, first, last, letter_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)
+      ON CONFLICT (account) DO UPDATE SET name = ifnull(nullif(excluded.name, ''), name), email = ifnull(excluded.email, email), origin = excluded.origin, version = excluded.version, last = excluded.last, letter_key = excluded.letter_key`, print(id), name, email ?? null, origin, version, now, print(letterKey))
+  }
+  /** Passed on by an app that shows its key. Answers what to say back: `unknown` for an app that is not in our book. */
+  async letter(key: string, told: Told): Promise<'kept' | 'unknown' | 'many'> {
+    const from = this.#sql.exec<{ account: string }>('SELECT account FROM practices WHERE letter_key = ?', print(key)).toArray()[0], now = Date.now()
+    if (!from) return 'unknown'
+    this.#sql.exec('DELETE FROM letters WHERE at < ?', now - KEPT)
+    if (this.#sql.exec<{ n: number }>('SELECT count(*) AS n FROM letters WHERE account = ? AND at > ? AND id <> ?', from.account, now - DAY, told.id).toArray()[0]!.n >= MANY) return 'many'
+    this.#sql.exec('INSERT OR IGNORE INTO letters (id, account, at, kind, by, text, email, version, device, agent, trail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', told.id, from.account, now, told.kind, told.by, told.text, told.email, told.version, told.device, told.agent, told.trail)
+    return 'kept'
+  }
+  /** Dealt with, to be looked at again, or gone. */
+  async sort(id: string, what: 'done' | 'open' | 'erase'): Promise<boolean> {
+    return (what === 'erase' ? this.#sql.exec('DELETE FROM letters WHERE id = ? RETURNING id', id) : this.#sql.exec('UPDATE letters SET done = ? WHERE id = ? RETURNING id', what === 'done' ? Date.now() : null, id)).toArray().length > 0
   }
   /** Everything we know, for the one who runs this. */
   async desk() {
+    this.#sql.exec('DELETE FROM letters WHERE at < ?', Date.now() - KEPT)
     const licences = this.#sql.exec<Licence & Partial<Practice> & { first: number | null; last: number | null }>(`SELECT l.number, l.at, l.account, l.ended, p.name, p.email, p.origin, p.version, p.first, p.last
       FROM licences l LEFT JOIN practices p ON p.account = l.account ORDER BY l.at DESC`).toArray()
     return {
       sale: this.env.SALE, version: VERSION,
       licences: licences.map(({ account, ...l }) => ({ ...l, installed: account !== null })),
       orders: this.#sql.exec<Order>('SELECT number, price, net, email, at, paid, capture, back FROM orders ORDER BY at DESC').toArray(),
+      letters: this.#sql.exec<Received & Record<string, string | number | null>>(`SELECT r.id, r.at, r.kind, r.by, r.text, r.email, r.version, r.device, r.agent, r.trail, r.done, l.number, p.name, p.email AS hers
+        FROM letters r LEFT JOIN practices p ON p.account = r.account LEFT JOIN licences l ON l.account = r.account ORDER BY r.at DESC LIMIT 500`).toArray(),
     }
   }
   /** Asks PayPal which sales were given back since. */
   async checked(): Promise<void> {
     for (const l of this.#sql.exec<Licence>('SELECT l.* FROM licences l JOIN orders o ON o.number = l.number WHERE l.ended IS NULL AND o.capture IS NOT NULL ORDER BY l.at DESC LIMIT 200').toArray()) await this.#refunded(l)
   }
-  /** She asks us to forget her. The sale itself stays: the law wants the accounts kept. */
+  /** She asks us to forget her, and what came from her app. The sale itself stays: the law wants the accounts kept. */
   async forget(number: string): Promise<boolean> {
+    this.#sql.exec('DELETE FROM letters WHERE account = (SELECT account FROM licences WHERE number = ?)', number)
     return this.#sql.exec('DELETE FROM practices WHERE account = (SELECT account FROM licences WHERE number = ?) RETURNING account', number).toArray().length > 0
   }
 

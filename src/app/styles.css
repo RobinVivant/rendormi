@@ -154,7 +154,7 @@ dialog::backdrop { background: color-mix(in srgb, var(--page) 86%, transparent);
 .sheet .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-left: 4px; } .sheet .head h2 { font-size: 22px; }
 /* One rhythm for every form, whatever follows what: 16px between two blocks, 8px under a heading. */
 .sheet form > * { margin-block: 0; } .sheet form > * + * { margin-top: 16px; }
-.sheet form > :is(h3, .error) { margin-left: 4px; } .sheet form > h3 + * { margin-top: 8px; } .sheet-in > .hint + form { margin-top: 14px; }
+.sheet form > :is(h3, .error) { margin-left: 4px; } .sheet form > h3 + * { margin-top: 8px; } .sheet-in > .hint + form { margin-top: 14px; } .sheet-in > p + form > .seg { margin: 16px 0 14px; }
 /* The last gesture stays in sight, with what went wrong: under a long form, a dark choice was taken for it. */
 .sheet:has(.foot) { scroll-padding-bottom: 96px; }
 .sheet .foot { position: sticky; bottom: 0; z-index: 1; display: grid; gap: 10px; margin: 18px -16px calc(-20px - env(safe-area-inset-bottom)); padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -10px 24px -18px #000a; }
@@ -354,7 +354,7 @@ a.pill { display: inline-flex; align-items: center; color: inherit; text-decorat
 .family.ask { order: 0; } .family.ask .hint, .family.ask summary { color: var(--tint-ink); } .family .news { font-weight: 500; } .family:is(.ask, .fresh) .news { font-weight: 680; }
 .family summary, .about summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 600; font-size: 15px; color: var(--ink2); list-style: none; } .family details { margin: 0; padding: 0 18px 4px; } .family summary span { flex: 1; min-width: 0; } .family summary small { font-size: 14px; font-weight: 500; margin-right: 8px; } .family details[open] { padding-bottom: 16px; }
 .family summary::after, .about summary::after { content: "+" / ""; font-size: 20px; font-weight: 500; } :is(.family details, .about)[open] > summary::after { content: "–" / ""; }
-.about { padding-block: 4px; } .about .hint a { color: inherit; } .about .pill { margin-top: 10px; } .about[open] { padding-bottom: 18px; } .about code, .links code { display: block; padding: 10px 12px; margin: 8px 0; border-radius: 12px; user-select: all; }
+.about { padding-block: 4px; } .about .hint a { color: inherit; } .about .pill { margin-top: 10px; } .about > section + .hint { margin-top: 16px; } .about[open] { padding-bottom: 18px; } .about code, .links code { display: block; padding: 10px 12px; margin: 8px 0; border-radius: 12px; user-select: all; }
 .link-of { margin-top: 18px; } .link-of h3 { margin: 0; color: var(--ink); font-size: 16px; } .links .act, .about .act { min-height: 44px; padding: 0 20px; font-size: 15px; } .links > .pill.wide { margin-top: 20px; }
 .practice .adders { display: grid; } .practice .adders > .pill.wide { background: var(--bg); box-shadow: var(--shade); } .practice .adders .pill { min-height: 54px; } .practice .adders .error { flex-basis: 100%; }
 /* her key and her devices */
