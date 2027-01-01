@@ -84,7 +84,8 @@ export type { EntryInput }
 
 /** `at` is when the parent acted, which can be long before the server hears of it. */
 export type Op = { id: string; at: number } & (
-  | { type: 'tap'; action: TapAction }
+  /** `as`: which sleep « down » starts, when the parent said it. Otherwise the hour decides. */
+  | { type: 'tap'; action: TapAction; as?: 'nuit' | 'sieste' }
   | { type: 'entry.put'; entry: EntryInput }
   | { type: 'entry.patch'; entryId: string; kind: EntryKind; set: Patch }
   | { type: 'entry.delete'; entryId: string }

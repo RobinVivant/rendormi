@@ -106,7 +106,7 @@ test('a night read again is told to the consultant alone, and what she decides t
   await ops('Coach', a, b)
   await arrived(2)
   await ops('Coach', op({ type: 'cue.put', cueId: crypto.randomUUID(), planId: a.plan.id, text: 'Volets fermés' }))
-  expect(await arrived(2)).toEqual(both('Phrase pour la nuit | Coach : Volets fermés'))
+  expect(await arrived(2)).toEqual(both('Phrase de la nuit | Coach : Volets fermés'))
   await ops('Coach', ...[a, b].map((p) => op({ type: 'plan.mark', planId: p.plan.id, done: true })))
   expect(await arrived(2)).toEqual(both('2 consignes terminées | Coach : Volets fermés'))
   await ops('Coach', op({ type: 'plan.mark', planId: a.plan.id, done: false }), op({ type: 'cue.clear' }))

@@ -119,6 +119,7 @@ test('several plans are finished in one go, kept with their history, and taken u
   // Kept up to a date, then talked about.
   await sheet.getByRole('button', { name: 'Modifier' }).click()
   const form = page.getByRole('dialog', { name: 'Modifier la consigne' })
+  await form.getByRole('button', { name: 'Fixer un bilan' }).click()
   await form.getByLabel('Bilan le (facultatif)').fill(addDays(today, 5))
   await form.getByRole('button', { name: 'Enregistrer' }).click()
   await sheet.getByText(/^Jusqu’au .+, puis bilan$/).waitFor()
@@ -196,9 +197,11 @@ test('new answers come first and in full, on a phone and on a computer', async (
     }
   }
   for (const [{ page }, where] of [[phoneOf, '.grown'], [desk, '.t-consigne']] as const) {
-    await page.getByText('Papa a répondu à 2 consignes.').waitFor()
-    await page.getByRole('button', { name: 'Lire', exact: true }).click()
-    await page.getByText('Papa a répondu à 2 consignes.').waitFor({ state: 'detached' })
+    // On a computer the answers are on the board already: nothing announces them.
+    if (page === phoneOf.page) {
+      await page.getByText('Papa a répondu à 2 consignes.').waitFor()
+      await page.getByRole('button', { name: 'Lire', exact: true }).click()
+    }
     await page.locator(where).getByRole('heading', { name: 'Nouvelles réponses' }).waitFor()
     await fully(page, where)
     await shot(page, where === '.grown' ? '24-reponses' : '24-reponses-ordinateur')
@@ -213,8 +216,8 @@ test('new answers come first and in full, on a phone and on a computer', async (
   // A single one opens where it was given, and shows at once, however long the plan.
   await ops('Papa', noon + 1000, { type: 'reply.put', planId: ids[1], replyId: 'rep-2', text: 'Une chose encore.' })
   for (const { page } of [phoneOf, desk]) {
-    await page.getByText('Papa a répondu à une consigne.').waitFor()
-    await page.getByRole('button', { name: 'Lire', exact: true }).click()
+    if (page === desk.page) await page.locator('.t-consigne .answer', { hasText: 'Une chose encore.' }).click()
+    else { await page.getByText('Papa a répondu à une consigne.').waitFor(); await page.getByRole('button', { name: 'Lire', exact: true }).click() }
     const said = page.getByRole('dialog', { name: 'Consigne', exact: true }).locator('.replies').getByText('Une chose encore.')
     await said.waitFor()
     const box = (await said.boundingBox())!
@@ -224,7 +227,8 @@ test('new answers come first and in full, on a phone and on a computer', async (
   await ops('Papa', noon + 2000, { type: 'reply.put', planId: ids[0], replyId: 'rep-3', text: 'Et le soir aussi.' })
   await ops('Papa', noon + 3000, plan(ids[0]!, addDays(today, -1), `1. ${long} Et le soir.`))
   await desk.page.getByRole('dialog', { name: 'Consigne', exact: true }).getByRole('button', { name: 'Fermer' }).click()
-  await desk.page.getByText('Papa a répondu à une consigne.').waitFor()
+  await desk.page.locator('.t-consigne .answer', { hasText: 'Et le soir aussi.' }).waitFor()
+  expect(await desk.page.locator('.notice').count()).toBe(0)
   // For the parents, what she changed comes first too, even in a plan that started before the others.
   const papa = await open('Papa', '12:20')
   await papa.page.locator('.notice').getByRole('button', { name: 'Lire', exact: true }).click()
@@ -249,7 +253,7 @@ test('a question asked from a waking stays with it, and is answered from the mor
   await coach.page.getByRole('button', { name: 'Poser une question sur le réveil de 01:25' }).click()
   const form = coach.page.getByRole('dialog', { name: 'Réveil de 01:25' })
   await form.getByLabel('Ta question').fill('Rendormi comment ?')
-  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  await form.getByRole('button', { name: 'Envoyer la question' }).click()
   await coach.page.locator('.detail .asked-here').getByText('Pas encore de réponse').waitFor()
   await until((s) => s.plans.some((p) => p.about === `demo-${Y}-wake0`))
 

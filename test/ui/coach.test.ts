@@ -84,7 +84,7 @@ test('the consultant adds a plan without looking for the button, even under a lo
   }
   const write = async (words: string) => {
     await form.getByLabel('Ce qui change').fill(words)
-    await form.getByRole('button', { name: 'Enregistrer' }).click()
+    await form.getByRole('button', { name: 'Envoyer la consigne' }).click()
     await form.waitFor({ state: 'detached' })
   }
 

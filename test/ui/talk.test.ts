@@ -63,7 +63,7 @@ test('a question leaves the comparison alone, and a plan can become one', async 
   const form = page.getByRole('dialog', { name: 'Nouvelle question' })
   expect(await form.locator('input[type=date]').count()).toBe(0)
   await form.getByLabel('Ta question').fill(text)
-  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  await form.getByRole('button', { name: 'Envoyer la question' }).click()
   await face.getByText('Une question attend sa réponse').waitFor()
   expect(await face.locator('.plan-text').innerText()).toBe('Volets fermés')
   await page.getByRole('button', { name: 'Ouvrir Consigne' }).click()
@@ -71,7 +71,7 @@ test('a question leaves the comparison alone, and a plan can become one', async 
   const titles = () => plans.locator('h2').allInnerTexts()
   await plans.getByText('Depuis le').first().waitFor()
   expect(await plans.locator('.hint').first().innerText()).toContain('Volets fermés')
-  expect(await titles()).toEqual(['Nouvelle réponse', 'Questions en attente', 'La phrase de la nuit', 'En ce moment', 'Avant et depuis la dernière consigne', 'Questions', 'Ce qu’il faut noter'])
+  expect(await titles()).toEqual(['Nouvelle réponse', 'Questions en attente', 'En ce moment', 'La phrase de la nuit', 'Avant et depuis la dernière consigne', 'Questions', 'Ce qu’il faut noter'])
   await shot(page, '14-questions')
   // A plan that was a question all along is filed again, without a new version.
   await plans.locator('.plans button').filter({ hasText: 'Volets fermés' }).click()
@@ -248,7 +248,7 @@ test('a plan and an answer can be spoken, and the consultant hears what was said
   const form = page.getByRole('dialog', { name: 'Nouvelle consigne' })
   await say(form)
   await form.getByRole('button', { name: 'Terminer' }).click()
-  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  await form.getByRole('button', { name: 'Envoyer la consigne' }).click()
   let s = await until((x) => x.plans.some((p) => x.voices.some((v) => v.about === p.id)))
   const plan = s.plans.find((p) => s.voices.some((v) => v.about === p.id))!
   expect(plan.text).toBe('Note vocale')

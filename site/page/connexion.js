@@ -26,8 +26,8 @@ if (place && code) {
     el('ici').href = known
     el('ici').textContent = `Ouvrir ${kept.get('nom') ?? 'mon app'}`
     el('entre').className = 'other'
-    el('entre').textContent = 'Ouvrir une autre app'
-    el('lead').textContent = 'Votre app est déjà connue de ce navigateur.'
+    el('entre').textContent = 'Me connecter avec ma clé'
+    el('lead').textContent = 'Ce navigateur connaît votre app. Si elle ne s’ouvre pas directement, votre clé l’ouvrira.'
   }
   if (!able) { el('entre').hidden = true; el('lead').textContent = 'Ce navigateur ne sait pas utiliser votre clé. Essayez depuis votre téléphone, ou choisissez ci-dessous.' }
   el('entre').addEventListener('click', async () => {
@@ -35,7 +35,7 @@ if (place && code) {
     el('error').textContent = ''
     const come = await use().catch(() => null), to = come && (come.place === DESK ? `${location.origin}/admin` : originOf(come.place))
     el('entre').disabled = false
-    if (!to) { el('error').textContent = 'Aucune clé n’a répondu ici. Regardez ci-dessous, il y a toujours un chemin.'; return }
+    if (!to) { el('error').textContent = 'Cet appareil n’a pas trouvé votre clé. Regardez ci-dessous, il y a toujours un chemin.'; return }
     if (come.place !== DESK) { if (kept.get('adresse') !== to) kept.set('nom'); kept.set('adresse', to) }
     location.href = `${to}${come.place === DESK ? '' : '/'}#a=${come.proof}`
   })

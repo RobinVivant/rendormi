@@ -39,7 +39,7 @@ test('two screens side by side: what the parent notes is on hers, and nothing le
   await coach.getByRole('button', { name: 'Ajouter une consigne' }).click()
   const plan = coach.getByRole('dialog', { name: 'Nouvelle consigne' })
   await plan.locator('textarea').fill('Chanson, puis lumière éteinte')
-  await plan.getByRole('button', { name: 'Enregistrer' }).click()
+  await plan.getByRole('button', { name: 'Envoyer la consigne' }).click()
   await papa.getByText('Chanson, puis lumière éteinte').first().waitFor({ timeout: 2_000 })
   await shot(page, 'demo-echange')
   // Only files were asked for, and never the address of a server.
@@ -48,6 +48,22 @@ test('two screens side by side: what the parent notes is on hers, and nothing le
   expect(errors).toEqual([])
   await close()
 }, 40_000)
+
+test('on a laptop, her side is a whole computer drawn smaller, not a narrow one', async () => {
+  const { page, coach, errors, close } = await visit(chrome, { viewport: { width: 1280, height: 800 } })
+  await coach.locator('.board.for-coach').waitFor()
+  const seen = await page.locator('iframe[name=cabinet]').evaluate((f: HTMLIFrameElement) => ({ inside: f.contentWindow!.innerWidth, drawn: f.getBoundingClientRect().width }))
+  // The border of the frame takes two pixels of the 1040.
+  expect(seen.inside).toBe(1038)
+  expect(seen.drawn).toBeLessThan(1040)
+  // Nothing of it lies under the phone or out of the page.
+  const [her, his] = await page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => { const { left, right, bottom } = f.getBoundingClientRect(); return { left, right, bottom } }))
+  expect(her!.right).toBeLessThan(his!.left)
+  expect(her!.bottom).toBeLessThanOrEqual(800)
+  await shot(page, 'demo-portable')
+  expect(errors).toEqual([])
+  await close()
+}, 20_000)
 
 test('on a tall window, a phone and a computer keep their real size', async () => {
   const { page, errors, close } = await visit(chrome, { viewport: { width: 2560, height: 1300 } })

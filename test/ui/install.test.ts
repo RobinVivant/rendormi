@@ -140,6 +140,9 @@ test('she buys first: the licence is shown once more each time, and installing i
   expect(await page.locator('#mine-code').innerText()).toMatch(/^RDM-([0-9A-Z]{5}-){4}[0-9A-Z]{5}$/)
   expect(page.url()).toBe(`${shop.origin}/`)
   await shot(page, 'site-licence')
+  // Kept as a file too: it is sent nowhere, and this page shows it on this browser only.
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Enregistrer dans un fichier' }).click()])
+  expect(await Bun.file(await file.path()).text()).toContain(await page.locator('#mine-code').innerText())
   await page.reload()
   await page.getByRole('heading', { name: 'Votre licence' }).waitFor()
   expect(await page.getByLabel('Votre nom, comme les parents le liront').inputValue()).toBe('Camille')
@@ -149,6 +152,15 @@ test('she buys first: the licence is shown once more each time, and installing i
   await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
   await page.getByRole('heading', { name: 'C’est prêt.' }).waitFor({ timeout: 15_000 })
   expect(await page.locator('#keep-box').isVisible()).toBe(false)
+  // Her app opened beside it with the link that serves once: no key can be made here any more, and the button leads to her app all the same.
+  await page.getByRole('button', { name: 'Créer ma clé' }).waitFor()
+  await context.route('https://rendormi.*.workers.dev/**', (r) => r.fulfill({ contentType: 'text/html', body: 'Son app' }))
+  const later = page.getByRole('link', { name: 'Plus tard, ouvrir mon app' }), once = (await later.getAttribute('href'))!
+  const [app] = await Promise.all([context.waitForEvent('page'), later.click()])
+  await app.waitForURL(once)
+  await app.close()
+  await page.getByText('Elle vous proposera de créer votre clé').waitFor()
+  expect([await page.locator('#pass-box').isVisible(), await page.getByRole('link', { name: 'Ouvrir mon app' }).getAttribute('href')]).toEqual([false, new URL(once).origin])
   // Back on the first page: she has her app, so nothing offers to install it. Known by this browser, or by the licence alone.
   for (const forgets of [[], ['rendormi.adresse', 'rendormi.nom']]) {
     await page.evaluate((keys) => { for (const k of keys) localStorage.removeItem(k) }, forgets)

@@ -59,6 +59,9 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
   if (route === 'GET /api/state') {
     const state = await snapshot(env.DB, cookieToken(r), searchParams.get('v'), now)
     if (!state) return error(401, 'session')
+    // She is reading this on one of her devices: her others stop calling it new. Kept to the minute, and told to nobody.
+    if (searchParams.has('vu') && (state === 'same' ? searchParams.get('v')!.endsWith('.coach') : state.me.role === 'coach'))
+      await env.DB.batch([env.DB.prepare("INSERT INTO about (k, v) VALUES ('seen', ?1) ON CONFLICT (k) DO UPDATE SET v = ?1 WHERE ?1 - CAST(v AS INTEGER) > 60000").bind(String(now))])
     return state === 'same' ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : json({ ...state, child: env.CHILD })
   }
   if (route === 'POST /api/ops') {
@@ -124,6 +127,9 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
   return error(404, 'introuvable')
 }
 
+/** `seen`: when she last read it, on any of her devices. `asks`: the parents' questions she has not answered. `said`: the last thing a parent told her. */
+export interface Glance { last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null }
+
 /** One family: its own database, kept in the European Union, that no other family's request can reach. */
 export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string }> {
   #db = database(this.ctx.storage)
@@ -162,13 +168,20 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string }> {
   async leave(device: string, others: boolean): Promise<void> {
     if (this.#open) await this.#db.batch([this.#db.prepare(`DELETE FROM access WHERE role = 'coach' AND device ${others ? '<>' : '='} ?`).bind(device)])
   }
-  /** What her first page says of it: when someone last wrote, and whether last night was read again. */
-  async glance(): Promise<{ last: number | null; night: boolean }> {
-    if (!this.#open) return { last: null, night: false }
-    const [last, night] = await this.#db.batch([
-      this.#db.prepare("SELECT max(ops.applied_at) AS at FROM ops"),
-      this.#db.prepare('SELECT 1 FROM days WHERE date = ? AND night IS NOT NULL').bind(dateOf(Date.now() - 24 * 3600_000))])
-    return { last: (last!.results[0] as { at: number | null }).at, night: night!.results.length > 0 }
+  /** What her first page says of it: when someone last wrote, whether last night was read again, and what waits for her. */
+  async glance(): Promise<Glance> {
+    if (!this.#open) return { last: null, night: false, seen: 0, asks: 0, asker: null, said: null }
+    const parents = "(SELECT person FROM access WHERE role = 'parent')"
+    const rows = await this.#db.batch([
+      this.#db.prepare('SELECT max(ops.applied_at) AS at FROM ops'),
+      this.#db.prepare('SELECT 1 AS n FROM days WHERE date = ? AND night IS NOT NULL').bind(dateOf(Date.now() - 24 * 3600_000)),
+      this.#db.prepare("SELECT v FROM about WHERE k = 'seen'"),
+      this.#db.prepare(`SELECT count(*) AS n, min(author) AS asker FROM plans WHERE asks = 1 AND deleted_at IS NULL AND done_at IS NULL AND author IN ${parents}
+        AND NOT EXISTS (SELECT 1 FROM replies WHERE plan_id = plans.id AND deleted_at IS NULL AND replies.author NOT IN ${parents})`),
+      this.#db.prepare(`SELECT author, at, 'reply' AS kind FROM replies WHERE deleted_at IS NULL AND author IN ${parents}
+        UNION ALL SELECT author, added_at, 'voice' FROM voices WHERE deleted_at IS NULL AND about IS NULL AND author IN ${parents} ORDER BY at DESC LIMIT 1`)])
+    const [last, night, seen, asked, said] = rows.map((r) => r.results[0]) as [{ at: number | null }, object | undefined, { v: string } | undefined, { n: number; asker: string | null }, Glance['said'] | undefined]
+    return { last: last.at, night: Boolean(night), seen: Number(seen?.v ?? 0), asks: asked.n, asker: asked.asker, said: said ?? null }
   }
   /** An invented fortnight, to show the app without showing anyone's child. */
   async pretend(person: string): Promise<void> {

@@ -64,7 +64,7 @@ test('she makes her key from her app, and rendormi.com opens it on another devic
   await two.page.goto(site.origin)
   await two.page.getByRole('link', { name: 'Se connecter' }).click()
   await two.page.getByRole('button', { name: 'Se connecter' }).click()
-  await two.page.getByText('Aucune clé n’a répondu ici').waitFor()
+  await two.page.getByText('Cet appareil n’a pas trouvé votre clé').waitFor()
   await shot(two.page, 'acces-connexion')
   await two.carry(await one.keys())
   let proof = ''

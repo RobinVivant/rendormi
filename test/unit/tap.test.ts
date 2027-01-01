@@ -62,6 +62,11 @@ test('a nap opens and closes in the day', () => {
   expect(applyChanges(one, b.changes, at('15:10'))).toMatchObject([{ id: 'x', end: at('15:10') }])
 })
 
+test('which sleep it is comes from the parent when they said it, and from the hour otherwise', () => {
+  const type = (h: string, as?: 'nuit' | 'sieste') => (applyTap([], 'down', instant(N, h), 'x', 'A', as).changes[0] as { entry: Entry }).entry.data
+  expect([type('17:30'), type('17:30', 'nuit'), type('19:00'), type('19:00', 'sieste')]).toMatchObject([{ type: 'sieste' }, { type: 'nuit' }, { type: 'nuit' }, { type: 'sieste' }])
+})
+
 test('forgotten bedtime: a press at 3 am is a waking, not a bedtime', () => {
   const { night } = run([['toggle', '03:00'], ['toggle', '03:20']])
   expect(night.asleepAt).toBeNull()

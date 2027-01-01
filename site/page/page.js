@@ -54,6 +54,12 @@ function access(link, name) {
     if (pass) location.href = `${link}&p=${pass}`
     else el('pass-error').textContent = 'Rien n’a été créé. Réessayez, ou ouvrez votre app : elle vous le proposera.'
   }
+  // The link opens once: a key made here after it would be known to her device and refused by her app.
+  el('open').addEventListener('click', () => {
+    el('pass-box').hidden = true
+    el('done-lead').textContent = 'Votre app s’est ouverte à côté. Elle vous proposera de créer votre clé.'
+    setTimeout(() => { el('open').href = origin; el('open').className = 'go'; el('open').textContent = 'Ouvrir mon app' })
+  }, { once: true })
 }
 
 function finish(job, { link, trial, keep, until, updated, practice }) {
@@ -110,6 +116,7 @@ function offer(typing = false) {
   if (home) { el('chez-moi').href = home.origin; el('chez-moi').textContent = 'Mon app' }
   el('mine').hidden = !mine || Boolean(origin) || typing || here
   for (const code of document.querySelectorAll('.mine code')) code.textContent = mine ?? ''
+  if (mine) el('mine-file').href = URL.createObjectURL(new Blob([`Ma licence Rendormi\n\n${mine}\n\nElle installe l’app sur un seul compte Cloudflare, depuis https://rendormi.com\n`], { type: 'text/plain;charset=utf-8' }))
   el('licence-field').hidden = !typing
   el('licence').required = typing
   el('own').hidden = !ready
@@ -129,7 +136,7 @@ function offer(typing = false) {
   el('try').className = !ready && sale === 'fermée' ? 'go' : 'other'
   el('keep-buy').hidden = sale === 'fermée' || Boolean(mine)
   el('own-note').textContent = !ready ? sale === 'fermée' ? `Les ventes ouvrent bientôt.${trial ? ' L’essai, lui, marche déjà.' : ''}` : 'Une seule fois, sans abonnement, mises à jour comprises. Vous payez sur la page de PayPal.'
-    : account ? 'Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». L’autorisation est rendue dès que c’est fini.'
+    : account ? 'Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». S’il faut d’abord confirmer votre e-mail, faites-le, puis revenez ici. L’autorisation est rendue dès que c’est fini.'
     : 'Pas encore ouvert : il faut d’abord enregistrer cette page auprès de Cloudflare.'
 }
 for (const id of ['have', 'chez-autre']) el(id).addEventListener('click', () => { offer(true); el('licence').focus() })

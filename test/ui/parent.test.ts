@@ -5,7 +5,8 @@ import type { Snapshot } from '../../src/shared/types.ts'
 import { startServer } from '../server.ts'
 import { closeBrowser, phone, shot } from '../phone.ts'
 
-const lastNight = addDays(dateOf(Date.now()), -1)
+/** The last one that is over, even when these tests run in the small hours: the server lets nothing be written in the future. */
+const lastNight = addDays(dateOf(Date.now() - 8 * 3600e3), -1)
 let live: Awaited<ReturnType<typeof startServer>>
 beforeAll(async () => { live = await startServer({ Papa: 'parent', Maman: 'parent', Provisoire: 'parent' }) }, 60_000)
 afterAll(async () => { await closeBrowser(); await live.stop() })
@@ -16,10 +17,10 @@ test('a whole night on an iPhone, network loss included', async () => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await at('19:40')
   await page.goto(`${live.url}/#k=${live.tokens.Papa}`)
-  await button('Il s’endort').waitFor()
+  await button('Il s’endort pour la nuit').waitFor()
   expect(page.url()).toBe(`${live.url}/`)
   await shot(page, '1-soir')
-  await button('Il s’endort').click()
+  await button('Il s’endort pour la nuit').click()
   await page.getByText('La nuit est en cours').waitFor()
 
   await at('00:40'); await button('Réveillé').click()
@@ -306,7 +307,7 @@ test('the night screen opening under the finger notes no waking, and the board s
   const says = async () => [await page.locator('.now-tile .say').innerText(), await page.locator('.t-fil .now b').innerText()]
   await at('19:02', 43)
   await page.goto(`${live.url}/#k=${live.tokens.Maman}`)
-  const box = (await button('Il s’endort').boundingBox())!, spot = [box.x + box.width / 2, box.y + box.height / 2] as const
+  const box = (await button('Il s’endort pour la nuit').boundingBox())!, spot = [box.x + box.width / 2, box.y + box.height / 2] as const
   await page.mouse.click(...spot)
   await page.getByText('La nuit est en cours').waitFor()
   await at('19:02', 46)
@@ -390,7 +391,7 @@ test('taking back « Levé » keeps the night, and deleting the night asks first
   }
   await at('19:30')
   await page.goto(`${live.url}/#k=${live.tokens.Papa}`)
-  await button('Il s’endort').click()
+  await button('Il s’endort pour la nuit').click()
   await page.getByText('La nuit est en cours').waitFor()
   await at('07:11'); await page.reload()
   await button('Levé pour la journée').click()
@@ -447,7 +448,7 @@ test('« Lait » asks how much, and that bottle counts once with the others', as
   }
   await at('20:10')
   await page.goto(`${live.url}/#k=${live.tokens.Papa}`)
-  await button('Il s’endort').click()
+  await button('Il s’endort pour la nuit').click()
   await page.getByText('La nuit est en cours').waitFor()
   await at('20:16')
   await button('Voir la journée').click()
@@ -553,7 +554,7 @@ test('the milk of a nap and of a bedtime told in the morning, gone with the slee
 
   await page.clock.setFixedTime(inNight(day, '20:10'))
   await page.reload()
-  await button('Il s’endort').click()
+  await button('Il s’endort pour la nuit').click()
   await page.getByText('La nuit est en cours').waitFor()
   await page.clock.setFixedTime(instant(next, '07:00')); await page.reload()
   await button('Levé pour la journée').click()

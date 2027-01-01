@@ -133,7 +133,7 @@ export function MyKey({ site, keys, made, now, onMake, onSeen, onChange }: { sit
     <section class="tile key ask" role="status">
       <header class="head"><h2>Ta clé est prête</h2></header>
       <p>La prochaine fois, ici ou sur un autre appareil :</p>
-      <ol class="steps"><li>Va sur <b>{host}</b>.</li><li>Touche <b>Se connecter</b>.</li><li>Montre ton visage ou ton empreinte.</li></ol>
+      <ol class="steps"><li>Va sur <b>{host}</b>.</li><li>Touche <b>Se connecter</b>.</li><li>Montre ton visage ou ton empreinte, ou tape le code de ton appareil.</li></ol>
       <button type="button" class="act" onClick={onSeen}>J’ai compris</button>
     </section>
   )

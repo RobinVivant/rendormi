@@ -36,8 +36,10 @@ export function useBusy(): boolean {
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
   const ref = useModal()
+  /** With a keyboard, Safari leaves a field half under the bar of the form. Never on a press: what moves under a finger is missed. */
+  const clear = (e: FocusEvent) => { const at = e.target as Element; if (at !== ref.current && at.matches(':focus-visible') && !at.closest('.foot') && ref.current!.querySelector('.foot')) at.scrollIntoView({ block: 'nearest' }) }
   return (
-    <dialog ref={ref} tabIndex={-1} class="sheet" aria-label={title} onCancel={(e) => { e.preventDefault(); e.stopPropagation(); onClose() }}
+    <dialog ref={ref} tabIndex={-1} class="sheet" aria-label={title} onFocusIn={clear} onCancel={(e) => { e.preventDefault(); e.stopPropagation(); onClose() }}
       onClick={(e) => { e.stopPropagation(); if (e.target === ref.current) onClose() }}>
       <div class="sheet-in">
         <header class="head"><h2>{title}</h2><button type="button" class="round" aria-label="Fermer" onClick={onClose}><Close /></button></header>
@@ -119,6 +121,19 @@ export function Kept({ label, value, rows, most = 2000, placeholder, focus, onCo
     <label class="field wide"><span>{label}</span>
       {rows ? <textarea ref={field} rows={rows} maxLength={most} {...props} /> : <input type="text" inputMode="numeric" autocomplete="off" {...props} />}</label>
   )
+}
+
+/** Room for the board to show the nights and the thread in full. */
+export const WIDE = '(min-width: 1000px)'
+export function useScreen(is: string) {
+  const q = matchMedia(is)
+  const [wide, set] = useState(q.matches)
+  useEffect(() => {
+    const f = () => set(q.matches)
+    q.addEventListener('change', f)
+    return () => q.removeEventListener('change', f)
+  }, [])
+  return wide
 }
 
 /** Read again at every drawing: a press must never look like it lies in the future of the screen. */

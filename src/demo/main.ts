@@ -16,6 +16,17 @@ function shelf(): object {
   return Object.create(face) as object
 }
 
+/** Her board needs this much to look as it does on a computer. With a little less, it is drawn at that width and made smaller. */
+const COMPUTER = 1040
+function fit() {
+  const f = frames.cabinet
+  f.removeAttribute('style')
+  const { width, height } = f.getBoundingClientRect(), k = width / COMPUTER
+  if (!matchMedia('(min-width: 60rem)').matches || k >= 1 || k < 0.75) return
+  Object.assign(f.style, { flex: 'none', width: `${COMPUTER}px`, height: `${height / k}px`, maxHeight: 'none', marginRight: `${width - COMPUTER}px`, marginBottom: `${height - height / k}px`, transform: `scale(${k})`, transformOrigin: '0 0' })
+}
+addEventListener('resize', fit)
+
 /** On a phone, one side at a time. */
 function turn(side: Side) {
   document.body.dataset.side = side
@@ -50,6 +61,7 @@ el('again').addEventListener('click', () => location.reload())
 // Light or dark, said by `theme.js`: both screens follow.
 addEventListener('theme', () => { for (const f of Object.values(frames)) f.contentWindow?.dispatchEvent(new Event('theme')) })
 turn('cabinet')
+fit()
 // Opened inside itself, by a way out of the app that nothing foresaw.
 if (parent !== window) location.replace('/cabinet')
 else start().catch((e: unknown) => { console.error(e); document.body.dataset.state = 'failed' })

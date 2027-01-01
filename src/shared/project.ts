@@ -28,7 +28,7 @@ export function project(base: Snapshot, queue: Op[]): Snapshot {
   /** The words on the night screen stop there: all of them, or only those of a plan that no longer says them. */
   const hush = (at: number, planId?: string) => { cues = cues.map((c) => c.until === null && (!planId || c.planId === planId) ? { ...c, until: Math.max(c.at, at) } : c) }
   for (const op of queue) {
-    if (op.type === 'tap') entries = applyChanges(entries, applyTap(entries, op.action, op.at, op.id, author).changes, op.at)
+    if (op.type === 'tap') entries = applyChanges(entries, applyTap(entries, op.action, op.at, op.id, author, op.as).changes, op.at)
     else if (op.type === 'entry.put') entries = upsert(entries, { ...op.entry, author, updatedAt: op.at } as Entry)
     else if (op.type === 'entry.patch') {
       const current = entries.find((e) => e.id === op.entryId)

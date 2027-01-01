@@ -8,7 +8,7 @@ Transformers.js         licence Apache 2.0    https://github.com/huggingface/tra
 ONNX Runtime Web        licence MIT           https://github.com/microsoft/onnxruntime
 SQLite dans le navigateur, sql.js, pour la démonstration : licence MIT, https://github.com/sql-js/sql.js
 
-SUR LE SITE
+DANS L’APP ET SUR LE SITE, là où l’appareil n’a pas de lettres rondes
 Nunito, de The Nunito Project Authors, licence SIL Open Font 1.1
   https://github.com/googlefonts/nunito
   La licence : https://openfontlicense.org

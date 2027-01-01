@@ -4,7 +4,7 @@ import {
   AMOUNTS, MEALS, MOODS, SETTLES, SPOKEN, TAGS,
   type Amount, type Entry, type EntryInput, type EntryKind, type FoodEntry, type Meal, type Mood, type Settle, type Tag,
 } from '../shared/types.ts'
-import { HOUR, addDays, dateOf, exists, hm, inNight, instant, nightOf } from '../shared/time.ts'
+import { HOUR, addDays, dateOf, exists, hm, inNight, instant, local, nightOf } from '../shared/time.ts'
 import { send, useStore, write } from './store.ts'
 import { bottleOf, bottleWith, isTold, mlOf, onlyQuantity } from '../shared/milk.ts'
 import { bareMilk } from '../shared/tap.ts'
@@ -107,6 +107,8 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
     close()
   }
   const title = kind === 'sleep' ? (d.type === 'nuit' ? 'Nuit' : 'Sieste') : TITLES[kind]
+  /** An early bedtime, taken for a nap. */
+  const early = entry?.kind === 'sleep' && isNap && entry.end === null && local(entry.start).minutes >= 16.5 * 60 ? entry : undefined
 
   return (
     <Sheet title={title} onClose={onClose}>
@@ -119,7 +121,8 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
           {(kind === 'sleep' || kind === 'wake') && <label class="field"><span>{kind === 'wake' ? 'Rendormi' : isNight ? 'Levé' : 'Réveillé'}</span>
             <input type="time" value={end} onInput={(e) => setEnd(e.currentTarget.value)} /></label>}
         </div>
-        {slept && <><h3>Endormi comment ?</h3><Chips label="Endormi comment" options={SETTLES} value={how} onChange={setHow} />
+        {early && <button type="button" class="pill wide" onClick={() => { write({ ...early, data: { ...early.data, type: 'nuit', place: undefined } }, early); close() }}>C’est la nuit, pas une sieste</button>}
+        {slept && <><h3>{kind === 'wake' ? 'Rendormi' : 'Endormi'} comment ?</h3><Chips label={`${kind === 'wake' ? 'Rendormi' : 'Endormi'} comment`} options={SETTLES} value={how} onChange={setHow} />
           {milky && <Quantity milk={bottle} value={poured} onInput={setMl} />}</>}
         {kind === 'wake' && <><h3>Il était comment ?</h3><MoodChips value={mood} onChange={setMood} /></>}
         {kind === 'sleep' && end && <><h3>Réveillé comment ?</h3><MoodChips label="Réveillé comment" value={mood} onChange={setMood} /></>}
@@ -135,6 +138,7 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
           <Say about={[id]} held={held} /></>}
         {kind === 'note' && <label class="field wide"><span>Température de la chambre, en °C (facultatif)</span><input type="text" inputMode="decimal" autocomplete="off" placeholder="19" value={temp} onInput={(e) => setTemp(e.currentTarget.value)} /></label>}
         {!isNight && <Choice label="Lieu" options={{ maison: 'Maison', creche: 'Crèche' }} value={place} onChange={setPlace} />}
+        <div class="foot">
         <p class="error" role="alert">{error}</p>
         {sure && night && <p class="hint" role="alert">Toute la nuit sera effacée : le coucher de {hm(night.start)}{told && (night.end === null ? ' et son lait' : ', son lait')}{night.end !== null && ` et le lever de ${hm(night.end)}`}.</p>}
         <div class="actions">
@@ -147,6 +151,7 @@ export function EntrySheet({ editing, entries = [], onClose: close }: { editing:
             {entry && <button key="remove" type="button" class="pill danger" onClick={remove}>
               {ended ? (night ? 'Effacer le lever' : 'Effacer la fin') : night ? 'Supprimer la nuit' : 'Supprimer'}</button>}
           </>}
+        </div>
         </div>
       </form>
     </Sheet>
@@ -210,11 +215,12 @@ export function CrecheSheet({ date: initial, onClose: close }: { date: string; o
   const [snack, setSnack] = useState<Amount | null>(null)
   const [milk, setMilk] = useState({ at: '', ml: '' })
   const [text, setText] = useState('')
-  const [all, setAll] = useState(true)
+  /** Until the parent says it: a sheet that only tells a meal says nothing of the naps. */
+  const [said, setAll] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   const set = (i: number, k: 'a' | 'b', v: string) => setNaps(naps.map((n, j) => (i === j ? { ...n, [k]: v } : n)))
+  const filled = naps.filter((n) => n.a || n.b), all = said ?? filled.length > 0
   const save = () => {
-    const filled = naps.filter((n) => n.a || n.b)
     if (filled.some((n) => !n.a)) return setError('Il manque le début d’une sieste.')
     if (filled.some((n) => n.b && n.b < n.a)) return setError('Une sieste finit avant de commencer.')
     const ml = milk.ml.trim() ? mlIn(milk.ml.trim()) : undefined
@@ -245,6 +251,7 @@ export function CrecheSheet({ date: initial, onClose: close }: { date: string; o
             <label class="field"><span>à</span><input type="time" value={n.b} onInput={(e) => set(i, 'b', e.currentTarget.value)} /></label>
           </div>
         ))}
+        <label class="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.currentTarget.checked)} /> Toutes les siestes du jour sont notées</label>
         <h3>Déjeuner</h3><Choice label="Déjeuner" options={AMOUNTS} value={lunch} onChange={setLunch} />
         <h3>Goûter</h3><Choice label="Goûter" options={AMOUNTS} value={snack} onChange={setSnack} />
         <div class="fields">
@@ -253,9 +260,7 @@ export function CrecheSheet({ date: initial, onClose: close }: { date: string; o
         </div>
         <label class="field wide"><span>Ce qu’ils ont dit</span><textarea rows={3} maxLength={2000} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
         <Say held={held} />
-        <label class="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.currentTarget.checked)} /> Toutes les siestes du jour sont notées</label>
-        <p class="error" role="alert">{error}</p>
-        <div class="actions"><button type="submit" class="act">Enregistrer</button></div>
+        <div class="foot"><p class="error" role="alert">{error}</p><div class="actions"><button type="submit" class="act">Enregistrer</button></div></div>
       </form>
     </Sheet>
   )

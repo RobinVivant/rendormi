@@ -156,6 +156,6 @@ test('signing out works even when the background part of the app never installed
   await open(page, 'Papa')
   await page.getByRole('button', { name: 'Réglages' }).click()
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
-  await page.getByText('Colle ton lien personnel').waitFor()
+  await page.getByText('Colle le lien que ta conseillère t’a envoyé').waitFor()
   await context.close()
 }, 20_000)

@@ -108,7 +108,7 @@ export const planPoints = (plans: Plan[], entries: Entry[] = []): Point[] => pla
 /** Which waking a question is about. */
 export const onWaking = (start: number) => `Réveil de ${hm(start)}`
 
-export const OVER = 'Consigne terminée', CUE = 'Phrase pour la nuit', NEED = 'Ce qu’il faut noter', READ = 'Nuit relue'
+export const OVER = 'Consigne terminée', CUE = 'Phrase de la nuit', NEED = 'Ce qu’il faut noter', READ = 'Nuit relue'
 export const donePoint = (p: Pick<Plan, 'id' | 'text'>, at: number): Point => ({ key: `${p.id}@fin${at}`, at, what: OVER, detail: p.text, mark: 'plan', opens: p.id })
 export const cuePoint = (c: Cue): Point => ({ key: c.id, at: c.at, what: CUE, detail: c.text, mark: 'plan', opens: c.planId })
 export const needPoint = (n: Need): Point => ({ key: n.id, at: n.at, what: NEED, detail: needWords(n.kinds), mark: 'note' })
