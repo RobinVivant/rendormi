@@ -238,3 +238,28 @@ test('each family opens at its own address, installed on a phone too', async () 
   expect((await ask('/f/inconnue/')).status).toBe(404)
   expect((await ask('/f/abcdefghijklmnop/api/state')).status).toBe(401)
 })
+
+test('the site is asked for a new version once an hour, and a site that is down takes nothing back', async () => {
+  let said = '0.0.9', up = true, asked = 0
+  const site = Bun.serve({ port: 0, fetch: () => { asked++; return new Response(up ? said : '', { status: up ? 200 : 500 }) } }), own = await startBox({ INSTALLER: `http://localhost:${site.port}` })
+  try {
+    const { cookie } = await own.claim(), latest = async () => ((await (await fetch(`${own.origin}/api/practice`, { headers: { cookie } })).json()) as { latest: string | null }).latest
+    const later = (minutes: number) => {
+      for (const file of own.kept('Practice')) {
+        const db = new Sqlite(file); db.run('PRAGMA busy_timeout = 2000')
+        const row = db.query<{ v: string }, []>("SELECT v FROM about WHERE k = 'latest'").get()
+        if (row) { const [version, at] = row.v.split(' '); db.run("UPDATE about SET v = ? WHERE k = 'latest'", [`${version} ${Number(at) - minutes * 60_000}`]) }
+        db.close()
+      }
+    }
+    expect([await latest(), asked]).toEqual([null, 1])
+    said = '99.0.0'
+    later(55)
+    expect([await latest(), asked]).toEqual([null, 1])
+    later(10)
+    expect([await latest(), asked]).toEqual(['99.0.0', 2])
+    up = false
+    later(65)
+    expect([await latest(), asked]).toEqual(['99.0.0', 3])
+  } finally { await own.stop(); await site.stop(true) }
+}, 40_000)

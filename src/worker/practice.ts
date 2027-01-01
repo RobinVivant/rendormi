@@ -10,7 +10,7 @@ import type { Here } from './storage.ts'
 
 /** The consultant's own session, on the whole address. A family's session never reaches this. */
 export const COACH = 'rendormi_cabinet'
-const DAY = 24 * 3600_000
+const HOUR = 3600_000, DAY = 24 * HOUR
 
 /** `CLAIM`: the fingerprint of the link this installation or update gives. `INSTALLER`: where the next versions come from.
  * `ANYWHERE`: tests on this computer only, which has no countries. Never set by the installer, so a real one fails rather than keep a journal elsewhere. */
@@ -105,11 +105,11 @@ export class Practice extends DurableObject<PracticeEnv> {
     return true
   }
 
-  /** What the installer hands out today. Asked twice a day at most, and never told who asks. */
+  /** What the installer hands out today. Asked once an hour at most, and never told who asks. */
   async #latest(): Promise<string | null> {
     if (!this.env.INSTALLER) return null
     const [version, at] = (this.#about('latest') ?? ' 0').split(' ')
-    if (Date.now() - Number(at) < DAY / 2) return version || null
+    if (Date.now() - Number(at) < HOUR) return version || null
     const answer = await fetch(`${this.env.INSTALLER}/version`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.ok ? r.text() : '', () => '')
     const seen = /^[\w.-]{1,40}$/.test(answer.trim()) ? answer.trim() : version!
     this.#keep('latest', `${seen} ${Date.now()}`)
@@ -149,7 +149,7 @@ export class Practice extends DurableObject<PracticeEnv> {
       const [said, families] = await Promise.all([this.#latest(), Promise.all(rows.map(async (f) => ({
         id: f.id, child: f.child, girl: f.girl === null ? null : f.girl === 1, parents: JSON.parse(f.parents) as string[], at: f.at, ...await european(this.env.FAMILY, f.id, this.env).glance(),
       })))])
-      // The site was asked up to half a day ago: just after an update, its answer is older than the app, and nothing is to be offered.
+      // The site was asked up to an hour ago: just after an update, its answer is older than the app, and nothing is to be offered.
       const latest = said && said.localeCompare(VERSION, 'en', { numeric: true }) > 0 ? said : null
       return json({ name: this.#name(), version: VERSION, latest, installer: this.env.INSTALLER ?? null, keys: this.#sql.exec('SELECT id, at, name FROM passes ORDER BY at DESC').toArray(), devices: this.#devices(me.device), families })
     }

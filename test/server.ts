@@ -28,8 +28,8 @@ export async function startBox(vars: Record<string, string> = {}) {
   /** What the installer hands to the consultant. */
   const code = 'first-link-'.padEnd(43, 'x')
   const { origin, dir, stop } = await serve('wrangler.jsonc', '/api/health', { CLAIM: await sha256(code), PRACTICE: 'Le cabinet', ...vars })
-  /** The database files of the families, as the server keeps them. */
-  const kept = () => { const at = join(dir, 'v3/do/rendormi-Family'); return readdirSync(at).filter((f) => /^[0-9a-f]+\.sqlite$/.test(f)).map((f) => join(at, f)) }
+  /** The database files of the families, or of the practice, as the server keeps them. */
+  const kept = (of: 'Family' | 'Practice' = 'Family') => { const at = join(dir, `v3/do/rendormi-${of}`); return readdirSync(at).filter((f) => /^[0-9a-f]+\.sqlite$/.test(f)).map((f) => join(at, f)) }
   const claim = async (link = code) => {
     const r = await fetch(`${origin}/api/claim`, { method: 'POST', body: JSON.stringify({ code: link }) })
     return { status: r.status, cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '' }
