@@ -41,6 +41,10 @@ test('anyone who reads the journal turns them on, with an address of a push serv
   const phones = () => s.read('SELECT endpoint FROM devices').length
   expect([(await ask('Maman', 'DELETE', { endpoint: papa.endpoint })).status, phones()]).toEqual([200, 2])
   expect([(await ask('Papa', 'DELETE', { endpoint: papa.endpoint })).status, phones()]).toEqual([200, 1])
+  // Made-up addresses do not pile up, and the last ones are kept.
+  for (let i = 0; i < 12; i++) await ask('Papa', 'POST', { ...papa, endpoint: `${papa.endpoint}-${i}` })
+  expect([phones(), s.read("SELECT endpoint FROM devices WHERE endpoint LIKE '%-11'").length]).toEqual([11, 1])
+  s.sql("DELETE FROM devices WHERE endpoint LIKE '%-_' OR endpoint LIKE '%-__'")
   await ask('Papa', 'POST', papa)
 })
 

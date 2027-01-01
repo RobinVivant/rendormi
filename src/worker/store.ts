@@ -45,13 +45,12 @@ export const withdrew = async (db: Database, me: Me) => me.role === 'parent' && 
 
 /** What one parent may write in a day, in letters: fifty times a very full day. Without an end, one link could fill the journal until nobody can write in it. */
 export const DAILY = 10_000_000
-/** Answers whether there is room left, and counts it. */
+/** Answers whether there is room left, and counts it in the same breath: two demands at once are two. */
 export async function room(db: Database, person: string, weight: number, now: number): Promise<boolean> {
-  const day = Math.floor(now / (24 * HOUR)), k = `écrit ${person}`
-  const [then, n] = ((await db.prepare('SELECT v FROM about WHERE k = ?').bind(k).first<{ v: string }>())?.v ?? '0 0').split(' ').map(Number), sum = (then === day ? n! : 0) + weight
-  if (sum > DAILY) return false
-  await db.batch([db.prepare('INSERT OR REPLACE INTO about (k, v) VALUES (?, ?)').bind(k, `${day} ${sum}`)])
-  return true
+  const sum = "(CAST(?3 AS INTEGER) + CASE WHEN v LIKE ?2 || ' %' THEN CAST(substr(v, length(?2) + 2) AS INTEGER) ELSE 0 END)"
+  const [done] = await db.batch([db.prepare(`INSERT INTO about (k, v) VALUES (?1, ?2 || ' ' || ?3) ON CONFLICT (k) DO UPDATE SET v = ?2 || ' ' || ${sum} WHERE ${sum} <= ${DAILY} RETURNING k`)
+    .bind(`écrit ${person}`, String(Math.floor(now / (24 * HOUR))), String(weight))])
+  return done!.results.length > 0
 }
 
 /** Every operation adds a row to `ops`, so its last row number tells whether anything changed. The name and how the child is called are in it for the day they change. */
@@ -410,7 +409,11 @@ export async function apply(db: Database, token: string | undefined, ops: Asked[
 }
 
 /** Remembers a phone for the person whose link it uses. The same phone lent to someone else changes hands. */
-export const keepDevice = async (db: Database, token: string, d: { endpoint: string; p256dh: string; auth: string }, mutes: string[], now: number) =>
-  db.batch([db.prepare('INSERT OR REPLACE INTO devices (endpoint, p256dh, auth, token_hash, created_at, mutes) VALUES (?, ?, ?, ?, ?, ?)').bind(d.endpoint, d.p256dh, d.auth, await sha256(token), now, mutes.join())])
+export async function keepDevice(db: Database, token: string, d: { endpoint: string; p256dh: string; auth: string }, mutes: string[], now: number): Promise<void> {
+  const hash = await sha256(token)
+  await db.batch([db.prepare('INSERT OR REPLACE INTO devices (endpoint, p256dh, auth, token_hash, created_at, mutes) VALUES (?, ?, ?, ?, ?, ?)').bind(d.endpoint, d.p256dh, d.auth, hash, now, mutes.join()),
+    // The last ten of each link: nobody has more, and made-up ones must not pile up.
+    db.prepare('DELETE FROM devices WHERE token_hash = ?1 AND endpoint NOT IN (SELECT endpoint FROM devices WHERE token_hash = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 10)').bind(hash)])
+}
 /** One's own phones only. */
 export const dropDevice = (db: Database, me: Me, endpoint: string) => db.batch([db.prepare('DELETE FROM devices WHERE endpoint = ? AND token_hash IN (SELECT token_hash FROM access WHERE person = ? AND role = ?)').bind(endpoint, me.person, me.role)])

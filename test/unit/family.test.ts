@@ -147,11 +147,14 @@ test('one link cannot fill the journal, and a file counts as the first change of
   expect(await note(papa)).toBe(200)
   db.exec("UPDATE about SET v = (CAST(v AS INTEGER)) || ' 9999900' WHERE k = 'écrit Papa'")
   expect([await note(papa), await note(maman), await note(coach)]).toEqual([429, 200, 200])
+  // Room for one, asked for by five at once.
+  db.exec("UPDATE about SET v = (CAST(v AS INTEGER)) || ' 9999200' WHERE k = 'écrit Papa'")
+  expect((await Promise.all([1, 2, 3, 4, 5].map(() => note(papa)))).sort()).toEqual([200, 429, 429, 429, 429])
   db.exec("UPDATE about SET v = (CAST(v AS INTEGER) - 1) || ' 9999900' WHERE k = 'écrit Papa'; DELETE FROM copies; DELETE FROM files")
   expect(await note(papa)).toBe(200)
   db.exec('DELETE FROM copies; DELETE FROM files')
   const id = crypto.randomUUID()
   expect((await ask(papa, `files/${id}?name=x`, 'PUT', new Uint8Array([0xff, 0xd8, 0xff]))).status).toBe(200)
   const { days } = await (await ask(coach, 'copies', 'GET')).json() as { days: string[] }, copy = await (await ask(coach, `copies/${days[0]}`, 'GET')).json() as { docs: unknown[]; plans: unknown[] }
-  expect([days.length, copy.docs, copy.plans.length]).toEqual([1, [], 4])
+  expect([days.length, copy.docs, copy.plans.length]).toEqual([1, [], 5])
 })
