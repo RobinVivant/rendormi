@@ -166,7 +166,7 @@ test('she tries a parent’s link in her own browser, and finds her own view aga
 }, 40_000)
 
 test('a new version is offered only when it is newer than hers', async () => {
-  // What the site said this morning is kept for half a day: right after an update, it is older than the app itself.
+  // What the site said is kept for an hour: right after an update, it is older than the app itself.
   const offered = async (said: string) => {
     const site = Bun.serve({ port: 0, fetch: () => new Response(said) }), own = await startBox({ INSTALLER: `http://localhost:${site.port}` }), { page, errors, context } = await phone()
     try {
