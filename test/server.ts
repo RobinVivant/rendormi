@@ -20,7 +20,7 @@ export async function serve(config: string, health: string, vars: Record<string,
   return { origin, dir, stop: async () => { proc.kill(); await proc.exited; rmSync(dir, { recursive: true, force: true }) } }
 }
 
-/** The install page. `standIn`: who answers for Cloudflare and PayPal. */
+/** The install page. `standIn`: who answers for Cloudflare. */
 export const startSite = (standIn: string, vars: Record<string, string> = {}) => serve('site/wrangler.jsonc', '/version', { ANYWHERE: '1', STAND_IN: standIn, ...vars })
 
 /** The app on a throwaway computer-only account: nothing installed yet but the app itself. */

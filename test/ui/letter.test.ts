@@ -9,9 +9,8 @@ import { standIn } from '../site/stand-in.ts'
 const world = standIn(), { cf } = world, book = { authorization: 'Bearer cahier' }
 let site: Awaited<ReturnType<typeof startSite>>, box: Awaited<ReturnType<typeof startBox>>
 beforeAll(async () => {
-  site = await startSite(world.at, { OAUTH_ID: 'nous', OAUTH_SCOPES: 'x', BOOK: 'cahier' })
-  const { licence } = await (await fetch(`${site.origin}/registre`, { method: 'POST', headers: book, body: JSON.stringify({ note: 'Pilote' }) })).json() as { licence: string }
-  const left = await fetch(`${site.origin}/commence`, { method: 'POST', body: JSON.stringify({ how: 'compte', practice: 'Le cabinet de Camille', email: 'camille@exemple.fr', licence }) }), at = new URL((await left.json() as { go: string }).go)
+  site = await startSite(world.at, { OPEN: 'oui', OAUTH_ID: 'nous', OAUTH_SCOPES: 'x', BOOK: 'cahier' })
+  const left = await fetch(`${site.origin}/commence`, { method: 'POST', body: JSON.stringify({ how: 'compte', practice: 'Le cabinet de Camille', email: 'camille@exemple.fr' }) }), at = new URL((await left.json() as { go: string }).go)
   cf.state.granted = ['mine']
   cf.codes.set('oui', { challenge: at.searchParams.get('code_challenge')!, token: 'jeton' })
   await fetch(`${site.origin}/retour?code=oui&state=${at.searchParams.get('state')}`, { headers: { cookie: left.headers.get('set-cookie')!.split(';')[0]! }, redirect: 'manual' })

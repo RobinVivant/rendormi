@@ -36,31 +36,14 @@
   </section>
 
   <section>
-    <div class="titre"><h2>Conseillères</h2><input id="cherche" type="search" placeholder="Nom, e-mail ou numéro" aria-label="Chercher une conseillère"></div>
+    <div class="titre"><h2>Conseillères</h2><input id="cherche" type="search" placeholder="Nom, e-mail ou adresse" aria-label="Chercher une conseillère"></div>
     <ul class="fiches" id="fiches"></ul>
     <p class="note" id="aucune"></p>
   </section>
 
-  <section>
-    <h2>Offrir une licence</h2>
-    <form id="offrir"><label><span>Pour qui</span><input id="pour" maxlength="60" required placeholder="Pilote, école, amie…"></label><button type="submit" class="other">Créer la licence</button></form>
-  </section>
-
-  <section>
-    <div class="titre"><h2>Paiements</h2><button type="button" class="plain" id="verifier" hidden>Vérifier les remboursements</button></div>
-    <div class="large-table"><table id="paiements"><thead><tr><th scope="col">Date</th><th scope="col">Numéro</th><th scope="col">Payé par</th><th scope="col">État</th><th scope="col" class="n">Montant</th><th scope="col" class="n">Reçu, frais ôtés</th></tr></thead><tbody></tbody></table></div>
-    <p class="note" id="aucun"></p>
-  </section>
   <p class="error" id="error" role="alert"></p>
 </div>
 
-<dialog id="nouvelle" aria-labelledby="nouvelle-titre">
-  <h2 id="nouvelle-titre">La licence</h2>
-  <p class="note" id="nouvelle-pour"></p>
-  <code id="nouvelle-code"></code>
-  <p class="note">Elle n’est affichée qu’une fois : nous n’en gardons que l’empreinte.</p>
-  <form method="dialog"><button type="button" class="go" id="copier">Copier</button><button class="plain">Fermer</button></form>
-</dialog>
 </main>
 <script type="module" src="/admin.js"></script>
 </body>
