@@ -68,13 +68,13 @@ Trois choix à connaître avant de modifier :
 
 La conseillère n'a pas à retenir l'adresse de son app. Sur `rendormi.com`, « Se connecter » demande son visage, son empreinte ou le code de son appareil, puis ouvre son app.
 
-C'est une clé d'accès (*passkey*). L'app et le site disent « ta clé » ou « votre clé ». Elle se crée à la fin de l'installation, ou depuis l'app avec « Créer ma clé » :
+C'est une clé d'accès (*passkey*). L'app et le site disent « ta clé » ou « votre clé ». Elle se crée à la fin de l'installation, ou depuis l'app avec « Créer ma clé ». Une mise à jour garde celle qui existe et n'en demande pas d'autre. Voici comment elle marche :
 
 1. Le site fait créer la clé (`site/page/acces.js`). Elle contient l'adresse de l'app, en clair.
 2. L'app reçoit la moitié publique avec un lien d'ouverture (`src/worker/practice.ts`).
 3. À la connexion, l'appareil signe une question datée. Le site envoie la réponse à l'app, qui la vérifie seule (`src/worker/pass.ts`). Une réponse ne sert qu'une fois, dans les cinq minutes.
 
-Le site conduit donc à l'app sans pouvoir l'ouvrir. Si tout est perdu, « Passer par Cloudflare » refait une mise à jour, qui donne un nouveau lien d'ouverture.
+Le site conduit donc à l'app sans pouvoir l'ouvrir. Si tout est perdu, « Passer par Cloudflare » refait une mise à jour, qui donne un nouveau lien d'ouverture et propose une nouvelle clé.
 
 Dans l'app, « Mes appareils » liste ceux où le cabinet est ouvert (`src/app/devices.tsx`). Le nom vient du navigateur (`src/shared/device.ts`) et sert seulement à s'y retrouver. Chacun se déconnecte seul. En cas de vol, une case supprime aussi les clés. « Ajouter un appareil » montre un carré à viser : c'est un lien à usage unique, valable 24 heures, dessiné par le serveur de la conseillère.
 

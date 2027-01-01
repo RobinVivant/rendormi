@@ -42,6 +42,8 @@ if (place && code) {
   void fetch('/possible').then((r) => r.json()).then((p) => { el('perdu').hidden = !p.account }, () => undefined)
   el('cloudflare').addEventListener('click', async () => {
     el('cloudflare').disabled = true
+    // Her key is gone with the rest: at the end of this update, she is asked for another.
+    kept.set('perdu', '1')
     const answer = await post('/commence', { how: 'compte', update: true }).catch(() => ({ message: OFFLINE }))
     if (answer.go) location.href = answer.go
     else { el('cloudflare').disabled = false; el('error').textContent = answer.message }

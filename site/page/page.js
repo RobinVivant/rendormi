@@ -35,11 +35,17 @@ async function follow(job) {
   }
 }
 
-/** The last step: how she will find her app again. Without it, the button that opens it is all there is. */
-function access(link, name) {
+/** The last step: how she will find her app again. Without it, the button that opens it is all there is.
+ * After an update she has that already: her key still works, and her app asks for one if she has none. `has`: unless she came because she lost it. */
+function access(link, name, has) {
   const { origin } = new URL(link), place = placeOf(origin)
   kept.set('adresse', origin)
   if (name) kept.set('nom', name)
+  if (has) {
+    el('open-note').hidden = true
+    // The link opens once. Pressed again, the button leads to her app all the same.
+    return el('open').addEventListener('click', () => setTimeout(() => { el('open').href = origin }), { once: true })
+  }
   if (!able || !place) return
   el('done-lead').textContent = 'Votre app vous attend. Une dernière chose : comment vous la retrouverez.'
   el('pass-box').hidden = false
@@ -64,9 +70,9 @@ function access(link, name) {
 
 function finish(job, { link, trial, keep, until, updated, practice }) {
   el('open').href = link
-  if (updated && !trial) { el('done-title').textContent = 'À jour.'; el('done-lead').textContent = 'Vos familles et leurs journaux n’ont pas bougé.' }
+  if (updated && !trial) { el('done-title').textContent = 'À jour.'; el('done-lead').textContent = 'Vos familles et leurs journaux n’ont pas bougé. Si vous avez une clé, elle marche toujours.' }
   show('done')
-  if (!trial) return access(link, practice)
+  if (!trial) return access(link, practice, updated && !kept.get('perdu'))
   el('until').textContent = new Date(until).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   el('keep-box').hidden = false
   const mine = kept.get('licence')
@@ -149,6 +155,7 @@ el('form').addEventListener('submit', async (e) => {
   el('error').textContent = ''
   const buttons = [...document.querySelectorAll('#form button')], were = buttons.map((b) => b.disabled)
   for (const b of buttons) b.disabled = true
+  kept.set('perdu')
   const typed = el('licence-field').hidden ? kept.get('licence') : el('licence').value
   const answer = await post('/commence', { how, practice: el('practice').value, email: el('email').value, agreed: el('agree').checked, licence: how === 'compte' && !origin ? typed : undefined, update: Boolean(origin) }).catch(() => ({ message: OFFLINE }))
   buttons.forEach((b, i) => { b.disabled = were[i] })
