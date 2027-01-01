@@ -11,6 +11,8 @@ import { clientOf, netOf, type Env } from './env.ts'
 const HOUR = 3600_000
 /** Asked together, so that what Cloudflare allows one passage to ask is never reached. */
 const ROUNDS = 5
+/** Before an authorization that could not be given back is given back again. */
+const AGAIN = 60_000
 
 interface Job {
   how: 'essai' | 'compte'
@@ -39,7 +41,7 @@ interface Job {
   /** When everything here is forgotten. */
   end: number
 }
-/** What the page shows. Only told to the browser that asked: the job's number cannot be guessed. */
+/** What the page shows. Only told to the browser that asked, see `hers` in `index.ts`. */
 export interface Followed { step: Step; stopped?: Job['stopped']; link?: string; updated?: boolean; trial?: boolean; keep?: string; until?: number; practice?: string }
 
 /**
@@ -97,7 +99,11 @@ export class Install extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const job = await this.#read()
     if (!job) return
-    if (job.stage === 'fini' || job.stage === 'loin') return Date.now() >= job.end ? this.ctx.storage.deleteAll() : this.#next(job.end)
+    if (job.stage === 'fini' || job.stage === 'loin') {
+      if (Date.now() >= job.end) return this.ctx.storage.deleteAll()
+      if (await this.#free(job)) await this.#keep(job)
+      return this.#next(this.#owes(job) ? Math.min(job.end, Date.now() + AGAIN) : job.end)
+    }
     try {
       if (await this.#pass(job)) await this.#over(job)
     } catch (e) {
@@ -107,18 +113,25 @@ export class Install extends DurableObject<Env> {
       await this.#over(job)
     }
     await this.#keep(job)
-    await this.#next(job.stage as Job['stage'] === 'fini' ? job.end : Date.now())
+    await this.#next(job.stage as Job['stage'] !== 'fini' ? Date.now() : this.#owes(job) ? Date.now() + AGAIN : job.end)
   }
   /** Our own book: which practice, where, in which version. Never a word about its families. Her app is there whatever becomes of this line. */
   #told({ account, placed, email, signs, letterKey }: Job) { return this.#book().installed(account!.id, { name: placed!.practice ?? '', email, origin: placed!.origin, version: signs?.version ?? VERSION, letterKey, updated: placed!.updated }).catch(() => console.error('book')) }
+  #owes = ({ stage, how, account }: Job) => stage === 'fini' && how === 'compte' && Boolean(account?.token)
+  /** Gives back the authorization, and forgets it only then: nobody else could. Answers whether that changed anything. */
+  async #free(job: Job): Promise<boolean> {
+    const client = clientOf(this.env)
+    if (!this.#owes(job) || !client || !await arrive.back(this.#net, client, job.account!.token)) return false
+    job.account = { id: job.account!.id, token: '' }
+    return true
+  }
   /** The authorization is given back, whatever happened. */
   async #over(job: Job) {
     job.stage = 'fini'
     job.end = Math.max(job.until ?? 0, Date.now() + HOUR)
-    const { account } = job, client = clientOf(this.env)
-    if (job.how === 'compte' && account && client) await arrive.back(this.#net, client, account.token)
+    await this.#free(job)
     if (job.stopped) await this.#book().stopped(job.stopped.code).catch(() => console.error('book'))
-    if (account) job.account = { id: account.id, token: '' }
+    if (job.how === 'essai' && job.account) job.account = { id: job.account.id, token: '' }
     job.granted = job.trip = job.signs = job.email = undefined
   }
 
@@ -130,8 +143,12 @@ export class Install extends DurableObject<Env> {
         Object.assign(job, { account, keep, until })
       } else {
         const client = clientOf(this.env)
-        if (!client || !job.trip || !job.granted) throw new Stopped('Cloudflare n’a pas confirmé l’autorisation. Recommencez depuis le début.', 'retour')
-        job.account = await arrive(this.#net, client, `${job.origin}/retour`, job.trip, job.granted)
+        // Written down at once: what she granted serves only once, and interrupted here, nobody could give it back.
+        if (!job.account) {
+          if (!client || !job.trip || !job.granted) throw new Stopped('Cloudflare n’a pas confirmé l’autorisation. Recommencez depuis le début.', 'retour')
+          job.account = await arrive(this.#net, client, `${job.origin}/retour`, job.trip, job.granted)
+          await this.#keep(job)
+        }
         const no = await this.#book().open(job.account.id)
         if (no) throw new Stopped(REFUSED[no], `limite-${no}`)
       }

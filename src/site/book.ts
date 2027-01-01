@@ -14,9 +14,10 @@ interface Received extends Told { at: number; done: number | null; name: string 
 const DAY = 24 * 3600_000
 /** What one app may send in a day, and how long it is kept. Both are told on the page about privacy. */
 const MANY = 40, KEPT = 365 * DAY
-/** Starts in a day: from one visitor, then from everyone. Installations and updates in a day on one Cloudflare account.
- * Nobody honest comes near them. They bound what a robot can cost us, from as many addresses as it likes. */
-export const MOST = { visitor: 20, everyone: 500, account: 10 }
+/** Starts in a day: from one visitor, from a whole neighbourhood of addresses that one person can rent, then from everyone. Then what goes further, trials and
+ * authorized accounts, from everyone and on one Cloudflare account. Nobody honest comes near them. They bound what a robot can cost us. A start costs next to
+ * nothing and asks for nothing, so its own limit is far: reached with a few addresses, it would close the door to everyone until midnight. */
+export const MOST = { visitor: 20, near: 60, starts: 4000, everyone: 500, account: 10 }
 
 /** What she reads when it is no. */
 export const REFUSED = {
@@ -68,11 +69,12 @@ export class Book extends DurableObject<Env> {
   async alarm(): Promise<void> { for (const table of ['salts', 'uses']) this.#sql.exec(`DELETE FROM ${table} WHERE day < ?`, today()) }
 
   /** Before anything is made for her. A refusal writes nothing: that is what makes it cheap. `address`: nothing when she cannot be told from others. */
-  async start(address: string | null): Promise<Refused | null> {
-    const who = address && await this.#visitor(address)
-    if (this.#used('*') >= MOST.everyone) return 'everyone'
-    if (who && this.#used(who) >= MOST.visitor) return 'visitor'
-    for (const x of [who, '*']) if (x) this.#use(x)
+  async start(address: string | null, trial: boolean): Promise<Refused | null> {
+    // An IPv6 address, as `visitor` shortens it: without its last two signs, all those a single rented network holds.
+    const who = address && await this.#visitor(address), near = address && /^[0-9a-f]{14}$/.test(address) ? await this.#visitor(address.slice(0, 12)) : null
+    if (this.#used('départs') >= MOST.starts || (trial && this.#used('*') >= MOST.everyone)) return 'everyone'
+    if ((who && this.#used(who) >= MOST.visitor) || (near && this.#used(near) >= MOST.near)) return 'visitor'
+    for (const x of [who, near, 'départs', trial && '*']) if (x) this.#use(x)
     this.#tally('commencée')
     return null
   }
@@ -81,7 +83,8 @@ export class Book extends DurableObject<Env> {
     const who = print(account)
     if (this.#sql.exec('SELECT 1 FROM practices WHERE account = ? AND blocked IS NOT NULL', who).toArray().length) return 'blocked'
     if (this.#used(who) >= MOST.account) return 'account'
-    this.#use(who)
+    if (this.#used('*') >= MOST.everyone) return 'everyone'
+    for (const x of [who, '*']) this.#use(x)
     return null
   }
   /** An app was put on an account, or brought to this version. What an update does not say stays as it was. */
@@ -116,7 +119,7 @@ export class Book extends DurableObject<Env> {
       practices: this.#sql.exec<Kept & Record<string, string | number | null>>('SELECT account, name, email, origin, version, first, last, blocked FROM practices ORDER BY first DESC').toArray().map(({ account, ...p }) => ({ id: account, ...p })),
       /** The last thirty days. */
       month: { started: of('commencée'), installed: of('installée'), updated: of('mise à jour'), stopped: counts.filter((c) => c.what.startsWith('arrêt ')).map((c) => ({ code: c.what.slice(6), n: c.n })) },
-      full: this.#used('*') >= MOST.everyone,
+      full: this.#used('*') >= MOST.everyone || this.#used('départs') >= MOST.starts,
       letters: this.#sql.exec<Received & Record<string, string | number | null>>(`SELECT r.id, r.at, r.kind, r.by, r.text, r.email, r.version, r.device, r.agent, r.trail, r.done, p.name, p.email AS hers
         FROM letters r LEFT JOIN practices p ON p.account = r.account ORDER BY r.at DESC LIMIT 500`).toArray(),
     }

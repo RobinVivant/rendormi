@@ -49,8 +49,8 @@ test('in the other account she sees what it holds, then a parent finds everythin
   await pick(page)
   const sheet = page.getByRole('dialog', { name: 'Importer Lou' })
   await sheet.getByText('2 fichiers').waitFor()
-  // The same consultant: nobody has to say yes again.
-  expect(await sheet.getByText('leur accord à nouveau').count()).toBe(0)
+  // Even from the same consultant: a yes written in a file proves nothing.
+  await sheet.getByText('son accord à nouveau').waitFor()
   expect(await fits(page)).toBe(0)
   await shot(page, 'famille-import')
   // The network drops half-way: nothing stays.

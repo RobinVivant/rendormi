@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { EMAIL } from '../../src/shared/letter.ts'
 import { bodyOf, visitor } from '../../src/site/visitor.ts'
 
 test('one home counts as one visitor, however its address is written', () => {
@@ -20,4 +21,9 @@ test('a small demand is read, and anything else is nothing', async () => {
   const endless = new ReadableStream({ pull(c) { given++; c.enqueue(new Uint8Array(4096).fill(32)) } })
   expect(await sent(endless)).toBeNull()
   expect(given).toBeLessThan(10)
+})
+
+test('an address that would write to someone else as well is refused', () => {
+  for (const good of ['camille@exemple.fr', 'camille.du-pont+bebe@sous.exemple.fr', 'zoé@exemple.fr', "o'neil@exemple.ie"]) expect([good, EMAIL.test(good)]).toEqual([good, true])
+  for (const bad of ['a,b@exemple.fr', 'a;b@exemple.fr', 'a&bcc=x@exemple.fr', 'a?cc=x@exemple.fr', 'a%2Cb@exemple.fr', 'a@b,c.fr', '<a@exemple.fr']) expect([bad, EMAIL.test(bad)]).toEqual([bad, false])
 })

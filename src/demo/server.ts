@@ -79,7 +79,7 @@ export async function open(practice: string): Promise<{ serve: Serve; code: stri
     headers.set('cookie', [...jar].filter(([, c]) => url.pathname.startsWith(c.path)).map(([k, c]) => `${k.split(' ')[0]}=${c.value}`).join('; '))
     // Read by the browser's own means: text, a picture or a recording.
     const sent = new window.Response(init.body ?? null)
-    const answer = await worker.fetch({ url: url.href, method: init.method ?? 'GET', headers, text: () => sent.text(), arrayBuffer: () => sent.arrayBuffer() } as Request, env) as unknown as Reply
+    const answer = await worker.fetch({ url: url.href, method: init.method ?? 'GET', headers, body: sent.body } as Request, env) as unknown as Reply
     // Asked again meanwhile, or taking too long: as a real network would.
     init.signal?.throwIfAborted()
     const [, name, value, path = '/'] = answer.headers.get('set-cookie')?.match(/^([^=]+)=([^;]*);.*?Path=([^;]+)/) ?? []

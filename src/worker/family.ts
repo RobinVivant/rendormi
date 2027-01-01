@@ -10,7 +10,7 @@ import { publicKey, readDevice, send, tell, type PushEnv } from './push.ts'
 import { STEPS, database, files, migrate, type Here } from './storage.ts'
 import { complete, takeIn, tell as tellAll } from './move.ts'
 import { passOn, type LetterEnv } from './letter.ts'
-import { apply, dropDevice, keepDevice, sha256, snapshot, wholeJournal, whoIs, type Asked } from './store.ts'
+import { apply, dropDevice, keepDevice, sha256, snapshot, wholeJournal, whoIs, withdrew, type Asked } from './store.ts'
 import { isInvalid, parseId, parseName, parseOp, parsePerson, parseTap } from './validate.ts'
 
 /** `COACH`: what the consultant is called, for the parents to know who reads. `wake`: sets the alarm of this family. */
@@ -58,9 +58,8 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     const id = crypto.randomUUID()
     const raw = (await body(r))?.action
     const press = orRefused(id, () => ({ id, at: now, type: 'tap', action: parseTap(raw) }))
-    const copy = await copyFirst(env, bearer(r), now)
+    await copyFirst(env, bearer(r), now)
     const done = await apply(env.DB, bearer(r), [press], (me) => me.role !== 'coach', now, 'results')
-    if (copy) ctx.waitUntil(copy())
     if (!done || done.me.role === 'coach') return say('Code du raccourci non reconnu', 401)
     ctx.waitUntil(tell(env, done.news, done.me.person, origin, now))
     const { ok, message, hint } = done.results[0]!
@@ -85,9 +84,8 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
       // A phone with a fast clock must not write into the future.
       return { ...op, at: Math.min(op.at, now) }
     }))
-    const copy = ops.length ? await copyFirst(env, cookieToken(r), now) : null
+    if (ops.length) await copyFirst(env, cookieToken(r), now)
     const done = await apply(env.DB, cookieToken(r), ops, allowed, now, 'journal')
-    if (copy) ctx.waitUntil(copy())
     // The shortcut code is not a session: `allowed` refused all it asked, and it reads nothing.
     if (!done || done.me.role === 'tap') return error(401, 'session')
     ctx.waitUntil(tell(env, done.news, done.me.person, origin, now))
@@ -107,9 +105,8 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
       return { ...op, at: Math.min(op.at, now), by: parsePerson((raw as { by?: unknown }).by) }
     }))
     // Nobody is told: a file brings back what happened before, sometimes months of it.
-    const copy = await copyFirst(env, cookieToken(r), now)
+    await copyFirst(env, cookieToken(r), now)
     const done = await apply(env.DB, cookieToken(r), ops, carried, now, 'results')
-    if (copy) ctx.waitUntil(copy())
     return done ? json({ results: done.results }) : error(401, 'session')
   }
   if (route === 'GET /api/family') {
@@ -128,10 +125,11 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     return all ? json({ ...all, child: env.CHILD }) : error(404, 'introuvable')
   }
   const file = pathname.match(/^\/api\/files\/([\w-]{16,64})$/)?.[1]
-  if (file && r.method === 'GET') return await readFile(env, cookieToken(r), file, r.headers.get('range')) ?? error(404, 'introuvable')
+  if (file && r.method === 'GET') return await readFile(env, cookieToken(r), file, r.headers.get('range'), r.headers.get('if-none-match')) ?? error(404, 'introuvable')
   if (file && r.method === 'PUT') {
     const me = await whoIs(env.DB, cookieToken(r))
     if (!me || me.role === 'tap') return error(401, 'session')
+    if (await withdrew(env.DB, me)) return error(403, 'accord')
     const seconds = searchParams.get('seconds'), about = searchParams.get('about')
     const { refused, news } = seconds === null ? await keepFile(env, me, file, parseName(searchParams.get('name')), r, now) : await keepVoice(env, me, file, Number(seconds), about && parseId(about), r, now)
     ctx.waitUntil(tell(env, news, me.person, origin, now))
@@ -140,6 +138,7 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
   if (route === 'POST /api/shortcut') {
     const me = await whoIs(env.DB, cookieToken(r))
     if (me?.role !== 'parent') return error(me ? 403 : 401, 'session')
+    if (await withdrew(env.DB, me)) return error(403, 'accord')
     const code = secret()
     // One per parent: a new code silences the old one.
     await env.DB.batch([env.DB.prepare("DELETE FROM access WHERE person = ? AND role = 'tap'").bind(me.person),
@@ -156,7 +155,7 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     if (!me || me.role === 'tap') return error(401, 'session')
     if (r.method === 'DELETE') {
       const endpoint = (await body(r))?.endpoint
-      if (typeof endpoint === 'string') await dropDevice(env.DB, endpoint)
+      if (typeof endpoint === 'string') await dropDevice(env.DB, me, endpoint)
       return json({})
     }
     if (!env.PUSH_KEY) return error(503, 'notifications')
@@ -165,6 +164,7 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
       const asked = await body(r)
       const device = readDevice(asked, env.PUSH_TEST_ORIGIN)
       if (!device) return error(400, 'appareil')
+      if (await withdrew(env.DB, me)) return error(403, 'accord')
       const mutes = Array.isArray(asked?.mutes) ? Object.keys(RINGS).filter((k) => (asked.mutes as unknown[]).includes(k)) : []
       await keepDevice(env.DB, token!, device, mutes, now)
       // Sent when they are turned on: one sees at once that they do arrive.
@@ -202,10 +202,10 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & Letter
     this.#open = migrate(this.ctx.storage, STEPS.slice(0, step), true)
     for (const [k, v] of Object.entries({ ...about, restoring: String(step) })) this.#keep(k, v)
   }
-  /** All of it has come. `same`: the same consultant follows it. Otherwise the parents had not said yes to this one, and are asked again. */
-  async ready(counts: Record<string, unknown>, same: boolean): Promise<boolean> {
+  /** All of it has come. The parents are asked again: anyone can write a yes in a file. */
+  async ready(counts: Record<string, unknown>): Promise<boolean> {
     if (!this.#open || !this.#about().restoring || !await complete(this.#db, counts)) return false
-    if (!same) this.ctx.storage.sql.exec('UPDATE consents SET said = 0')
+    this.ctx.storage.sql.exec('UPDATE consents SET said = 0')
     this.ctx.storage.sql.exec("DELETE FROM about WHERE k = 'restoring'")
     return this.#open = migrate(this.ctx.storage, STEPS, true)
   }

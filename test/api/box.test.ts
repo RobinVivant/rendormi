@@ -292,3 +292,8 @@ test('a message is passed on with who writes it and the version, and nothing of 
     expect(await tell('/api/letter', coach, {}, box.origin)).toBe(503)
   } finally { await own.stop(); await site.stop(true) }
 }, 40_000)
+
+test('the link of an installation does not wait for ever, nor once every other device is closed', async () => {
+  const [late, other] = await Promise.all([startBox({ CLAIM_UNTIL: String(Date.now() - 1) }), startBox({ CLAIM_UNTIL: String(Date.now() + 60_000) })])
+  try { expect([(await late.claim()).status, (await other.claim()).status]).toEqual([401, 200]) } finally { await Promise.all([late.stop(), other.stop()]) }
+}, 60_000)

@@ -13,8 +13,9 @@ beforeAll(async () => {
   const left = await fetch(`${site.origin}/commence`, { method: 'POST', body: JSON.stringify({ how: 'compte', practice: 'Le cabinet de Camille', email: 'camille@exemple.fr' }) }), at = new URL((await left.json() as { go: string }).go)
   cf.state.granted = ['mine']
   cf.codes.set('oui', { challenge: at.searchParams.get('code_challenge')!, token: 'jeton' })
-  await fetch(`${site.origin}/retour?code=oui&state=${at.searchParams.get('state')}`, { headers: { cookie: left.headers.get('set-cookie')!.split(';')[0]! }, redirect: 'manual' })
-  for (let i = 0; !(await (await fetch(`${site.origin}/suivi/${at.searchParams.get('state')}`)).json() as { link?: string }).link; i++) { if (i > 200) throw new Error('not installed'); await Bun.sleep(50) }
+  const cookie = left.headers.get('set-cookie')!.split(';')[0]!
+  await fetch(`${site.origin}/retour?code=oui&state=${at.searchParams.get('state')}`, { headers: { cookie }, redirect: 'manual' })
+  for (let i = 0; !(await (await fetch(`${site.origin}/suivi/${at.searchParams.get('state')}`, { headers: { cookie } })).json() as { link?: string }).link; i++) { if (i > 200) throw new Error('not installed'); await Bun.sleep(50) }
   box = await startBox({ INSTALLER: site.origin, LETTER_KEY: cf.accounts.get('mine')!.scripts.get('rendormi')!.metadata.bindings.find((b) => b.name === 'LETTER_KEY')!.text! })
 }, 60_000)
 afterAll(async () => { await closeBrowser(); await Promise.all([box?.stop(), site?.stop()]); await world.stop() })

@@ -14,9 +14,9 @@ import { passOn, type LetterEnv } from './letter.ts'
 export const COACH = 'rendormi_cabinet'
 const HOUR = 3600_000, DAY = 24 * HOUR
 
-/** `CLAIM`: the fingerprint of the link this installation or update gives. `INSTALLER`: where the next versions come from.
+/** `CLAIM`: the fingerprint of the link this installation or update gives. `CLAIM_UNTIL`: when that link is worth nothing any more. `INSTALLER`: where the next versions come from.
  * `ANYWHERE`: tests on this computer only, which has no countries. Never set by the installer, so a real one fails rather than keep a journal elsewhere. */
-export interface PracticeEnv extends LetterEnv { FAMILY: Objects<Family>; CLAIM?: string; PRACTICE?: string; ANYWHERE?: string }
+export interface PracticeEnv extends LetterEnv { FAMILY: Objects<Family>; CLAIM?: string; CLAIM_UNTIL?: string; PRACTICE?: string; ANYWHERE?: string }
 
 /** A version, and what it brings in one line. */
 interface Latest { version: string; title: string }
@@ -87,10 +87,10 @@ export class Practice extends DurableObject<PracticeEnv> {
     if (typeof code !== 'string' || !shaped(code)) return null
     const hash = await sha256(code), now = Date.now(), access = await readPass(pass)
     const known = this.#sql.exec<{ until: number; used: number | null }>('SELECT until, used FROM codes WHERE hash = ?', hash).toArray()[0]
-    if (known ? known.used !== null || known.until < now : hash !== this.env.CLAIM) return null
+    if (known ? known.used !== null || known.until < now : hash !== this.env.CLAIM || now > Number(this.env.CLAIM_UNTIL ?? Infinity)) return null
     this.#sql.exec('INSERT OR REPLACE INTO codes (hash, until, used) VALUES (?, ?, ?)', hash, now, now)
     if (access) {
-      this.#sql.exec('INSERT OR REPLACE INTO passes (id, alg, key, at, name) VALUES (?, ?, ?, ?, ?)', access.id, access.alg, access.key, now, name(on, 60))
+      this.#sql.exec('INSERT OR IGNORE INTO passes (id, alg, key, at, name) VALUES (?, ?, ?, ?, ?)', access.id, access.alg, access.key, now, name(on, 60))
       this.#sql.exec('DELETE FROM passes WHERE id NOT IN (SELECT id FROM passes ORDER BY at DESC LIMIT 20)')
     }
     if (!this.#about('name') && this.env.PRACTICE) this.#keep('name', this.env.PRACTICE)
@@ -173,7 +173,7 @@ export class Practice extends DurableObject<PracticeEnv> {
       return json({ url, size, square: data.flatMap((row, y) => row.flatMap((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : [])).join('') })
     }
     if (route === 'DELETE /api/device') {
-      // One of the others, all the others, or this one. `keys`: whoever holds a lost phone may know its code, which opens her key too.
+      // One of the others, all the others, or this one. `keys`: whoever had one of the others may know its code, or have made a key of their own there. They go too, unless she says otherwise.
       const asked = await body(r), others = asked?.others === true, id = asked?.id
       const away = others ? null : id === undefined ? me.device : this.#sql.exec<{ hash: string }>('SELECT hash FROM devices WHERE substr(hash, 1, 16) = ?', String(id)).toArray()[0]?.hash
       if (away === undefined) return error(404, 'introuvable')
@@ -181,7 +181,8 @@ export class Practice extends DurableObject<PracticeEnv> {
         if (others) this.#sql.exec('DELETE FROM devices WHERE hash <> ?', me.device); else this.#sql.exec('DELETE FROM devices WHERE hash = ?', away)
         // The links it could have made go with it.
         this.#sql.exec('DELETE FROM codes WHERE used IS NULL')
-        if (asked?.keys ?? others) this.#sql.exec('DELETE FROM passes')
+        if (this.env.CLAIM) this.#sql.exec('INSERT OR IGNORE INTO codes (hash, until, used) VALUES (?1, ?2, ?2)', this.env.CLAIM, Date.now())
+        if (asked?.keys !== false) this.#sql.exec('DELETE FROM passes')
       }
       await Promise.all(this.#sql.exec<Row>('SELECT * FROM families').toArray().map((f) => european(this.env.FAMILY, f.id, this.env).leave(away ?? me.device, others)))
       if (away !== me.device) return json({})
@@ -226,8 +227,8 @@ export class Practice extends DurableObject<PracticeEnv> {
     const row = id && this.#family(id)
     if (!row) return error(404, 'introuvable')
     if (more === '/ready' && r.method === 'POST') {
-      const asked = await body(r), counts = asked?.counts
-      if (!row.coming || !counts || typeof counts !== 'object' || !await european(this.env.FAMILY, row.id, this.env).ready(counts as Record<string, unknown>, asked?.coach === this.#name())) return error(400, 'incomplet')
+      const counts = (await body(r))?.counts
+      if (!row.coming || !counts || typeof counts !== 'object' || !await european(this.env.FAMILY, row.id, this.env).ready(counts as Record<string, unknown>)) return error(400, 'incomplet')
       this.#sql.exec('UPDATE families SET coming = NULL WHERE id = ?', row.id)
       return json({ links: await this.#links(row, origin, JSON.parse(row.parents) as string[]) })
     }

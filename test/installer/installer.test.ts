@@ -33,7 +33,7 @@ test('a new account gets the app, an address one can read, and nothing it did no
   expect(metadata.migrations).toEqual({ new_tag: 'v1', steps: [{ new_sqlite_classes: ['Family', 'Practice'] }] })
   expect(metadata.observability).toEqual({ enabled: false })
   expect(metadata.assets.config._headers).toContain('X-Test')
-  expect(metadata.bindings.map((b) => b.name)).toEqual(['ASSETS', 'FAMILY', 'PRACTICES', 'CLAIM', 'PRACTICE'])
+  expect(metadata.bindings.map((b) => b.name)).toEqual(['ASSETS', 'FAMILY', 'PRACTICES', 'CLAIM', 'CLAIM_UNTIL', 'PRACTICE'])
   // The app only knows the fingerprint of the link, and is never told it may keep journals elsewhere.
   expect(JSON.stringify(metadata)).not.toContain(code)
   expect(JSON.stringify(metadata)).not.toContain('ANYWHERE')

@@ -13,10 +13,13 @@ async function read(bytes: ArrayBuffer): Promise<Pdfjs.PDFDocumentLoadingTask> {
   return lib.getDocument({ data: new Uint8Array(bytes), wasmUrl: MORE, useWasm: false })
 }
 
+/** Shown at once. A small PDF can hold a hundred thousand empty pages, and that many would freeze the phone. */
+const PAGES = 200
+
 export function Pdf({ file }: { file: Blob }) {
   const [doc, open] = useState<Pdfjs.PDFDocumentProxy | null>(null)
   const [shape, setShape] = useState(210 / 297)
-  const [problem, setProblem] = useState('')
+  const [problem, setProblem] = useState(''), [most, setMost] = useState(PAGES)
   useEffect(() => {
     let task: Pdfjs.PDFDocumentLoadingTask | undefined
     let left = false
@@ -32,7 +35,8 @@ export function Pdf({ file }: { file: Blob }) {
   }, [file])
   if (problem) return <p class="empty">{problem}</p>
   if (!doc) return <p class="empty" role="status">Ouverture…</p>
-  return <>{Array.from({ length: doc.numPages }, (_, i) => <Leaf key={i} doc={doc} n={i + 1} guess={shape} />)}</>
+  return <>{Array.from({ length: Math.min(doc.numPages, most) }, (_, i) => <Leaf key={i} doc={doc} n={i + 1} guess={shape} />)}
+    {doc.numPages > most && <button type="button" class="pill wide" onClick={() => setMost(most + PAGES)}>Voir la suite ({(doc.numPages - most).toLocaleString('fr-FR')} pages)</button>}</>
 }
 
 /** Drawn when it comes near the screen and let go when it is far: a long PDF would fill the phone's memory. */

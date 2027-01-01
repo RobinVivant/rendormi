@@ -9,6 +9,10 @@ if (place && code) {
   el('creer').hidden = false
   document.title = 'Créer votre clé, Rendormi'
   el('retour').href = app
+  // Anyone can install an app and send a link to this page: she must see where it leads.
+  el('vers').textContent = new URL(app).host
+  const before = kept.get('adresse')
+  if (before && before !== app && placeOf(before)) { el('connue').textContent = new URL(before).host; el('autre').hidden = false }
   if (!able) { el('cree').disabled = true; el('cree-error').textContent = 'Ce navigateur ne sait pas garder de clé. Essayez depuis votre téléphone.' }
   el('cree').addEventListener('click', async () => {
     el('cree').disabled = true

@@ -10,15 +10,16 @@ export { Install } from './install.ts'
 /** Under its first name: Cloudflare finds what it keeps by it. */
 export { Book as Sales } from './book.ts'
 
-const HEADERS = { 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' }
+const HEADERS = { 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000', 'cache-control': 'no-store' }
 const json = (x: unknown, status = 200, more: Record<string, string> = {}) => new Response(JSON.stringify(x), { status, headers: { ...HEADERS, 'content-type': 'application/json; charset=utf-8', ...more } })
 const to = (location: string, more: Record<string, string> = {}) => new Response(null, { status: 303, headers: { ...HEADERS, location, ...more } })
 const JOB = /^[\w-]{32}$/
 /** Our own way in, to the page that lists the practices. */
 const DESK = 'rendormi_admin', MONTH = 30 * 24 * 3600
-const newJob = () => randomBytes(24).toString('base64url')
-/** Kept while she is away on another site, and only sent back where it is awaited. */
-const away = (origin: string, name: string, value: string, path: string, seconds: number) => `${name}=${value}; Path=${path}; Max-Age=${seconds}; HttpOnly; SameSite=Lax${origin.startsWith('https:') ? '; Secure' : ''}`
+/** The number of an installation shows in the address of the page. What follows it is the secret that number is the print of, kept by the browser that began, out of sight. */
+const jobOf = (secret: string) => createHash('sha256').update(secret).digest('base64url').slice(0, 32)
+const begun = (origin: string, secret: string) => `voyage_${jobOf(secret)}=${secret}; Path=/; Max-Age=${3 * 3600}; HttpOnly; SameSite=Lax${origin.startsWith('https:') ? '; Secure' : ''}`
+const hers = (r: Request, job: string) => jobOf(cookieOf(r, `voyage_${job}`) ?? '') === job
 const same = (a: string, b: string) => { const h = (x: string) => createHash('sha256').update(x).digest(); return timingSafeEqual(h(a), h(b)) }
 
 /** The page itself is a plain file. Behind it: installing, updating, and hearing from those who use the app. No journal ever comes here. */
@@ -54,35 +55,35 @@ export default {
     if (route === 'POST /commence') {
       const asked = await bodyOf(r)
       const practice = typeof asked?.practice === 'string' ? asked.practice.trim().slice(0, 40) || undefined : undefined
-      const job = newJob(), start = async () => { const no = await book().start(counted ? who : null); return no && json({ message: REFUSED[no] }, 429) }
+      const secret = randomBytes(24).toString('base64url'), job = jobOf(secret), start = async (trial: boolean) => { const no = await book().start(counted ? who : null, trial); return no && json({ message: REFUSED[no] }, 429) }
       if (asked?.how === 'essai') {
         if (!env.TRIAL) return json({ message: 'L’essai n’est pas ouvert ici.' }, 503)
         if (!practice) return json({ message: 'Écrivez votre nom, comme les parents le liront.' }, 400)
         if (asked.agreed !== true) return json({ message: 'Cochez d’abord la case des conditions de Cloudflare.' }, 400)
-        const no = await start()
+        const no = await start(true)
         if (no) return no
         await install(job).trial(origin, practice)
-        return json({ job })
+        return json({ job }, 200, { 'set-cookie': begun(origin, secret) })
       }
       const email = typeof asked?.email === 'string' ? asked.email.trim() : ''
       if (email ? !EMAIL.test(email) : asked?.update !== true) return json({ message: 'Écrivez votre adresse e-mail, elle n’a pas l’air complète.' }, 400)
       if (!practice && asked?.update !== true) return json({ message: 'Écrivez votre nom, comme les parents le liront.' }, 400)
       if (!clientOf(env) || (env.OPEN !== 'oui' && asked?.update !== true)) return json({ message: 'L’installation sur votre compte n’est pas encore ouverte.' }, 503)
-      const no = await start()
+      const no = await start(false)
       if (no) return no
-      return json({ go: await install(job).leave(origin, job, practice, email || undefined) }, 200, { 'set-cookie': away(origin, 'voyage', job, '/retour', 3600) })
+      return json({ go: await install(job).leave(origin, job, practice, email || undefined) }, 200, { 'set-cookie': begun(origin, secret) })
     }
     if (route === 'GET /retour') {
       const state = searchParams.get('state') ?? '', granted = searchParams.get('code')
       // The way back only works in the browser that left.
-      const fine = JOB.test(state) && cookieOf(r, 'voyage') === state && granted && await install(state).back(granted)
-      return to(fine ? `/#${state}` : '/?refus=1', { 'set-cookie': away(origin, 'voyage', '', '/retour', 0) })
+      const fine = JOB.test(state) && hers(r, state) && granted && await install(state).back(granted)
+      return to(fine ? `/#${state}` : '/?refus=1')
     }
     const job = pathname.match(/^\/suivi\/([\w-]{32})$/)?.[1]
-    if (job && r.method === 'GET') return json(await install(job).follow() ?? { stopped: { message: 'Cette installation est trop ancienne. Recommencez.', code: '' } })
+    if (job && r.method === 'GET') return json((hers(r, job) ? await install(job).follow() : null) ?? { stopped: { message: 'Cette installation est trop ancienne. Recommencez.', code: '' } })
     if (route === 'POST /garde') {
       const asked = await bodyOf(r)
-      if (typeof asked?.job !== 'string' || !JOB.test(asked.job)) return json({ message: 'Cet essai est terminé. Recommencez.' }, 400)
+      if (typeof asked?.job !== 'string' || !JOB.test(asked.job) || !hers(r, asked.job)) return json({ message: 'Cet essai est terminé. Recommencez.' }, 400)
       const got = await install(asked.job).claim()
       return json(got, 'keep' in got ? 200 : 400)
     }

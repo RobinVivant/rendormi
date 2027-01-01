@@ -28,5 +28,8 @@ export async function arrive(net: Net, client: Client, back: string, trip: Trip,
     return { id: accounts[0]!.id, token }
   } catch (e) { await arrive.back(net, client, token); throw e }
 }
-/** The authorization lasts for one installation: it is given back, whatever happened. */
-arrive.back = async (net: Net, client: Client, token: string): Promise<void> => { if (token) await post(net, client, 'revoke', { token }).catch(() => undefined) }
+/** The authorization lasts for one installation: it is given back, whatever happened. Answers whether Cloudflare took it. */
+arrive.back = async (net: Net, client: Client, token: string): Promise<boolean> => {
+  for (let i = 0; i < 3; i++) if ((await post(net, client, 'revoke', { token }).catch(() => null))?.ok) return true
+  return false
+}

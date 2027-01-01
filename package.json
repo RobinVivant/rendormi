@@ -1,6 +1,6 @@
 {
   "name": "rendormi",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "homepage": "https://rendormi.com",
@@ -40,5 +40,8 @@
     "sql.js": "^1.17.0",
     "typescript": "^7.1.2",
     "wrangler": "4.172.1"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }

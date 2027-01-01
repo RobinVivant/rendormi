@@ -20,22 +20,21 @@ async function through(bytes: BlobPart, by: CompressionStream | DecompressionStr
 }
 const had = async (db: Database, day: string) => Boolean(await db.prepare('SELECT 1 AS n FROM copies WHERE day = ?').bind(day).first())
 
-/** Called before a change by someone who may make one. The journal is read before the change, and written down while it goes on. */
-export async function copyFirst(env: Env, token: string | undefined, now: number): Promise<(() => Promise<void>) | null> {
+/** Called before a change by someone who may make one, and waited for: two phones writing at once must not leave a copy that already has the change of the first. */
+export async function copyFirst(env: Env, token: string | undefined, now: number): Promise<void> {
   const day = dateOf(now)
-  if (!shaped(token) || await had(env.DB, day) || !await env.DB.prepare('SELECT 1 AS n FROM access WHERE token_hash = ?').bind(await sha256(token!)).first()) return null
-  const all = await everything(env.DB)
-  if (!all.entries.length && !all.plans.length) return null
-  return async () => {
-    try {
-      const bytes = await through(JSON.stringify(all), new CompressionStream('gzip'))
-      // Two phones at once: the first copy stands, it is the one before both.
-      if (await had(env.DB, day)) return
-      await env.FILES.put(keyOf(day), bytes)
-      await env.DB.batch([env.DB.prepare('INSERT INTO copies (day, at) VALUES (?, ?)').bind(day, now)])
-      await expire(env, now)
-    } catch (e) { console.error('copie', e instanceof Error ? e.name : 'unknown') }
-  }
+  if (!shaped(token) || await had(env.DB, day) || !await env.DB.prepare('SELECT 1 AS n FROM access WHERE token_hash = ?').bind(await sha256(token!)).first()) return
+  // Without a copy, the change goes through all the same.
+  try {
+    const all = await everything(env.DB)
+    if (!all.entries.length && !all.plans.length) return
+    const bytes = await through(JSON.stringify(all), new CompressionStream('gzip'))
+    // Two phones at once: the first copy stands, it is the one before both.
+    if (await had(env.DB, day)) return
+    await env.FILES.put(keyOf(day), bytes)
+    await env.DB.batch([env.DB.prepare('INSERT INTO copies (day, at) VALUES (?, ?)').bind(day, now)])
+    await expire(env, now)
+  } catch (e) { console.error('copie', e instanceof Error ? e.name : 'unknown') }
 }
 
 /** Takes away those past their time, and comes back for the next one. */

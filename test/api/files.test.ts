@@ -25,7 +25,9 @@ test('a file is read back as it was sent, by those who read the journal and nobo
   const r = await get('Coach', id)
   expect(new Uint8Array(await r.arrayBuffer())).toEqual(pdf)
   expect(r.headers.get('content-type')).toBe('application/pdf')
-  expect(r.headers.get('cache-control')).toContain('private')
+  // Kept by the phone, and asked about each time: once deleted, it opens no more there either.
+  const held = (who?: string) => fetch(`${s.url}/api/files/${id}`, { headers: { ...as(who), 'if-none-match': r.headers.get('etag')! } }).then((x) => x.status)
+  expect([r.headers.get('cache-control'), await held('Coach'), await held(), await held('Raccourci')]).toEqual(['private, no-cache', 304, 404, 404])
   expect(r.headers.get('content-security-policy')).toContain('sandbox')
   for (const who of [undefined, 'Raccourci']) expect((await get(who, id)).status).toBe(404)
   const now = await state('Maman')
@@ -71,3 +73,20 @@ test('the consultant adds hers and changes only those; deleted means gone', asyn
   expect(s.files()).toContain(his)
   expect(s.files()).not.toContain(hers)
 }, 30_000)
+
+test('a parent who took their yes back leaves nothing more, until they say yes again', async () => {
+  const say = (yes: boolean) => op('Maman', { type: 'consent.put', yes, said: 1 }), note = () => op('Maman', { type: 'entry.put', entry: { id: crypto.randomUUID(), kind: 'note', start: Date.now(), end: null, data: { text: 'x' } } })
+  const shortcut = () => fetch(`${s.url}/api/shortcut`, { method: 'POST', headers: as('Maman') }).then((r) => r.status)
+  expect([await note(), await say(false), await note(), await put('Maman', crypto.randomUUID(), jpeg), await shortcut()]).toEqual([true, true, false, 403, 403])
+  expect((await state('Maman')).me).toEqual({ person: 'Maman', role: 'parent' })
+  expect([await put('Papa', crypto.randomUUID(), jpeg), await say(true), await note(), await put('Maman', crypto.randomUUID(), jpeg)]).toEqual([200, true, true, 200])
+})
+
+test('a demand too heavy is not read to its end, even when it does not say its weight', async () => {
+  let given = 0
+  const endless = new ReadableStream({ pull(c) { given++; if (given > 400) c.close(); else c.enqueue(new Uint8Array(65536).fill(32)) } })
+  const r = await fetch(`${s.origin}/api/claim`, { method: 'POST', body: endless }).then((x) => x.status, () => 401)
+  expect(r).toBe(401)
+  // An honest one, in letters that take several bytes, still goes through.
+  expect(await op('Papa', { type: 'plan.put', plan: { id: 'long', from: '2027-01-01', text: '🌙'.repeat(900) } })).toBe(true)
+})

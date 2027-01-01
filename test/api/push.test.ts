@@ -37,6 +37,11 @@ test('anyone who reads the journal turns them on, with an address of a push serv
   expect(await arrived(1)).toEqual(['papa | Notifications activées | Ce que les autres notent s’affichera ici.'])
   expect(await (await ask('Maman', 'POST', await push.phone('maman'))).json()).toEqual({ sent: false })
   expect(await arrived(0)).toEqual([])
+  // Each one silences their own phones only, whatever address they know.
+  const phones = () => s.read('SELECT endpoint FROM devices').length
+  expect([(await ask('Maman', 'DELETE', { endpoint: papa.endpoint })).status, phones()]).toEqual([200, 2])
+  expect([(await ask('Papa', 'DELETE', { endpoint: papa.endpoint })).status, phones()]).toEqual([200, 1])
+  await ask('Papa', 'POST', papa)
 })
 
 test('a plan added or changed tells the others, never the one who did it, and only once', async () => {

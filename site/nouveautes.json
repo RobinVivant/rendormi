@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.8.1",
+    "title": "Des accès mieux protégés, à installer dès que possible",
+    "points": [
+      "Quand un appareil est déconnecté, la clé est supprimée aussi, sauf demande contraire.",
+      "Le lien donné après une installation ou une mise à jour s’éteint au bout de 7 jours.",
+      "Un document ou une note vocale supprimé ne se rouvre plus sur un téléphone qui l’avait déjà lu.",
+      "Un fichier piégé ne bloque plus l’écran, et une famille importée demande toujours l’accord des parents."
+    ]
+  },
+  {
     "version": "0.8.0",
     "title": "Une famille entière change de compte, dans un seul fichier",
     "points": [

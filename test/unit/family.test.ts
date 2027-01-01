@@ -99,9 +99,39 @@ test('a family from an older version goes through the steps it had not seen', as
     family = open()
     const ask = (path: string, body: object) => family.fetch(new Request(`http://x/f/x/api/${path}`, { method: 'POST', headers: { cookie: `rendormi=${coach}` }, body: JSON.stringify(body) }))
     expect((await ask('restore/rows', { table: 'entries', rows: [{ id: 'e', kind: 'note', start_at: 5, end_at: null, data: '{"text":"mot"}', author: 'Papa', updated_at: 1, deleted_at: null, stamps: '{}', rev: 1 }] })).status).toBe(200)
-    expect(await family.ready({ entries: 2 }, true)).toBe(false)
-    expect(await family.ready({ entries: 1 }, true)).toBe(true)
+    expect(await family.ready({ entries: 2 })).toBe(false)
+    expect(await family.ready({ entries: 1 })).toBe(true)
     expect(db.query('SELECT id, later FROM entries').all()).toEqual([{ id: 'e', later: 'vu e' }])
     expect((await ask('restore/rows', { table: 'entries', rows: [] })).status).toBe(404)
   } finally { steps.pop() }
+})
+
+test('two phones at once: the copy of the day has neither of their changes', async () => {
+  const { open } = room(), family = open(), clock = Date.now
+  let now = Date.parse('2027-01-05T09:00:00Z')
+  Date.now = () => now
+  try {
+    await family.begin({ home: '/f/x/', child: 'Lou', key: 'x.y.z', practice: 'Camille' })
+    const token = await family.link('Papa'), coach = (await family.enter('Camille', 'un'))!
+    const note = (text: string) => family.fetch(new Request('http://x/f/x/api/ops', { method: 'POST', headers: { cookie: `rendormi=${token}` }, body: JSON.stringify({ ops: [{ id: text, at: now, type: 'entry.put', entry: { id: text, kind: 'note', start: now, end: null, data: { text } } }] }) }))
+    await note('hier')
+    now += DAY
+    const all = await Promise.all(['un', 'deux', 'trois'].map(note))
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200])
+    const copy = await (await family.fetch(new Request('http://x/f/x/api/copies/2027-01-06', { headers: { cookie: `rendormi=${coach}` } }))).json() as { entries: { id: string }[] }
+    expect(copy.entries.map((e) => e.id)).toEqual(['hier'])
+  } finally { Date.now = clock }
+})
+
+test('one person alone cannot fill the place of the others', async () => {
+  const { db, open } = room(), family = open()
+  await family.begin({ home: '/f/x/', child: 'Lou', key: 'x.y.z', practice: 'Camille' })
+  const [papa, maman] = [await family.link('Papa'), await family.link('Maman')], jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+  const put = (who: string) => family.fetch(new Request(`http://x/f/x/api/files/${crypto.randomUUID()}?name=x`, { method: 'PUT', headers: { cookie: `rendormi=${who}` }, body: jpeg })).then((r) => r.status)
+  const his = (size: number, deleted: number | null) => db.query("INSERT INTO docs VALUES (?, 'x', 'image/jpeg', ?, 'Papa', 1, ?)").run(crypto.randomUUID(), size, deleted)
+  for (let i = 0; i < 199; i++) his(1, null)
+  his(1e9, 2)
+  expect([await put(papa), await put(papa), await put(maman)]).toEqual([200, 507, 200])
+  db.exec("DELETE FROM docs WHERE author = 'Papa'"); his(600 * 1024 * 1024, null)
+  expect([await put(papa), await put(maman)]).toEqual([507, 200])
 })

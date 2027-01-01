@@ -44,12 +44,12 @@ test('it arrives whole, and nobody sees it before', async () => {
   expect((await here(`/api/families/${id}/link`, 'POST', { person: 'Papa' })).status).toBe(404)
   for (const [table, rows] of Object.entries(told.tables)) expect([table, await put(table, rows)]).toEqual([table, 200])
   const file = (key: string, bytes: Uint8Array) => here(`/f/${id}/api/restore/files/${key}`, 'PUT', bytes, cookie).then((r) => r.status)
-  const ready = (more: object = {}) => here(`/api/families/${id}/ready`, 'POST', { coach: told.coach, counts: counts(), ...more }).then((r) => r.status)
+  const ready = (more: object = {}) => here(`/api/families/${id}/ready`, 'POST', { coach: 'Ailleurs', counts: counts(), ...more }).then((r) => r.status)
   expect(await ready()).toBe(400)
   // A deleted one, one that does not exist, and one that is not what it says.
   expect([await file(gone, mp4), await file(crypto.randomUUID(), mp4), await file(doc, new Uint8Array(pdf.length)), await file(doc, pdf.slice(1))]).toEqual([400, 400, 400, 400])
   expect([await file(doc, pdf), await ready(), await file(voice, mp4), await ready({ counts: { ...counts(), entries: 1 } })]).toEqual([200, 400, 200, 400])
-  const done = await here(`/api/families/${id}/ready`, 'POST', { coach: told.coach, counts: counts() })
+  const done = await here(`/api/families/${id}/ready`, 'POST', { coach: 'Ailleurs', counts: counts() })
   const { links } = await done.json() as { links: { person: string; url: string }[] }
   expect(links.map((l) => l.person)).toEqual(['Papa', 'Maman'])
   expect((await list()).coming).toEqual([])
@@ -62,7 +62,7 @@ test('it arrives whole, and nobody sees it before', async () => {
   expect(after.all).toEqual(before.all)
   expect(new Uint8Array(await (await papa(`files/${doc}`)).arrayBuffer())).toEqual(new Uint8Array(pdf))
   expect(new Uint8Array(await (await papa(`files/${voice}`)).arrayBuffer())).toEqual(mp4)
-  // They had said yes to someone else: they are asked again.
+  // They are asked again, even when the file says it comes from the same consultant: anyone can write that in it.
   expect([before.consents.map((c) => c.said), after.consents.map((c) => c.said)]).toEqual([[1, 1], [0, 0]])
   // It lives on, and takes nothing more from a file.
   expect((await fetch(`${at}api/ops`, { method: 'POST', headers: { cookie: `rendormi=${token}` }, body: JSON.stringify({ ops: [{ id: crypto.randomUUID(), at: Date.now(), type: 'entry.patch', entryId: String(told.tables.entries!.find((e) => e.kind === 'note' && e.deleted_at === null)!.id), kind: 'note', set: { data: { text: 'Suite' } } }] }) }).then(async (r) => (await r.json() as { results: { ok: boolean }[] }).results[0]!.ok))).toBe(true)
@@ -94,3 +94,10 @@ test('the file tells when it was cut, changed, or is something else', async () =
   expect([await why(file.slice(0, -1)), await why(file.slice(0, 12)), await why(new Blob([file, 'x'])), await why(changed(bytes.length - 3)), await why(changed(40)), await why(new Blob(['bonjour'])), await why(new Blob([])), await why(new Blob(['RENDORMI2\n', bytes.slice(10)]))])
     .toEqual(['damaged', 'damaged', 'damaged', 'damaged', 'damaged', 'other', 'other', 'newer'])
 })
+
+test('a tiny file that swells once opened is refused before it fills the memory', async () => {
+  const swollen = await new Response(new Blob(Array.from({ length: 100 }, () => new Uint8Array(1024 * 1024).fill(32))).stream().pipeThrough(new CompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>)).blob(), size = new DataView(new ArrayBuffer(4))
+  size.setUint32(0, swollen.size)
+  expect(swollen.size).toBeLessThan(1e6)
+  expect(await unpack(new Blob(['RENDORMI1\n', size.buffer, swollen])).catch((e: unknown) => (e as Unreadable).why)).toBe('damaged')
+}, 20_000)

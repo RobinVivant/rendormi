@@ -37,6 +37,8 @@
     <li>Votre appareil propose d’enregistrer une « clé d’identification », une « clé d’accès » ou une « passkey » : c’est elle. Acceptez.</li>
     <li>Votre app se rouvre toute seule.</li>
   </ol>
+  <p class="note">Elle ouvrira l’app à cette adresse : <b id="vers"></b></p>
+  <p class="error" id="autre" role="alert" hidden>Ce navigateur connaît déjà une autre app : <b id="connue"></b>. Si vous n’avez pas touché « Créer ma clé » dans la vôtre à l’instant, fermez cette page : quelqu’un essaie peut-être de vous attirer dans une fausse.</p>
   <button type="button" class="go" id="cree">Créer ma clé</button>
   <p class="error" id="cree-error" role="alert"></p>
   <a class="plain" id="retour">Revenir à mon app</a>
