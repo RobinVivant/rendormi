@@ -80,8 +80,10 @@ test('the home page: the night is there to try, and every picture is the one of 
     const gift = page.getByRole('link', { name: 'Faire un don avec PayPal' })
     expect([await gift.getAttribute('href'), await gift.getAttribute('target'), await gift.getAttribute('rel')]).toEqual(['https://www.paypal.com/donate/?hosted_button_id=N2Q6T56MFVV38', '_blank', 'noopener noreferrer'])
     expect(elsewhere).toEqual([])
-    for (const width of [320, 390, 768, 1024, 1440]) {
+    for (const width of [320, 390, 768, 1024, 1440, 1804]) {
       await page.setViewportSize({ width, height: 800 }); expect([width, await fits(page)]).toEqual([width, 0])
+      // The button under the three steps starts where they do, however wide the window.
+      expect([width, await page.evaluate(() => { const left = (s: string) => document.querySelector(`.a-vous ${s}`)!.getBoundingClientRect().left; return Math.round(left('.go') - left('ol')) })]).toEqual([width, 0])
       // Stars, and none of them on a word.
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
       expect([width, ...await page.evaluate(() => {
