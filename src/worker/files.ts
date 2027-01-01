@@ -15,7 +15,7 @@ const MANY = 300
 const no = (status: number, message: string) => ({ refused: { status, message }, news: [] })
 
 /** What the first bytes say, whatever the phone claims. Nothing else is stored, so nothing else is ever served. */
-function typeOf(bytes: ArrayBuffer): DocType | null {
+export function typeOf(bytes: ArrayBuffer): DocType | null {
   const b = new Uint8Array(bytes, 0, Math.min(1024, bytes.byteLength))
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
   // A few bytes may come before the mark of a PDF.
@@ -23,7 +23,7 @@ function typeOf(bytes: ArrayBuffer): DocType | null {
 }
 
 /** The same for a recording. */
-function voiceTypeOf(bytes: ArrayBuffer): VoiceType | null {
+export function voiceTypeOf(bytes: ArrayBuffer): VoiceType | null {
   const b = new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength))
   if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'audio/webm'
   return new TextDecoder('latin1').decode(b.subarray(4, 8)) === 'ftyp' ? 'audio/mp4' : null

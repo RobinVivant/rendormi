@@ -8,13 +8,14 @@ import { Devices, FAILED, MyKey, Share, ask, thisDevice, when, type Device, type
 import { Mark } from './icons.tsx'
 import { AS_HER, keyOf, markHers } from './place.ts'
 import { Saver, everyJournal } from './excel.tsx'
+import { BringFamily, Coming, packFamily } from './move.tsx'
 import { Letter } from './letter.tsx'
 import { Choice, WIDE, useScreen } from './ui.tsx'
 
 /** The consultant's first page: her families, those who wrote since her last visit first. `girl`: null until she has chosen. */
 interface Family { id: string; child: string; girl: boolean | null; parents: string[]; at: number; last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null; consents: Consent[] }
 /** `latest`: a version newer than this one, if there is one, and what it brings. */
-interface Practice { name: string; version: string; latest: { version: string; title: string } | null; installer: string | null; keys: Pass[]; devices: Device[]; families: Family[] }
+interface Practice { name: string; version: string; latest: { version: string; title: string } | null; installer: string | null; keys: Pass[]; devices: Device[]; families: Family[]; /** From a file, and not finished. */ coming: { id: string; child: string; at: number }[] }
 interface Link { person: string; url: string }
 
 /** Kept on this device by the family's own page. */
@@ -63,7 +64,7 @@ const Called = ({ value, onChange, children }: { value: boolean | null; onChange
     {children}</div>
 )
 
-function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, links: Link[]) => void }) {
+function Add({ first, me, children: known, onAdded, onStopped }: { first: boolean; me: string; children: string[]; onStopped: () => void; onAdded: (child: string, links: Link[]) => void }) {
   const [open, setOpen] = useState(false)
   const [child, setChild] = useState(''), [girl, setGirl] = useState<boolean | null>(null), [one, setOne] = useState(''), [two, setTwo] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -81,6 +82,7 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
     <div class="adders">
       <button type="button" class={first ? 'act' : 'pill wide'} disabled={busy} onClick={() => setOpen(true)}>Ajouter une famille</button>
       {first && <button type="button" class="pill" disabled={busy} onClick={() => void add({ example: true }, 'Exemple')}>{busy ? 'Un instant…' : 'Voir une famille d’exemple'}</button>}
+      <BringFamily me={me} known={known} onDone={onAdded} onStopped={onStopped} />
       <p class="error" role="alert">{error}</p>
     </div>
   )
@@ -100,10 +102,11 @@ function Add({ first, onAdded }: { first: boolean; onAdded: (child: string, link
   )
 }
 
-function Card({ family: f, me, now, onLinks, onChange, onGone }: { family: Family; me: string; now: number; onLinks: (child: string, links: Link[]) => void; onChange: () => void; onGone: () => void }) {
+function Card({ family: f, me, now, version, onLinks, onChange, onGone }: { family: Family; me: string; version: string; now: number; onLinks: (child: string, links: Link[]) => void; onChange: () => void; onGone: () => void }) {
   const [error, setError] = useState('')
   const { example, fresh, calls } = newsOf(f, me), written = f.last !== null && `${fresh && !calls ? 'Du nouveau' : 'Dernière saisie'} ${when(f.last, now)}`
   const missing = f.parents.filter((p) => !answerOf(f.consents, p))
+  const [moving, setMoving] = useState('')
   const call = async (girl: boolean) => {
     if (girl === f.girl) return
     const r = await ask(`families/${f.id}`, 'POST', { girl }).catch(() => null)
@@ -135,6 +138,11 @@ function Card({ family: f, me, now, onLinks, onChange, onGone }: { family: Famil
         {!example && <Consents family={f} />}
         <div class="doing">{f.parents.map((p) => <button key={p} type="button" class="pill" onClick={() => void renew(p)}>Nouveau lien pour {p}</button>)}
           <button type="button" class="pill danger" onClick={() => void erase()}>Effacer cette famille</button></div>
+        {!example && <div class="field moving"><span>Changer de compte Cloudflare</span>
+          <p class="hint">Toute la famille dans un fichier .rendormi : historique, notes vocales, photos et documents. Il s’importe dans l’app d’un autre compte.</p>
+          <Saver label="Exporter la famille" failed="La famille n’est pas sortie en entier, donc rien n’est enregistré. Vérifie le réseau, puis réessaie." make={() => packFamily(f, version, setMoving).finally(() => setMoving(''))} />
+          {moving && <p class="hint" role="status">{moving}</p>}
+          <p class="hint">Ce fichier parle d’un enfant et n’a pas de mot de passe : ne l’envoie pas par e-mail, et efface-le après. La famille reste ici tant que tu ne l’effaces pas.</p></div>}
         <p class="error" role="alert">{error}</p>
       </details>
     </li>
@@ -247,7 +255,7 @@ export function PracticePage() {
   const key = installer && <MyKey site={installer} keys={data.keys} made={made} now={now} onMake={makeKey} onSeen={() => setMade(false)} onChange={() => void load()} />
   /** Until she has seen how it works, it comes before anything else. */
   const first = !data.keys.length || made
-  const add = !links && <Add first={!families.length} onAdded={(child, l) => { setLinks({ child, links: l }); void load(); scrollTo(0, 0) }} />
+  const add = !links && <Add first={!families.length} me={name} children={families.map((f) => f.child)} onStopped={() => void load()} onAdded={(child, l) => { setLinks({ child, links: l }); void load(); scrollTo(0, 0) }} />
   const update = installer && `${installer}/?maj=${encodeURIComponent(location.origin)}&de=${version}`
   return (
     <>
@@ -260,7 +268,8 @@ export function PracticePage() {
         {first && key}
         {/* Under six families, nobody would find it on a phone. */}
         {!wide && families.length > 0 && add}
-        {families.length > 0 && <ul class="families">{sorted.map((f) => <Card key={f.id} family={f} me={name} now={now} onLinks={(child, l) => { setLinks({ child, links: l, again: true }); scrollTo(0, 0) }} onChange={() => void load()} onGone={() => void load()} />)}</ul>}
+        {data.coming.map((f) => <Coming key={f.id} family={f} now={now} onGone={() => void load()} />)}
+        {families.length > 0 && <ul class="families">{sorted.map((f) => <Card key={f.id} family={f} me={name} version={version} now={now} onLinks={(child, l) => { setLinks({ child, links: l, again: true }); scrollTo(0, 0) }} onChange={() => void load()} onGone={() => void load()} />)}</ul>}
         </div>
         <div>
         {(wide || !families.length) && add}

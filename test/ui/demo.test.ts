@@ -7,7 +7,7 @@ import { serve } from '../server.ts'
 /** The demo as a visitor meets it: files only, so whatever answers is in their own browser. */
 let files: Awaited<ReturnType<typeof serve>>, safari: Browser, chrome: Browser
 beforeAll(async () => { [files, safari, chrome] = await Promise.all([serve('demo/wrangler.jsonc', '/'), webkit.launch(), chromium.launch({ channel: 'chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })]) }, 60_000)
-afterAll(async () => { await Promise.all([safari.close(), chrome.close(), files.stop()]) })
+afterAll(async () => { await Promise.all([safari.close(), chrome.close(), files.stop()]) }, 30_000)
 const { defaultBrowserType: _, ...iphone } = devices['iPhone 14']!
 
 async function visit(browser: Browser, options: BrowserContextOptions, hour = 11) {

@@ -10,6 +10,7 @@ mock.module('cloudflare:workers', () => import('../../src/demo/object.ts'))
 const steps = readdirSync('migrations').sort().map((f) => readFileSync(`migrations/${f}`, 'utf8'))
 Object.assign(globalThis, { MIGRATIONS: steps, VERSION: 'test' })
 const { Family } = await import('../../src/worker/family.ts')
+const { MOVED } = await import('../../src/worker/move.ts')
 const DAY = 24 * 3600_000
 
 function room(db = new Sqlite(':memory:')) {
@@ -76,4 +77,31 @@ test('a copy a day, before the first change, each gone at its hour even if nobod
     expect(db.query("SELECT count(*) AS n FROM files").get()).toEqual({ n: 0 })
     expect(dateOf(now)).toBe('2027-01-21')
   } finally { Date.now = clock }
+})
+
+test('nothing of a family is forgotten when it moves: each table goes, or stays for a reason', () => {
+  const { db } = room()
+  db.exec('CREATE TABLE steps (n INTEGER PRIMARY KEY, at INTEGER NOT NULL)')
+  for (const step of steps) db.exec(step)
+  // Links and phones belong to an address, `about` is written again, `turn` starts anew, `files` go one by one, and copies hold deleted words.
+  const stays = ['access', 'devices', 'about', 'turn', 'files', 'copies', 'steps']
+  expect((db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]).map((t) => t.name).sort()).toEqual([...MOVED, ...stays].sort())
+})
+
+test('a family from an older version goes through the steps it had not seen', async () => {
+  const { db, open } = room()
+  steps.push("ALTER TABLE entries ADD COLUMN later TEXT; UPDATE entries SET later = 'vu ' || id;")
+  try {
+    let family = open()
+    await family.expect({ home: '/f/x/', child: 'Lou', key: 'x.y.z', practice: 'Camille' }, steps.length - 1)
+    const coach = (await family.enter('Camille', 'un'))!
+    // The server may fall asleep in the middle: it must not go ahead by itself.
+    family = open()
+    const ask = (path: string, body: object) => family.fetch(new Request(`http://x/f/x/api/${path}`, { method: 'POST', headers: { cookie: `rendormi=${coach}` }, body: JSON.stringify(body) }))
+    expect((await ask('restore/rows', { table: 'entries', rows: [{ id: 'e', kind: 'note', start_at: 5, end_at: null, data: '{"text":"mot"}', author: 'Papa', updated_at: 1, deleted_at: null, stamps: '{}', rev: 1 }] })).status).toBe(200)
+    expect(await family.ready({ entries: 2 }, true)).toBe(false)
+    expect(await family.ready({ entries: 1 }, true)).toBe(true)
+    expect(db.query('SELECT id, later FROM entries').all()).toEqual([{ id: 'e', later: 'vu e' }])
+    expect((await ask('restore/rows', { table: 'entries', rows: [] })).status).toBe(404)
+  } finally { steps.pop() }
 })

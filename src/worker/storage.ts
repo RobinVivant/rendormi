@@ -27,6 +27,9 @@ export function database(s: Storage): Database {
   }
 }
 
+/** Named once: the build writes the whole list wherever `MIGRATIONS` is read. */
+export const STEPS: string[] = MIGRATIONS
+
 const PIECE = 1024 * 1024
 export function files(s: Storage): Files {
   const { sql } = s

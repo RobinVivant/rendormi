@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.8.0",
+    "title": "Une famille entière change de compte, dans un seul fichier",
+    "points": [
+      "« Exporter la famille » met tout l’historique, les notes vocales, les photos et les documents dans un fichier .rendormi.",
+      "« Importer une famille » la recrée dans l’app d’un autre compte Cloudflare, avec de nouveaux liens pour les parents.",
+      "Un fichier abîmé est refusé, et un import interrompu ne laisse pas une famille à moitié remplie."
+    ]
+  },
+  {
     "version": "0.7.0",
     "title": "L’accord des parents, et des copies de secours chaque jour",
     "points": [

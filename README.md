@@ -46,7 +46,7 @@ D'habitude, l'éditeur d'une telle app réunit toutes ses clientes sur ses serve
 Le même code donne les mêmes fichiers, à l'octet près, sur Mac comme sous Linux. Chacun peut donc contrôler qu'une app installée vient bien d'ici. Prenez le code de sa version, puis donnez son adresse :
 
 ```bash
-git checkout v0.7.0 && bun install
+git checkout v0.8.0 && bun install
 bun run compare https://rendormi.mon-cabinet.workers.dev
 ```
 
@@ -135,6 +135,18 @@ ENGINES=https://… bun run test:modeles   # les vrais modèles, dans Chrome et 
 - La base accorde 5 millions de lignes lues par jour. Une demande sans nouveauté en lit 27, un journal entier de six semaines environ 500 (mesuré sur le serveur local). Soixante familles en lisent donc autour de 4 millions, si chacune relit son journal entier 40 fois par jour. Au-delà de 60, c'est l'une ou l'autre limite qui arrête tout jusqu'à minuit, heure universelle.
 - L'adresse en `workers.dev` convient à un essai. Cloudflare conseille un nom de domaine pour un usage professionnel, et en changer oblige les familles à réinstaller l'app.
 
+## Déplacer une famille vers un autre compte
+
+Depuis la fiche d'une famille, « Exporter la famille » fabrique un fichier `.rendormi`. « Importer une famille » le relit dans l'app d'un autre compte. Tout se fait dans le navigateur de la conseillère, sans passer par `rendormi.com`.
+
+- **Contenu.** Toutes les tables de `MOVED` (`src/worker/move.ts`), puis les photos, les PDF et les enregistrements. N'y sont pas : les liens, les téléphones, les raccourcis et les copies de chaque jour. Le fichier n'est pas chiffré.
+- **Format** (`src/shared/pack.ts`). `RENDORMI1` et un saut de ligne, la taille de la liste sur quatre octets (gros-boutiste), la liste en JSON compressé par gzip, puis les fichiers à la suite. Chacun a son empreinte SHA-256.
+- **Import.** La famille reste fermée tant que tout n'est pas arrivé et compté. En cas d'arrêt, elle est effacée, ou signalée dans la liste.
+- **Versions.** Un fichier plus ancien est posé sur les tables de son époque, qui passent ensuite les étapes suivantes. Un fichier plus récent est refusé. Une nouvelle table doit entrer dans `MOVED` : un test le rappelle.
+- **Accord.** Si le cabinet ne porte pas le même nom, les parents donnent leur accord à nouveau.
+
+La famille d'origine n'est pas touchée. À la conseillère de l'effacer une fois l'import vérifié.
+
 ## Accord, suppression et copies
 
 - **Accord.** Un parent ne voit ni n'écrit rien avant d'avoir répondu à `src/app/consent.tsx`. Sa réponse passe par la même file d'attente que ses saisies : sans réseau, à 3 h du matin, un appui suffit. Chaque réponse est gardée avec sa date et la version du texte lu (`SAID`, dans `src/shared/consent.ts`). Augmentez `SAID` quand le sens du texte change : tout le monde est alors interrogé de nouveau. C'est l'app qui pose la question, le serveur ne bloque pas un parent qui n'a pas répondu. Un retrait coupe le raccourci et les notifications de ce parent, sans rien effacer.
@@ -146,7 +158,7 @@ ENGINES=https://… bun run test:modeles   # les vrais modèles, dans Chrome et 
 
 - garder de temps en temps une copie hors de son compte Cloudflare, avec « Tout télécharger » : les copies de chaque jour disparaîtraient avec le compte ;
 - effacer la famille à la fin du suivi, ou quand un parent le demande ;
-- garder ailleurs les photos, les PDF et les enregistrements importants : aucune copie ne les contient.
+- garder ailleurs les photos, les PDF et les enregistrements importants : ni les copies de chaque jour ni « Tout télécharger » ne les contiennent. « Exporter la famille » les contient.
 
 ## Contribuer
 

@@ -7,7 +7,8 @@ import { clear, copyFirst, expire, listCopies, readCopy } from './copies.ts'
 import { keepFile, keepVoice, readFile, type Files } from './files.ts'
 import { COOKIE, YEAR, body, cookieOf, error, json, say, secret, setCookie } from './http.ts'
 import { publicKey, readDevice, send, tell, type PushEnv } from './push.ts'
-import { database, files, migrate, type Here } from './storage.ts'
+import { STEPS, database, files, migrate, type Here } from './storage.ts'
+import { complete, takeIn, tell as tellAll } from './move.ts'
 import { passOn, type LetterEnv } from './letter.ts'
 import { apply, dropDevice, keepDevice, sha256, snapshot, wholeJournal, whoIs, type Asked } from './store.ts'
 import { isInvalid, parseId, parseName, parseOp, parsePerson, parseTap } from './validate.ts'
@@ -111,6 +112,11 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     if (copy) ctx.waitUntil(copy())
     return done ? json({ results: done.results }) : error(401, 'session')
   }
+  if (route === 'GET /api/family') {
+    // To move it elsewhere: hers alone, as it is hers to follow.
+    const me = await whoIs(env.DB, cookieToken(r))
+    return me?.role === 'coach' ? json(await tellAll(env.DB, env.COACH)) : error(me && me.role !== 'tap' ? 403 : 401, 'conseillère')
+  }
   const [copies, day] = pathname.match(/^\/api\/copies(?:\/(\d{4}-\d\d-\d\d))?$/) ?? []
   if (copies) {
     // Hers alone: what a parent deleted is still in there for some days.
@@ -178,15 +184,35 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & Letter
   #open: boolean
   constructor(ctx: Here, env: { PUSH_TEST_ORIGIN?: string } & LetterEnv) {
     super(ctx, env)
-    this.#open = migrate(ctx.storage, MIGRATIONS, false)
+    this.#open = migrate(ctx.storage, this.#steps(), false)
   }
   #about(): Record<string, string> {
     return Object.fromEntries(this.ctx.storage.sql.exec<{ k: string; v: string }>('SELECT k, v FROM about').toArray().map(({ k, v }) => [k, v]))
   }
 
+  /** While a family comes from another account, its tables wait as they were there: the next steps then change what it brought, like any other. */
+  #steps(): string[] {
+    const { sql } = this.ctx.storage
+    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'about'").toArray().length) return STEPS
+    const coming = sql.exec<{ v: string }>("SELECT v FROM about WHERE k = 'restoring'").toArray()[0]
+    return coming ? STEPS.slice(0, Number(coming.v)) : STEPS
+  }
+  /** The same as `begin`, for a family that comes from a file. */
+  async expect(about: { home: string; child: string; key: string; practice: string }, step: number): Promise<void> {
+    this.#open = migrate(this.ctx.storage, STEPS.slice(0, step), true)
+    for (const [k, v] of Object.entries({ ...about, restoring: String(step) })) this.#keep(k, v)
+  }
+  /** All of it has come. `same`: the same consultant follows it. Otherwise the parents had not said yes to this one, and are asked again. */
+  async ready(counts: Record<string, unknown>, same: boolean): Promise<boolean> {
+    if (!this.#open || !this.#about().restoring || !await complete(this.#db, counts)) return false
+    if (!same) this.ctx.storage.sql.exec('UPDATE consents SET said = 0')
+    this.ctx.storage.sql.exec("DELETE FROM about WHERE k = 'restoring'")
+    return this.#open = migrate(this.ctx.storage, STEPS, true)
+  }
+
   /** Called once, by the practice it belongs to. */
   async begin(about: { home: string; child: string; key: string; practice: string }): Promise<void> {
-    this.#open = migrate(this.ctx.storage, MIGRATIONS, true)
+    this.#open = migrate(this.ctx.storage, STEPS, true)
     for (const [k, v] of Object.entries(about)) this.#keep(k, v)
   }
   #keep(k: string, v: string) { this.ctx.storage.sql.exec('INSERT OR REPLACE INTO about (k, v) VALUES (?, ?)', k, v) }
@@ -252,8 +278,13 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & Letter
 
   async fetch(r: Request): Promise<Response> {
     if (!this.#open) return error(401, 'famille')
-    const { home, child, key, practice } = this.#about()
+    const { home, child, key, practice, restoring } = this.#about()
     try {
+      if (restoring) {
+        const { origin, pathname } = new URL(r.url), from = r.headers.get('origin')
+        if (from && from !== origin) return error(403, 'origin')
+        return (await whoIs(this.#db, cookieToken(r)))?.role === 'coach' ? await takeIn(r, pathname.slice(home!.length - 1), this.#stores()) : error(401, 'session')
+      }
       return await api(r, { ...this.#stores(), COACH: practice, PUSH_KEY: key, PUSH_TEST_ORIGIN: this.env.PUSH_TEST_ORIGIN, INSTALLER: this.env.INSTALLER, LETTER_KEY: this.env.LETTER_KEY, HOME: home!, CHILD: child }, this.ctx)
     } catch (e) {
       if (isInvalid(e)) return error(400, 'invalide')
