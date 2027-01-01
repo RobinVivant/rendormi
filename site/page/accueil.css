@@ -75,6 +75,7 @@ header .go { width: auto; min-height: 44px; margin: 0; padding: 0 18px; border-r
 .a-vous li { counter-increment: pas; display: grid; align-content: start; grid-template-columns: 46px 1fr; column-gap: 14px; } .a-vous li::before { content: counter(pas); grid-row: span 2; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; font-weight: 780; color: var(--on); background: var(--light); }
 .a-vous h3 { font-size: 1.22rem; letter-spacing: -.01em; padding-top: 7px; } .a-vous li p { color: var(--soft); margin: 4px 0 14px; } .price { font-weight: 700; color: var(--ink); white-space: nowrap; }
 .garde { margin-top: 20px !important; padding: 22px 26px; border-radius: 26px; background: var(--box); border: 1px solid var(--line); color: var(--soft); text-wrap: pretty; } .garde b { color: var(--ink); }
+.hebergeur { padding-block: 92px 0; } .hebergeur .intro { max-width: 68rem; } .hebergeur .intro > * { max-width: 42rem; } .blocs { display: grid; gap: 14px; margin-top: 34px; } .blocs > div { padding: 24px 26px; border-radius: 26px; background: var(--box); border: 1px solid var(--line); } .blocs h3 { font-size: 1.22rem; line-height: 1.25; letter-spacing: -.01em; text-wrap: balance; } .blocs p { margin-top: 8px; color: var(--soft); text-wrap: pretty; } #story :is(.blocs, .a-vous li) a { color: var(--ink); }
 .questions { padding-block: 92px 20px; } #story .questions > * { max-width: 46rem; } .questions h2 { margin-bottom: 18px; }
 details { border-bottom: 1px solid var(--line); } summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 64px; padding: 12px 0; font-size: 1.12rem; font-weight: 680; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
 summary::after { content: "+" / ""; flex: none; font-size: 1.6rem; font-weight: 500; color: var(--warm); } [open] > summary::after { content: "–" / ""; } details p { padding: 0 44px 22px 0; color: var(--soft); text-wrap: pretty; }
@@ -85,7 +86,7 @@ html:not([data-seul]) .etape { padding-top: 84px; }
   .choix { display: flex; flex-wrap: wrap; } .choix :is(.go, .other) { padding-inline: 28px; }
   .fil li { grid-template: auto 1fr / minmax(0, 1fr) auto; column-gap: 40px; padding-left: 52px; align-items: start; } .fil .tel { grid-area: 1 / 2 / 3 / 3; width: 18rem; } .fil .grand { display: block; } .grand .mot { margin-top: 22px; }
   .fil .petit { display: none; } .fil .bureau { display: block; margin-top: 30px; } .lune { top: 176px; }
-  .a-vous ol { grid-template-columns: 1fr 1fr; gap: 14px 40px; } .entrer > div { padding: 60px 64px; } .entrer .go { display: inline-flex; width: auto; padding-inline: 30px; }
+  .blocs { grid-template-columns: 1fr 1fr; } .a-vous ol { grid-template-columns: 1fr 1fr; gap: 14px 40px; } .entrer > div { padding: 60px 64px; } .entrer .go { display: inline-flex; width: auto; padding-inline: 30px; }
 }
 @media (min-width: 62rem) { header nav { display: flex; } .large header .name { margin-right: 0; } }
 @media (min-width: 64rem) {
