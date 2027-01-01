@@ -1,5 +1,6 @@
 import { MAX_FILE, MAX_SECONDS, type DocType, type Me, type VoiceType } from '../shared/types.ts'
 import { docPoint, voicePoint, type Point } from '../shared/timeline.ts'
+import { read } from './http.ts'
 import { sha256, shaped, type Database, type Statement } from './store.ts'
 
 /** Where the bytes go. A file never changes once written. */
@@ -12,6 +13,8 @@ export interface Files {
 interface Env { DB: Database; FILES: Files }
 
 const MANY = 300
+/** What one person may leave there, in number then in weight: one link alone must not fill the consultant's account, nor take everyone's place. */
+const MINE = 200, WEIGHT = 600 * 1024 * 1024
 const no = (status: number, message: string) => ({ refused: { status, message }, news: [] })
 
 /** What the first bytes say, whatever the phone claims. Nothing else is stored, so nothing else is ever served. */
@@ -30,22 +33,27 @@ export function voiceTypeOf(bytes: ArrayBuffer): VoiceType | null {
 }
 
 type Kept = { refused?: { status: number; message: string }; news: Point[] }
-async function bytesOf(r: Request): Promise<ArrayBuffer | null> {
-  if (Number(r.headers.get('content-length') ?? 0) > MAX_FILE) return null
-  const bytes = await r.arrayBuffer()
-  return bytes.byteLength > MAX_FILE ? null : bytes
-}
+const bytesOf = async (r: Request): Promise<ArrayBuffer | null> => (await read(r, MAX_FILE))?.buffer ?? null
 
+/** One file after the other in a family: sent together, they would all be counted before any of them is there. */
+const turns = new WeakMap<Database, Promise<unknown>>()
+function keep(...all: Parameters<typeof keepNow>): Promise<Kept> {
+  const { DB } = all[0], mine = (turns.get(DB) ?? Promise.resolve()).then(() => keepNow(...all))
+  turns.set(DB, mine.catch(() => undefined))
+  return mine
+}
 /** The bytes go first: what shows in the list can always be opened. Sent again, it counts once. */
-async function keep(env: Env, me: Me, id: string, table: 'docs' | 'voices', bytes: ArrayBuffer, now: number, row: Statement, point: Point): Promise<Kept> {
-  const [docs, voices, all] = await env.DB.batch([
+async function keepNow(env: Env, me: Me, id: string, table: 'docs' | 'voices', bytes: ArrayBuffer, now: number, row: Statement, point: Point): Promise<Kept> {
+  const [docs, voices, all, hers] = await env.DB.batch([
     env.DB.prepare('SELECT author, deleted_at FROM docs WHERE id = ?').bind(id),
     env.DB.prepare('SELECT author, deleted_at FROM voices WHERE id = ?').bind(id),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE deleted_at IS NULL`)])
+    env.DB.prepare(`SELECT COUNT(*) AS n, ifnull(SUM(author = ?), 0) AS mine FROM ${table} WHERE deleted_at IS NULL`).bind(me.person),
+    env.DB.prepare('SELECT ifnull(SUM(size), 0) AS size FROM (SELECT size, author, deleted_at FROM docs UNION ALL SELECT size, author, deleted_at FROM voices) WHERE deleted_at IS NULL AND author = ?').bind(me.person)])
   const same = [...docs!.results, ...voices!.results][0] as { author: string; deleted_at: number | null } | undefined
   // Deleted since: sent again by a phone that had no answer, it stays deleted.
   if (same) return same.deleted_at !== null || same.author === me.person ? { news: [] } : no(409, 'Déjà utilisé')
-  if ((all!.results[0] as { n: number }).n >= MANY) return no(507, 'Trop de fichiers')
+  const { n, mine } = all!.results[0] as { n: number; mine: number }
+  if (n >= MANY || mine >= MINE || (hers!.results[0] as { size: number }).size + bytes.byteLength > WEIGHT) return no(507, 'Trop de fichiers')
   await env.FILES.put(id, bytes)
   await env.DB.batch([row,
     // Counted as an operation, so the other screens see that something changed.
@@ -86,7 +94,7 @@ function piece(range: string | null, size: number): [number, number] | null {
 }
 
 /** Only for someone who reads the journal, and only while it is listed. */
-export async function readFile(env: Env, token: string | undefined, id: string, range: string | null): Promise<Response | null> {
+export async function readFile(env: Env, token: string | undefined, id: string, range: string | null, held: string | null): Promise<Response | null> {
   if (!shaped(token)) return null
   const [found] = await env.DB.batch([env.DB.prepare(`SELECT f.type FROM (
       SELECT id, type FROM docs WHERE deleted_at IS NULL UNION ALL SELECT id, type FROM voices WHERE deleted_at IS NULL) AS f, access
@@ -95,10 +103,11 @@ export async function readFile(env: Env, token: string | undefined, id: string, 
   if (!type) return null
   const headers = {
     'content-type': type, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
-    // It never changes, so the phone keeps it.
-    'cache-control': 'private, max-age=31536000, immutable',
+    // It never changes, so the phone may keep it. But it asks each time: deleted, or its link closed, it opens no more.
+    'cache-control': 'private, no-cache', etag: `"${id}"`,
     'content-security-policy': "default-src 'none'; sandbox",
   }
+  if (held?.includes(`"${id}"`)) return new Response(null, { status: 304, headers })
   if (!type.startsWith('audio/')) {
     const bytes = await env.FILES.get(id, 'stream')
     return bytes && new Response(bytes, { headers })

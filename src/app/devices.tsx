@@ -71,7 +71,7 @@ function Adding({ site, known, onClose }: { site: string | null; known: Device[]
 
 /** What can be done with one device, or with all the others at once. */
 function One({ device: d, others, keys, now, onClose, onChange, onOut }: { device: Device | null; others: number; keys: number; now: number; onClose: () => void; onChange: () => void; onOut: () => void }) {
-  const [too, setToo] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [too, setToo] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [what, how] = d ? called(d) : [`Tes ${others} autres appareils`]
   const close = async () => {
     setBusy(true); setError('')
@@ -88,9 +88,9 @@ function One({ device: d, others, keys, now, onClose, onChange, onOut }: { devic
         ? <><p>L’app se ferme ici, et rien ne reste sur cet appareil. Tes familles ne changent pas.</p>
           <p>{keys ? 'Pour revenir : « Se connecter », avec ta clé.' : others ? 'Pour revenir, il te faudra un lien, créé depuis un autre de tes appareils.' : <b>C’est ton seul appareil, et tu n’as pas de clé. Crée-la d’abord : sans elle, il faudra repasser par Cloudflare pour revenir.</b>}</p></>
         : <><p>L’app s’y ferme tout de suite. Tes familles, les parents et l’appareil que tu utilises ne changent pas.</p>
-          {keys > 0 && <><h3>Perdu ou volé ?</h3>
-            <p>Ta clé demande ton visage, ton empreinte ou le code de l’appareil. Si quelqu’un connaît ce code, supprime-la aussi. Tu en recréeras une ici ensuite.</p>
-            <label class="check"><input type="checkbox" checked={too} onChange={(e) => setToo(e.currentTarget.checked)} />Supprimer aussi ma clé</label></>}</>}
+          {keys > 0 && <><h3>Et ta clé ?</h3>
+            <p>Quelqu’un qui a eu {d ? 'cet appareil' : 'l’un d’eux'} en main a pu s’en servir, ou en créer une autre. Supprime-la par prudence : tu en recréeras une ici ensuite. Tu peux la garder si {d ? 'cet appareil n’a' : 'ces appareils n’ont'} jamais quitté tes mains.</p>
+            <label class="check"><input type="checkbox" checked={too} onChange={(e) => setToo(e.currentTarget.checked)} />Supprimer aussi {keys > 1 ? 'mes clés' : 'ma clé'}</label></>}</>}
       <p class="error" role="alert">{error}</p>
       <button type="button" class="pill wide danger" disabled={busy} onClick={() => void close()}>{busy ? 'Un instant…' : d?.here ? 'Me déconnecter ici' : d ? 'Déconnecter cet appareil' : 'Les déconnecter tous'}</button>
     </Sheet>

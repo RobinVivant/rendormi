@@ -130,3 +130,19 @@ test('a picture is made lighter, and what does not leave says why', async () => 
   expect(errors).toEqual([])
   await context.close()
 }, 60_000)
+
+test('a PDF with far too many pages opens like any other, and the rest waits to be asked for', async () => {
+  const papa = await open('Papa'), { page } = papa
+  await page.getByRole('button', { name: 'Ouvrir Documents' }).click()
+  await pick(page, pdfFile('Piege.pdf', Array.from({ length: 450 }, () => 'x')))
+  await page.getByRole('dialog', { name: 'Documents' }).getByRole('button', { name: /Piege/ }).click()
+  const reader = page.getByRole('dialog', { name: 'Piege' })
+  await reader.getByRole('img', { name: /^Page 1 sur/ }).waitFor(soon)
+  const more = reader.getByRole('button', { name: /^Voir la suite/ })
+  expect([await reader.locator('canvas').count(), await more.count()]).toEqual([200, 1])
+  await more.click()
+  expect(await reader.locator('canvas').count()).toBe(400)
+  await more.click()
+  expect([await reader.locator('canvas').count(), await more.count()]).toEqual([450, 0])
+  await papa.context.close()
+}, 30_000)

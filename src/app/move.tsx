@@ -69,7 +69,7 @@ async function bring({ head, read }: Read, onStep: (said: string) => void): Prom
       sure(await inside(id, `restore/files/${f.id}`, { method: 'PUT', body: await read(n) }, LONG))
     }
     onStep('Vérification…')
-    const done = await ask(`families/${id}/ready`, 'POST', { coach: head.coach, counts: Object.fromEntries(Object.entries(head.tables).map(([t, rows]) => [t, rows.length])) })
+    const done = await ask(`families/${id}/ready`, 'POST', { counts: Object.fromEntries(Object.entries(head.tables).map(([t, rows]) => [t, rows.length])) })
     sure(done)
     return (await done.json() as { links: Link[] }).links
   } catch (e) {
@@ -109,8 +109,8 @@ export function BringFamily({ me, known, onDone, onStopped }: { me: string; know
         <li><b>Exporté</b> <span>le {full(head.at)}, {weight(read.size)}</span></li>
       </ul>
       {known.some((c) => c.toLowerCase() === child.toLowerCase()) && <div class="tip warn"><div><p><b>{child} est déjà dans ta liste.</b> L’import ne complète pas cette famille : il en crée une deuxième, à part.</p></div></div>}
-      <p>Chaque parent reçoit un nouveau lien. Il devra aussi réactiver ses notifications et refaire son raccourci de nuit.</p>
-      {head.coach !== me && <p>Cette famille était suivie par « {head.coach || 'quelqu’un d’autre'} ». Les parents devront donner leur accord à nouveau.</p>}
+      <p>Chaque parent reçoit un nouveau lien. Il devra donner son accord à nouveau, réactiver ses notifications et refaire son raccourci de nuit.</p>
+      {head.coach !== me && <p>Cette famille était suivie par « {head.coach || 'quelqu’un d’autre'} ».</p>}
       <p class="hint">Vérifie le journal ici, puis efface la famille de l’autre compte : ce qui y serait encore noté n’arriverait pas ici.</p>
       <div class="foot"><p class="error" role="alert">{error}</p>{busy && <p class="hint" role="status">{busy} Garde cette page ouverte.</p>}
         <button type="submit" class="act" disabled={Boolean(busy)}>{busy ? 'Import…' : 'Importer la famille'}</button></div>

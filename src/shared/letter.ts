@@ -2,7 +2,8 @@
 export const KINDS = { probleme: 'Un problème', idee: 'Une idée', avis: 'Un avis' }
 export type Kind = keyof typeof KINDS
 export const MOST = 2000
-export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@.]{2,20}$/
+/** Without what separates or adds recipients in a link that writes to it. */
+export const EMAIL = /^[^\s@,;:?&=%<>()"\\]{1,64}@[^\s@,;:?&=%<>()"\\]{1,100}\.[^\s@.,;:?&=%<>()"\\]{2,20}$/
 /** `id`: sent again after an answer that never came, it is still one. `device`, `agent`: what it was seen on. `trail`: the last windows opened. */
 export interface Letter { id: string; kind: Kind; text: string; email: string | null; device: string; agent: string; trail: string }
 /** With what the app's own server says of it. */

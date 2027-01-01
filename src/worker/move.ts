@@ -1,7 +1,7 @@
 import type { Cells, Told } from '../shared/pack.ts'
 import { MAX_FILE, type DocType, type VoiceType } from '../shared/types.ts'
 import { typeOf, voiceTypeOf, type Files } from './files.ts'
-import { body, error, json } from './http.ts'
+import { body, error, json, read } from './http.ts'
 import type { Database } from './store.ts'
 
 /** All that makes a family, in the order it is put back. Not the links and phones, which belong to an address, nor the copies, where deleted words remain. */
@@ -44,11 +44,11 @@ export async function takeIn(r: Request, path: string, env: { DB: Database; FILE
   }
   const id = path.match(/^\/api\/restore\/files\/([\w-]{16,64})$/)?.[1]
   if (id && r.method === 'PUT') {
-    const bytes = await r.arrayBuffer()
+    const bytes = (await read(r, MAX_FILE))?.buffer
     const [found] = await env.DB.batch([env.DB.prepare('SELECT type, size FROM docs WHERE id = ?1 AND deleted_at IS NULL UNION ALL SELECT type, size FROM voices WHERE id = ?1 AND deleted_at IS NULL').bind(id)])
     const row = found!.results[0] as { type: DocType | VoiceType; size: number } | undefined
     // As when it was first sent: what it is, is read in its bytes.
-    if (!row || bytes.byteLength > MAX_FILE || bytes.byteLength !== row.size || (row.type.startsWith('audio/') ? voiceTypeOf(bytes) : typeOf(bytes)) !== row.type) return error(400, 'fichier')
+    if (!row || !bytes || bytes.byteLength !== row.size || (row.type.startsWith('audio/') ? voiceTypeOf(bytes) : typeOf(bytes)) !== row.type) return error(400, 'fichier')
     await env.FILES.put(id, bytes)
     return json({})
   }

@@ -56,6 +56,9 @@ export interface Wish {
   patience?: typeof PATIENCE
 }
 
+/** How long the opening link waits for her. Later, she goes through Cloudflare again. */
+const LINK = 7 * 24 * 3600_000
+
 interface Binding { type: string; name: string; text?: string; class_name?: string }
 type Call = ReturnType<typeof cloudflare>
 
@@ -133,7 +136,7 @@ export async function place(net: Net, account: Account, wish: Omit<Wish, 'code' 
   form.set('metadata', new Blob([JSON.stringify({
     main_module: 'worker.js', compatibility_date: '2026-12-01',
     bindings: [{ type: 'assets', name: 'ASSETS' }, { type: 'durable_object_namespace', name: 'FAMILY', class_name: 'Family' }, { type: 'durable_object_namespace', name: 'PRACTICES', class_name: 'Practice' },
-      ...text('CLAIM', wish.claim), ...text('PRACTICE', practice), ...text('INSTALLER', wish.installer), ...text('LETTER_KEY', wish.letterKey)],
+      ...text('CLAIM', wish.claim), ...text('CLAIM_UNTIL', String(Date.now() + LINK)), ...text('PRACTICE', practice), ...text('INSTALLER', wish.installer), ...text('LETTER_KEY', wish.letterKey)],
     ...(steps.length && { migrations: { ...(there?.migration_tag && { old_tag: there.migration_tag }), new_tag: OBJECTS.at(-1)!.tag, steps } }),
     assets: { jwt, config: { run_worker_first: ['/api/*', '/f/*'], _headers: release.headers } },
     // Family data: no request logs are kept.

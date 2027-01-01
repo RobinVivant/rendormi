@@ -86,8 +86,8 @@ test('she makes her key from her app, and rendormi.com opens it on another devic
   // The other one is lost, and someone knows its code: it is closed, and the key with it. The page says so, and she makes another.
   await two.page.locator('.devices:not(.key) li button').nth(1).click()
   const lost = two.page.getByRole('dialog')
-  await lost.getByText('Perdu ou volé ?').waitFor()
-  await lost.getByLabel('Supprimer aussi ma clé').check()
+  await lost.getByText('Et ta clé ?').waitFor()
+  await lost.getByLabel('Supprimer aussi ma clé').isChecked().then((on) => expect(on).toBe(true))
   await shot(two.page, 'appareil-perdu')
   await lost.getByRole('button', { name: 'Déconnecter cet appareil' }).click()
   await two.page.getByRole('heading', { name: 'Crée ta clé' }).waitFor()
@@ -118,6 +118,20 @@ test('the page that makes a key only ever leads to one of our apps', async () =>
     await page.getByRole('heading', { name: 'Retrouver votre app.' }).waitFor()
     expect(await page.getByRole('button', { name: 'Créer ma clé' }).isVisible()).toBe(false)
   }
+  // An app of ours can still be someone else's: where the key leads is written, and a browser that knows another app says so.
+  const mine = 'https://rendormi.camille.workers.dev', theirs = 'https://rendormi.piege.workers.dev', door = (app: string) => page.goto(`${site.origin}/connexion?app=${encodeURIComponent(app)}#c=${'x'.repeat(43)}`)
+  const warned = page.getByText('Ce navigateur connaît déjà une autre app')
+  await door(mine)
+  await page.getByText('Elle ouvrira l’app à cette adresse : rendormi.camille.workers.dev').waitFor()
+  expect(await warned.isVisible()).toBe(false)
+  await page.evaluate((app) => localStorage.setItem('rendormi.adresse', app), mine)
+  await door(theirs)
+  await warned.waitFor()
+  expect(await warned.textContent()).toContain('rendormi.camille.workers.dev')
+  await shot(page, 'acces-autre-app')
+  await door(mine)
+  await page.getByText('Elle ouvrira l’app à cette adresse').waitFor()
+  expect(await warned.isVisible()).toBe(false)
   await close()
 }, 20_000)
 
@@ -229,7 +243,7 @@ test('one more phone: she points it at the square, and is told when it is in. Th
     await shot(one.page, 'appareils')
     await list.filter({ hasText: 'iPhone' }).click()
     // Without a key, nothing is said about one.
-    expect(await one.page.getByText('Perdu ou volé ?').count()).toBe(0)
+    expect(await one.page.getByText('Et ta clé ?').count()).toBe(0)
     await one.page.getByRole('button', { name: 'Déconnecter cet appareil' }).click()
     await one.page.waitForFunction(() => document.querySelectorAll('.devices:not(.key) li').length === 1)
     await two.page.reload()

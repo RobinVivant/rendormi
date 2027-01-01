@@ -220,7 +220,7 @@ export function PracticePage() {
     const said = new URLSearchParams(link.trim().split('#').at(-1)!), proof = said.get('a')
     const r = await ask('claim', 'POST', proof ? { proof } : { code: said.get('c') ?? link.trim(), pass: said.get('p') ?? undefined, on: thisDevice() }).catch(() => null)
     if (!r) return 'Pas de réseau, réessaie dans un instant.'
-    if (!r.ok) return proof ? 'Cette clé n’ouvre plus ce cabinet. Crées-en une autre depuis un appareil déjà ouvert, ou utilise un lien.' : 'Ce lien a déjà servi, ou n’est pas complet.'
+    if (!r.ok) return proof ? 'Cette clé n’ouvre plus ce cabinet. Crées-en une autre depuis un appareil déjà ouvert, ou utilise un lien.' : 'Ce lien a déjà servi, est trop ancien, ou n’est pas complet.'
     setMade(Boolean(said.get('p')))
     await load()
     return null

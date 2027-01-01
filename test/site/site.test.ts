@@ -18,7 +18,13 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(async () => { await Promise.all([site.stop(), closed.stop(), counted.stop()]); await world.stop() })
 
-const send = (path: string, body: object, headers: Record<string, string> = {}, at = site) => fetch(at.origin + path, { method: 'POST', headers, body: JSON.stringify(body) })
+/** What this browser keeps of the installations it began. */
+const began = new Map<string, string>()
+const send = async (path: string, body: object, headers: Record<string, string> = {}, at = site) => {
+  const r = await fetch(at.origin + path, { method: 'POST', headers, body: JSON.stringify(body) }), [pair, job] = r.headers.get('set-cookie')?.match(/^voyage_([\w-]{32})=[\w-]{32}/) ?? []
+  if (pair) began.set(job!, pair)
+  return r
+}
 const go = (path: string, cookie = '') => fetch(path.startsWith('http') ? path : site.origin + path, { headers: { cookie }, redirect: 'manual' })
 const cookieIn = (r: Response) => r.headers.get('set-cookie')!.split(';')[0]!
 const book = async (body?: object) => (await fetch(`${site.origin}/registre`, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer cahier' }, body: body && JSON.stringify(body) })).json()
@@ -30,7 +36,7 @@ const known = async (name: string) => (await desk()).practices.find((p) => p.nam
 type End = { link?: string; keep?: string; until?: number; updated?: boolean; trial?: boolean; stopped?: { message: string; code: string } }
 async function end(job: string): Promise<End> {
   for (let i = 0; i < 200; i++) {
-    const s = await (await go(`/suivi/${job}`)).json() as End
+    const s = await (await go(`/suivi/${job}`, began.get(job))).json() as End
     if (s.link || s.stopped) return s
     await Bun.sleep(50)
   }
@@ -55,6 +61,7 @@ test('the app it carries is not for the taking, and another site cannot press it
   expect((await fetch(`${site.origin}/registre`, { headers: { authorization: 'Bearer autre' } })).status).toBe(404)
   const page = await go('/')
   expect([page.status, page.headers.get('content-security-policy')?.includes("default-src 'none'"), await (await go('/version')).text()]).toEqual([200, true, version])
+  for (const path of ['/', '/version', '/admin', '/suivi/x']) expect([path, (await go(path)).headers.get('strict-transport-security')]).toEqual([path, 'max-age=31536000'])
   expect(((await Promise.all(['/confidentialite', '/mentions', '/licences.txt', '/icon-512.png'].map((p) => go(p)))).map((r) => r.status))).toEqual([200, 200, 200, 200])
   // Search engines find the site, and neither the desk nor the way in.
   const text = async (path: string) => (await go(path)).text(), kept = async (path: string) => { const r = await go(path); return [path, r.status, /noindex/.test(r.headers.get('x-robots-tag') ?? '') || /name="robots" content="noindex"/.test(await r.text())] }
@@ -144,10 +151,14 @@ test('whoever presses or asks too fast is told to wait, and a huge demand is not
 }, 30_000)
 
 test('a way back that is not hers, or used twice, installs nothing', async () => {
-  expect((await authorize({ practice: 'Camille' }, 'mine', 'jeton', 'voyage=autre')).where).toBe('/?refus=1')
+  expect((await authorize({ practice: 'Camille' }, 'mine', 'jeton', `voyage_${'x'.repeat(32)}=${'x'.repeat(32)}`)).where).toBe('/?refus=1')
   expect((await go('/retour?error=access_denied')).headers.get('location')).toBe('/?refus=1')
   expect(cf.accounts.get('mine')!.scripts.size).toBe(0)
   const { where, back, voyage } = await authorize({ practice: 'Camille' })
+  // Its number shows in the address of the page: seen over a shoulder or in a history, it tells nothing to another browser.
+  const job = where!.slice(2)
+  for (const other of ['', `voyage_${job}=1`, `voyage_${job}=${job}`]) expect((await go(`/suivi/${job}`, other).then((r) => r.json()) as End)).toEqual({ stopped: { message: expect.stringContaining('trop ancienne'), code: '' } })
+  expect(voyage).not.toContain(`=${job}`)
   expect((await go(back!, voyage!)).headers.get('location')).toBe('/?refus=1')
   expect((await end(where!.slice(2))).link).toBeDefined()
   expect((await go(`/suivi/${'x'.repeat(32)}`).then((r) => r.json()) as End).stopped).toBeDefined()
@@ -164,8 +175,9 @@ test('the trial asks for her agreement first, and is hers once she keeps it', as
   // Where to claim it is not told before.
   expect([s.trial, s.keep, s.until! > Date.now()]).toEqual([true, undefined, true])
   expect(await known('Essai d’un soir')).toBeUndefined()
-  const keep = async (job: string) => (await send('/garde', { job })).json() as Promise<{ keep?: string; message?: string }>
+  const keep = async (job: string) => (await send('/garde', { job }, { cookie: began.get(job) ?? '' })).json() as Promise<{ keep?: string; message?: string }>
   expect((await keep('x'.repeat(32))).message).toContain('terminé')
+  expect((await send('/garde', { job })).status).toBe(400)
   const { keep: there } = await keep(job)
   expect(there).toStartWith('https://dash.cloudflare.com/')
   // Pressed twice: the same, and one line at the desk.

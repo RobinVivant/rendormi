@@ -40,13 +40,27 @@ export async function whoIs(db: Database, token: string | undefined): Promise<Me
   return db.prepare('SELECT person, role FROM access WHERE token_hash = ?').bind(await sha256(token!)).first<Me>()
 }
 
+/** A parent who took their yes back: nothing of theirs is kept any more, until they say yes again. */
+export const withdrew = async (db: Database, me: Me) => me.role === 'parent' && (await db.prepare(LAST).bind(me.person).first<{ yes: number }>())?.yes === 0
+
+/** What one parent may write in a day, in letters: fifty times a very full day. Without an end, one link could fill the journal until nobody can write in it. */
+export const DAILY = 10_000_000
+/** Answers whether there is room left, and counts it in the same breath: two demands at once are two. */
+export async function room(db: Database, person: string, weight: number, now: number): Promise<boolean> {
+  const sum = "(CAST(?3 AS INTEGER) + CASE WHEN v LIKE ?2 || ' %' THEN CAST(substr(v, length(?2) + 2) AS INTEGER) ELSE 0 END)"
+  const [done] = await db.batch([db.prepare(`INSERT INTO about (k, v) VALUES (?1, ?2 || ' ' || ?3) ON CONFLICT (k) DO UPDATE SET v = ?2 || ' ' || ${sum} WHERE ${sum} <= ${DAILY} RETURNING k`)
+    .bind(`écrit ${person}`, String(Math.floor(now / (24 * HOUR))), String(weight))])
+  return done!.results.length > 0
+}
+
 /** Every operation adds a row to `ops`, so its last row number tells whether anything changed. The name and how the child is called are in it for the day they change. */
 const GIRL = "(SELECT v FROM about WHERE k = 'girl')"
 const VERSION = `ifnull((SELECT MAX(rowid) FROM ops), 0) || '.' || ifnull(${GIRL}, '') || '.' || person || '.' || role`
 /** Who is asking, and what they are told about the child. */
-type Asker = Me & { v: string; girl: string | null }
+type Asker = Me & { v: string; girl: string | null; /** What they answered last: 0 once they took their yes back. */ yes?: number | null }
+const LAST = 'SELECT yes FROM consents WHERE person = ? ORDER BY at DESC, rowid DESC LIMIT 1'
 const who = (db: Database, hash: string) =>
-  db.prepare(`SELECT person, role, ${GIRL} AS girl, ${VERSION} AS v FROM access WHERE token_hash = ?`).bind(hash)
+  db.prepare(`SELECT person, role, ${GIRL} AS girl, ${VERSION} AS v, (${LAST.replace('?', 'access.person')}) AS yes FROM access WHERE token_hash = ?`).bind(hash)
 
 /** Asked together with who is asking. The tables are only read for a known link whose screen is out of date. No `hash`: the app itself, for its copy of the day. */
 function journal(db: Database, hash: string | null, known: string | null, since: number): Statement[] {
@@ -72,7 +86,7 @@ export type Versioned = Snapshot & { v: string }
 function toSnapshot(rows: Rows): Versioned {
   const [entries, days, plans, docs, log, replies, voices, cues, needs, consents, me] = rows.map((r) => r.results) as
     [Shown[], DayStatus[], (Omit<Plan, 'log' | 'replies' | 'done'> & { done_at: number | null; done_by: string })[], Doc[], (PlanVersion & { id: string })[], (Reply & { on: string })[], Voice[], Cue[], (Omit<Need, 'kinds'> & { kinds: string })[], (Omit<Consent, 'yes'> & { yes: number })[], Asker[]]
-  const { v, girl, ...self } = me[0]!
+  const { v, girl, yes: _, ...self } = me[0]!
   const versions = (id: string) => log.filter((x) => x.id === id).map(({ id: _, ...version }) => version)
   const answers = (id: string) => replies.filter((x) => x.on === id).map(({ on: _, ...reply }) => reply)
   return {
@@ -343,6 +357,7 @@ function decide(db: Database, op: Op, me: Asker, found: Rows): Decision {
 
 function settle(db: Database, op: Asked, me: Asker, may: May, found: Rows, now: number): { writes: Statement[]; result: OpResult; news?: Point[] } {
   if ('refused' in op) return { writes: [], result: { id: op.id, ok: false, message: op.refused } }
+  if (me.role === 'parent' && me.yes === 0 && op.type !== 'consent.put') return { writes: [], result: { id: op.id, ok: false, message: 'Tu as retiré ton accord' } }
   if (!may(me, op)) return { writes: [], result: { id: op.id, ok: false, message: 'Non autorisé' } }
   const seen = found[0]!.results[0] as { message: string | null } | undefined
   if (seen) return { writes: [], result: { id: op.id, ok: true, message: seen.message ?? undefined } }
@@ -381,6 +396,7 @@ export async function apply(db: Database, token: string | undefined, ops: Asked[
         // Someone else wrote in between: the whole trip is undone, so read again and work it out again.
         found = trip.length ? (await db.batch(trip)).slice(writes.length) : []
         results.push(result)
+        if (result.ok && 'type' in op && op.type === 'consent.put') me.yes = Number(op.yes)
         if (news) told.push(...news)
         break
       } catch (e) {
@@ -393,6 +409,11 @@ export async function apply(db: Database, token: string | undefined, ops: Asked[
 }
 
 /** Remembers a phone for the person whose link it uses. The same phone lent to someone else changes hands. */
-export const keepDevice = async (db: Database, token: string, d: { endpoint: string; p256dh: string; auth: string }, mutes: string[], now: number) =>
-  db.batch([db.prepare('INSERT OR REPLACE INTO devices (endpoint, p256dh, auth, token_hash, created_at, mutes) VALUES (?, ?, ?, ?, ?, ?)').bind(d.endpoint, d.p256dh, d.auth, await sha256(token), now, mutes.join())])
-export const dropDevice = (db: Database, endpoint: string) => db.batch([db.prepare('DELETE FROM devices WHERE endpoint = ?').bind(endpoint)])
+export async function keepDevice(db: Database, token: string, d: { endpoint: string; p256dh: string; auth: string }, mutes: string[], now: number): Promise<void> {
+  const hash = await sha256(token)
+  await db.batch([db.prepare('INSERT OR REPLACE INTO devices (endpoint, p256dh, auth, token_hash, created_at, mutes) VALUES (?, ?, ?, ?, ?, ?)').bind(d.endpoint, d.p256dh, d.auth, hash, now, mutes.join()),
+    // The last ten of each link: nobody has more, and made-up ones must not pile up.
+    db.prepare('DELETE FROM devices WHERE token_hash = ?1 AND endpoint NOT IN (SELECT endpoint FROM devices WHERE token_hash = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 10)').bind(hash)])
+}
+/** One's own phones only. */
+export const dropDevice = (db: Database, me: Me, endpoint: string) => db.batch([db.prepare('DELETE FROM devices WHERE endpoint = ? AND token_hash IN (SELECT token_hash FROM access WHERE person = ? AND role = ?)').bind(endpoint, me.person, me.role)])
