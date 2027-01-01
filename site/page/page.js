@@ -103,6 +103,19 @@ el('buy').addEventListener('click', () => void buy(el('buy'), el('error')))
 el('keep-buy').addEventListener('click', () => void buy(el('keep-buy'), el('keep-error')))
 addEventListener('pageshow', () => { el('buy').disabled = el('keep-buy').disabled = false })
 
+/** What she gets by updating: the newest above the button, the others below, one press away. An app that does not say its version is only told the newest. */
+function tell(all) {
+  const since = query.get('de'), fresh = all.filter((n, i) => since ? n.version.localeCompare(since, 'en', { numeric: true }) > 0 : i === 0)
+  if (!fresh.length) return
+  const tag = (name, text, ...inside) => { const e = document.createElement(name); e.append(...inside); if (text) e.textContent = text; return e }
+  const points = (n) => tag('ul', '', ...n.points.map((p) => tag('li', p)))
+  const [first, ...before] = fresh
+  el('nouveau').append(tag('h3', first.title), points(first))
+  el('avant').append(...before.map((n) => tag('details', '', tag('summary', n.title), points(n))))
+  el('nouveau').hidden = false
+  el('avant').hidden = !before.length
+}
+
 /** What can be done from here, given what she has. */
 function offer(typing = false) {
   const mine = kept.get('licence'), here = Boolean(home) && !origin && !typing
@@ -116,7 +129,7 @@ function offer(typing = false) {
   if (here) {
     el('chez-ouvre').href = home.origin
     el('chez-maj').hidden = !home.old
-    el('chez-va').href = `/?maj=${encodeURIComponent(home.origin)}`
+    el('chez-va').href = `/?maj=${encodeURIComponent(home.origin)}${home.version ? `&de=${home.version}` : ''}`
     el('chez-licence').hidden = !mine
   }
   if (home) { el('chez-moi').href = home.origin; el('chez-moi').textContent = 'Mon app' }
@@ -142,7 +155,7 @@ function offer(typing = false) {
   el('try').className = !ready && sale === 'fermée' ? 'go' : 'other'
   el('keep-buy').hidden = sale === 'fermée' || Boolean(mine)
   el('own-note').textContent = !ready ? sale === 'fermée' ? `Les ventes ouvrent bientôt.${trial ? ' L’essai, lui, marche déjà.' : ''}` : 'Une seule fois, sans abonnement, mises à jour comprises. Vous payez sur la page de PayPal.'
-    : account ? 'Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». S’il faut d’abord confirmer votre e-mail, faites-le, puis revenez ici. L’autorisation est rendue dès que c’est fini.'
+    : account ? (origin ? 'Si la nouvelle version ne démarre pas, l’ancienne revient toute seule. ' : '') + 'Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». S’il faut d’abord confirmer votre e-mail, faites-le, puis revenez ici. L’autorisation est rendue dès que c’est fini.'
     : 'Pas encore ouvert : il faut d’abord enregistrer cette page auprès de Cloudflare.'
 }
 for (const id of ['have', 'chez-autre']) el(id).addEventListener('click', () => { offer(true); el('licence').focus() })
@@ -190,9 +203,11 @@ if (paid === 'inconnu' && /^[A-Z0-9]{10,40}$/.test(query.get('achat') ?? '')) {
 if (kept.get('nom')) el('practice').value = kept.get('nom')
 if (kept.get('email')) el('email').value = kept.get('email')
 if (origin) {
-  el('title').innerHTML = 'Une nouvelle version, <em>rien à perdre.</em>'
-  el('lead').textContent = 'Vos familles, leurs journaux et votre adresse restent en place. Si la nouvelle version ne démarre pas, l’ancienne revient toute seule.'
+  el('title').innerHTML = 'Du nouveau, <em>rien à perdre.</em>'
+  el('icone').hidden = true
+  el('lead').textContent = 'Vos familles, leurs journaux et votre adresse restent en place.'
   el('own').textContent = 'Mettre à jour'
+  void fetch('/nouveautes.json').then((r) => r.json()).then(tell).catch(() => undefined)
 }
 offer()
 void fetch('/possible').then((r) => r.json()).then((p) => {
@@ -207,7 +222,7 @@ void fetch('/possible').then((r) => r.json()).then((p) => {
 if (kept.get('licence') && !origin) void post('/licence', { licence: kept.get('licence') }).then((l) => {
   if (l.installed === undefined || l.installed && !placeOf(l.origin)) return
   if (l.installed && !home) { kept.set('adresse', l.origin); kept.set('nom', l.name) }
-  home = l.installed ? { origin: home?.origin ?? l.origin, name: l.name || home?.name, old: l.old } : null
+  home = l.installed ? { origin: home?.origin ?? l.origin, name: l.name || home?.name, version: l.version, old: l.old } : null
   offer(!el('licence-field').hidden)
 }, () => undefined)
 

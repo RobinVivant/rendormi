@@ -3,13 +3,18 @@ import { packed, readRelease } from '../src/installer/release.ts'
 
 /** Makes `build/site`: the install page, and the app it carries. `scripts/demo.ts` makes the demo. Expects a fresh `bun run build`. */
 const release = await readRelease('build'), out = 'build/site'
+// What a version brings is told to those who have not got it yet: none goes out without a word.
+const news = await Bun.file('site/nouveautes.json').text(), [last] = JSON.parse(news) as { version: string }[]
+if (last?.version !== release.version) { console.error(`site/nouveautes.json commence par ${last?.version}, et l’app est en ${release.version} : écrivez ce que cette version apporte.`); process.exit(1) }
 await rm(out, { recursive: true, force: true })
 await mkdir(`${out}/paquet`, { recursive: true })
 await cp('site/page', out, { recursive: true })
 await cp('site/images', `${out}/images`, { recursive: true })
 await cp('node_modules/@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2', `${out}/nunito.woff2`)
 // French marks keep their word on the same line.
-for (const f of new Bun.Glob('*.html').scanSync(out)) await Bun.write(`${out}/${f}`, (await Bun.file(`${out}/${f}`).text()).replaceAll('« ', '«\u00a0').replace(/ ([»?!:;])/g, '\u00a0$1').replace(/(\d) (h|€)\b/g, '$1\u00a0$2'))
+const french = (text: string) => text.replaceAll('« ', '«\u00a0').replace(/ ([»?!:;])/g, '\u00a0$1').replace(/(\d) (h|€)\b/g, '$1\u00a0$2')
+for (const f of new Bun.Glob('*.html').scanSync(out)) await Bun.write(`${out}/${f}`, french(await Bun.file(`${out}/${f}`).text()))
+await Bun.write(`${out}/nouveautes.json`, french(news))
 await cp('site/_headers', `${out}/_headers`)
 await cp('public/licences.txt', `${out}/licences.txt`)
 await Bun.write(`${out}/robots.txt`, 'User-agent: *\nDisallow: /\n')

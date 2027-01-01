@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { closeBrowser, phone, shot } from '../phone.ts'
 import { startSite } from '../server.ts'
 import { standIn } from '../site/stand-in.ts'
+import news from '../../site/nouveautes.json'
 
 const world = standIn(250), { cf, pp } = world
 let shop: Awaited<ReturnType<typeof startSite>>, closed: typeof shop
@@ -178,8 +179,16 @@ test('she buys first: the licence is shown once more each time, and installing i
   await page.getByRole('button', { name: 'J’ai une autre licence' }).click()
   expect([await page.getByRole('textbox', { name: 'Votre licence' }).inputValue(), await page.locator('#mine').isVisible(), await page.locator('#chez').isVisible()]).toEqual(['', false, false])
   // Later, from her app: nothing to type.
-  await page.goto(`${shop.origin}/?maj=https%3A%2F%2Frendormi.camille.workers.dev`)
-  await page.getByRole('heading', { name: 'Une nouvelle version' }).waitFor()
+  await page.goto(`${shop.origin}/?maj=https%3A%2F%2Frendormi.camille.workers.dev&de=${news.at(-1)!.version}`)
+  await page.getByRole('heading', { name: 'Du nouveau, rien à perdre.' }).waitFor()
+  // What she gets, since the version she has: the newest in full, the others one press away. Hers is not news.
+  const told = page.getByRole('region', { name: 'Ce qui change' })
+  expect((await told.getByRole('heading').innerText()).replaceAll('\u00a0', ' ')).toBe(news[0]!.title)
+  const before = page.locator('#avant')
+  expect([await told.getByRole('listitem').count(), await before.locator('summary').count()]).toEqual([news[0]!.points.length, news.length - 2])
+  await before.getByText('L’app dit').click()
+  await before.getByText('Le choix se fait en ajoutant la famille').waitFor()
+  await shot(page, 'site-nouveautes')
   expect([await page.locator('#practice-field').isVisible(), await page.locator('#mine').isVisible(), await page.locator('#trial').isVisible()]).toEqual([false, false, false])
   await shot(page, 'site-mise-a-jour')
   await page.getByRole('button', { name: 'Mettre à jour' }).click()
@@ -199,8 +208,10 @@ test('she buys first: the licence is shown once more each time, and installing i
   await page.getByText('J’ai tout perdu').click()
   await page.getByRole('button', { name: 'Passer par Cloudflare' }).click()
   await page.getByRole('button', { name: 'Créer ma clé et ouvrir' }).waitFor({ timeout: 15_000 })
-  // The next update is like any other.
+  // The next update is like any other. An app from before the list does not say its version: only the newest is told.
   await page.goto(`${shop.origin}/?maj=https%3A%2F%2Frendormi.camille.workers.dev`)
+  await told.getByRole('heading').waitFor()
+  expect(await before.isVisible()).toBe(false)
   await page.getByRole('button', { name: 'Mettre à jour' }).click()
   await page.getByText('Si vous avez une clé, elle marche toujours').waitFor({ timeout: 15_000 })
   expect(await page.getByRole('button', { name: /Créer ma clé/ }).count()).toBe(0)

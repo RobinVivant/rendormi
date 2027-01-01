@@ -8,8 +8,8 @@ import { Choice, WIDE, useScreen } from './ui.tsx'
 
 /** The consultant's first page: her families, those who wrote since her last visit first. `girl`: null until she has chosen. */
 interface Family { id: string; child: string; girl: boolean | null; parents: string[]; at: number; last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null }
-/** `latest`: a version newer than this one, if there is one. */
-interface Practice { name: string; version: string; latest: string | null; installer: string | null; keys: Pass[]; devices: Device[]; families: Family[] }
+/** `latest`: a version newer than this one, if there is one, and what it brings. */
+interface Practice { name: string; version: string; latest: { version: string; title: string } | null; installer: string | null; keys: Pass[]; devices: Device[]; families: Family[] }
 interface Link { person: string; url: string }
 
 /** Kept on this device by the family's own page. */
@@ -209,11 +209,11 @@ export function PracticePage() {
   /** Until she has seen how it works, it comes before anything else. */
   const first = !data.keys.length || made
   const add = !links && <Add first={!families.length} onAdded={(child, l) => { setLinks({ child, links: l }); void load(); scrollTo(0, 0) }} />
-  const update = installer && `${installer}/?maj=${encodeURIComponent(location.origin)}`
+  const update = installer && `${installer}/?maj=${encodeURIComponent(location.origin)}&de=${version}`
   return (
     <>
       <header class="top"><Mark /><h1>{name}</h1>{offline && <p class="net" role="status">Hors ligne</p>}</header>
-      {update && latest && <p class="notice" role="status">Une nouvelle version est prête. <a class="pill" href={update}>Mettre à jour</a></p>}
+      {update && latest && <p class="notice news" role="status"><span><b>Une nouvelle version est prête</b>{latest.title}</span> <a class="pill" href={update}>Découvrir</a></p>}
       <main class={`board practice ${families.length ? 'some' : ''}`}>
         <div>
         {links && <Links {...links} onDone={() => setLinks(null)} />}
@@ -231,7 +231,7 @@ export function PracticePage() {
           <summary>Mon app</summary>
           <h3>Version {version}</h3>
           <p>L’app et les données sont sur ton compte Cloudflare, dans l’Union européenne. Personne d’autre n’y a accès.</p>
-          {update && (latest ? <a class="pill" href={update}>Mettre à jour</a> : <p>Quand une nouvelle version sort, un bouton apparaît ici.</p>)}
+          {update && (latest ? <><p>{latest.title}.</p><a class="pill" href={update}>Découvrir et mettre à jour</a></> : <p>Quand une nouvelle version sort, un bouton apparaît ici.</p>)}
           <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels utilisés et leurs licences</a></p>
         </details>
         </div>

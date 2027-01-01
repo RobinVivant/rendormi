@@ -16,6 +16,14 @@ const HOUR = 3600_000, DAY = 24 * HOUR
  * `ANYWHERE`: tests on this computer only, which has no countries. Never set by the installer, so a real one fails rather than keep a journal elsewhere. */
 export interface PracticeEnv { FAMILY: Objects<Family>; CLAIM?: string; PRACTICE?: string; INSTALLER?: string; ANYWHERE?: string }
 
+/** A version, and what it brings in one line. */
+interface Latest { version: string; title: string }
+/** The site's list, the newest first. */
+function readLatest(list: unknown): Latest | null {
+  const { version, title } = (Array.isArray(list) ? list[0] : null) as Partial<Latest> | null ?? {}
+  return typeof version === 'string' && /^[\w.-]{1,40}$/.test(version) && typeof title === 'string' ? { version, title: title.slice(0, 120) } : null
+}
+
 /** `girl`: 1 for « elle », 0 for « il », null until she has chosen. */
 interface Row { id: string; child: string; parents: string; at: number; girl: number | null }
 const name = (x: unknown, most = 40) => typeof x === 'string' && x.trim() && x.trim().length <= most ? x.trim() : null
@@ -105,15 +113,14 @@ export class Practice extends DurableObject<PracticeEnv> {
     return true
   }
 
-  /** What the installer hands out today. Asked once an hour at most, and never told who asks. */
-  async #latest(): Promise<string | null> {
+  /** What the installer hands out today, and the best it brings. Asked once an hour at most, and never told who asks. */
+  async #latest(): Promise<Latest | null> {
     if (!this.env.INSTALLER) return null
-    const [version, at] = (this.#about('latest') ?? ' 0').split(' ')
-    if (Date.now() - Number(at) < HOUR) return version || null
-    const answer = await fetch(`${this.env.INSTALLER}/version`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.ok ? r.text() : '', () => '')
-    const seen = /^[\w.-]{1,40}$/.test(answer.trim()) ? answer.trim() : version!
-    this.#keep('latest', `${seen} ${Date.now()}`)
-    return seen || null
+    const { at, last } = JSON.parse(this.#about('news') ?? '{"at":0,"last":null}') as { at: number; last: Latest | null }
+    if (Date.now() - at < HOUR) return last
+    const seen = await fetch(`${this.env.INSTALLER}/nouveautes.json`, { signal: AbortSignal.timeout(3_000) }).then(async (r) => r.ok ? readLatest(await r.json()) : null).catch(() => null) ?? last
+    this.#keep('news', JSON.stringify({ at: Date.now(), last: seen }))
+    return seen
   }
 
   async #links(row: Row, origin: string, who: string[]) {
@@ -150,7 +157,7 @@ export class Practice extends DurableObject<PracticeEnv> {
         id: f.id, child: f.child, girl: f.girl === null ? null : f.girl === 1, parents: JSON.parse(f.parents) as string[], at: f.at, ...await european(this.env.FAMILY, f.id, this.env).glance(),
       })))])
       // The site was asked up to an hour ago: just after an update, its answer is older than the app, and nothing is to be offered.
-      const latest = said && said.localeCompare(VERSION, 'en', { numeric: true }) > 0 ? said : null
+      const latest = said && said.version.localeCompare(VERSION, 'en', { numeric: true }) > 0 ? said : null
       return json({ name: this.#name(), version: VERSION, latest, installer: this.env.INSTALLER ?? null, keys: this.#sql.exec('SELECT id, at, name FROM passes ORDER BY at DESC').toArray(), devices: this.#devices(me.device), families })
     }
     if (route === 'POST /api/device') {
