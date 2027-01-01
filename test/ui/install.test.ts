@@ -9,7 +9,7 @@ let shop: Awaited<ReturnType<typeof startSite>>, closed: typeof shop
 beforeAll(async () => {
   [shop, closed] = await Promise.all([
     startSite(world.at, { OPEN: 'oui', OAUTH_ID: 'nous', OAUTH_SCOPES: 'x', TRIAL: '1', CONTACT: 'bonjour@exemple.fr' }),
-    startSite(world.at, { TRIAL: '1' }),
+    startSite(world.at, { OPEN: 'non', TRIAL: '1' }),
   ])
 }, 60_000)
 afterAll(async () => { await closeBrowser(); await Promise.all([shop.stop(), closed.stop()]); await world.stop() })

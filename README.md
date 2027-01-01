@@ -2,13 +2,13 @@
 
 Rendormi est le journal de sommeil qu'une conseillère partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle. L'app est gratuite et son code est libre.
 
-[Le site](https://rendormi.com) · [La démonstration](https://demo.rendormi.com), sans rien installer · [Contribuer](CONTRIBUTING.md) · [Signaler une faille](SECURITY.md)
+[Le site](https://rendormi.com), pour l'installer · [La démonstration](https://demo.rendormi.com), sans rien installer · [Contribuer](CONTRIBUTING.md) · [Signaler une faille](SECURITY.md)
 
 > **In English:** Rendormi is a free, open source sleep journal shared by a baby sleep consultant and the families she works with. Each consultant gets her own copy, installed in a few minutes on her own free Cloudflare account, with one separate database per family, kept in the European Union. The app and its documentation are in French, the code comments in English.
 
 ![Le journal d'une famille inventée, vu par la conseillère](site/images/bureau-clair.webp)
 
-L'installation n'est pas encore ouverte à tous. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
+Toute conseillère peut [installer la sienne](https://rendormi.com/#ask) : comptez trois minutes, sur un compte Cloudflare gratuit. Avant d'y suivre une vraie famille, lisez [Ce qui manque](#ce-qui-manque).
 
 ## Essayer
 
@@ -137,16 +137,11 @@ ENGINES=https://… bun run test:modeles   # les vrais modèles, dans Chrome et 
 
 ## Ce qui manque
 
-Avant une première vraie famille :
+L'app ne fait pas encore ceci. Avec une vraie famille, c'est donc à la conseillère d'y veiller, et [le site](https://rendormi.com/#questions) le lui dit :
 
-- l'information des parents et le recueil de leur accord ;
-- l'effacement définitif d'un texte isolé, aujourd'hui seulement masqué ;
-- la sauvegarde automatique d'un journal : l'export Excel se fait à la main, famille par famille.
-
-Avant d'ouvrir l'installation à tous :
-
-- l'ouverture au public de l'enregistrement Cloudflare, qui est définitive : aujourd'hui, seul notre propre compte peut autoriser l'installation. Ensuite, mettez `OPEN` à `oui` ;
-- la recherche de la marque « Rendormi » à l'INPI.
+- informer les parents et recueillir leur accord, avant d'ajouter la famille ;
+- effacer pour de bon un texte isolé. Supprimé, il ne s'affiche plus, mais il reste dans la base jusqu'à l'effacement de la famille ;
+- garder une copie de secours d'un journal. L'export Excel se fait à la main, famille par famille.
 
 ## Contribuer
 

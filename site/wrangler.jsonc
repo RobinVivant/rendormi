@@ -19,6 +19,6 @@
     { "name": "READS", "namespace_id": "2", "simple": { "limit": 300, "period": 60 } }
   ],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Install", "Sales"] }],
-  // OPEN: « oui » once Cloudflare lets any account authorize our registration. Before that, a visitor would only meet its refusal.
-  "vars": { "OPEN": "non", "CONTACT": "contact@rendormi.com", "OAUTH_SCOPES": "account-settings.read workers-scripts.write" }
+  // OPEN: « oui » since Cloudflare lets any account authorize our registration. « non » closes the door again: only updates go through.
+  "vars": { "OPEN": "oui", "CONTACT": "contact@rendormi.com", "OAUTH_SCOPES": "account-settings.read workers-scripts.write" }
 }

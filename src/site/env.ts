@@ -14,7 +14,7 @@ export interface Env {
   /** Counts what one visitor presses in a minute, and what one visitor reads. Only a first line: each of Cloudflare's places counts alone. The firm limits are in `book.ts`. */
   LIMIT: Limit
   READS: Limit
-  /** `oui`: anyone may install. Until Cloudflare lets other accounts than ours authorize, they would only meet its refusal. Updates do not wait for it. */
+  /** `oui`: anyone may install. Otherwise only updates go through: a copy of this site whose registration Cloudflare keeps private would only meet its refusal. */
   OPEN?: string
   OAUTH_ID?: string
   OAUTH_SECRET?: string
