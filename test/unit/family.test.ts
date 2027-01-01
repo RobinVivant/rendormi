@@ -131,7 +131,27 @@ test('one person alone cannot fill the place of the others', async () => {
   const his = (size: number, deleted: number | null) => db.query("INSERT INTO docs VALUES (?, 'x', 'image/jpeg', ?, 'Papa', 1, ?)").run(crypto.randomUUID(), size, deleted)
   for (let i = 0; i < 199; i++) his(1, null)
   his(1e9, 2)
-  expect([await put(papa), await put(papa), await put(maman)]).toEqual([200, 507, 200])
+  // Sent together, they do not slip in together.
+  expect((await Promise.all([1, 2, 3, 4].map(() => put(papa)))).sort()).toEqual([200, 507, 507, 507])
+  expect(await put(maman)).toBe(200)
   db.exec("DELETE FROM docs WHERE author = 'Papa'"); his(600 * 1024 * 1024, null)
   expect([await put(papa), await put(maman)]).toEqual([507, 200])
+})
+
+test('one link cannot fill the journal, and a file counts as the first change of a day', async () => {
+  const { db, open } = room(), family = open()
+  await family.begin({ home: '/f/x/', child: 'Lou', key: 'x.y.z', practice: 'Camille' })
+  const papa = await family.link('Papa'), maman = await family.link('Maman'), coach = (await family.enter('Camille', 'un'))!
+  const ask = (who: string, path: string, method: string, body?: BodyInit) => family.fetch(new Request(`http://x/f/x/api/${path}`, { method, headers: { cookie: `rendormi=${who}` }, body }))
+  const note = (who: string, text = 'x') => { const id = crypto.randomUUID(); return ask(who, 'ops', 'POST', JSON.stringify({ ops: [{ id, at: Date.now(), type: 'plan.put', plan: { id, from: '2027-01-01', text } }] })).then((r) => r.status) }
+  expect(await note(papa)).toBe(200)
+  db.exec("UPDATE about SET v = (CAST(v AS INTEGER)) || ' 9999900' WHERE k = 'écrit Papa'")
+  expect([await note(papa), await note(maman), await note(coach)]).toEqual([429, 200, 200])
+  db.exec("UPDATE about SET v = (CAST(v AS INTEGER) - 1) || ' 9999900' WHERE k = 'écrit Papa'; DELETE FROM copies; DELETE FROM files")
+  expect(await note(papa)).toBe(200)
+  db.exec('DELETE FROM copies; DELETE FROM files')
+  const id = crypto.randomUUID()
+  expect((await ask(papa, `files/${id}?name=x`, 'PUT', new Uint8Array([0xff, 0xd8, 0xff]))).status).toBe(200)
+  const { days } = await (await ask(coach, 'copies', 'GET')).json() as { days: string[] }, copy = await (await ask(coach, `copies/${days[0]}`, 'GET')).json() as { docs: unknown[]; plans: unknown[] }
+  expect([days.length, copy.docs, copy.plans.length]).toEqual([1, [], 4])
 })

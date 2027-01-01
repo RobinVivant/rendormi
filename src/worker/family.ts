@@ -10,7 +10,7 @@ import { publicKey, readDevice, send, tell, type PushEnv } from './push.ts'
 import { STEPS, database, files, migrate, type Here } from './storage.ts'
 import { complete, takeIn, tell as tellAll } from './move.ts'
 import { passOn, type LetterEnv } from './letter.ts'
-import { apply, dropDevice, keepDevice, sha256, snapshot, wholeJournal, whoIs, withdrew, type Asked } from './store.ts'
+import { apply, dropDevice, keepDevice, room, sha256, snapshot, wholeJournal, whoIs, withdrew, type Asked } from './store.ts'
 import { isInvalid, parseId, parseName, parseOp, parsePerson, parseTap } from './validate.ts'
 
 /** `COACH`: what the consultant is called, for the parents to know who reads. `wake`: sets the alarm of this family. */
@@ -19,6 +19,8 @@ interface Env extends PushEnv, LetterEnv { FILES: Files; COACH?: string; wake(at
 interface Context { waitUntil(p: Promise<unknown>): void }
 
 const MAX_OPS = 200
+/** What a change weighs in the database before its words. */
+const EACH = 500
 /** Typed by hand on a phone: with or without "Bearer", whatever the spaces. */
 const bearer = (r: Request) => r.headers.get('authorization')?.trim().split(/\s+/).at(-1)
 const cookieToken = (r: Request) => cookieOf(r, COOKIE)
@@ -58,6 +60,8 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     const id = crypto.randomUUID()
     const raw = (await body(r))?.action
     const press = orRefused(id, () => ({ id, at: now, type: 'tap', action: parseTap(raw) }))
+    const who = await whoIs(env.DB, bearer(r))
+    if (who && !await room(env.DB, who.person, EACH, now)) return say('Trop de saisies aujourd’hui', 429)
     await copyFirst(env, bearer(r), now)
     const done = await apply(env.DB, bearer(r), [press], (me) => me.role !== 'coach', now, 'results')
     if (!done || done.me.role === 'coach') return say('Code du raccourci non reconnu', 401)
@@ -79,6 +83,8 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
       const me = await whoIs(env.DB, cookieToken(r))
       return me && me.role !== 'tap' ? error(400, 'ops') : error(401, 'session')
     }
+    const who = list.length ? await whoIs(env.DB, cookieToken(r)) : null
+    if (who?.role === 'parent' && !await room(env.DB, who.person, JSON.stringify(list).length + list.length * EACH, now)) return error(429, 'trop')
     const ops = list.map((raw) => orRefused(String((raw as { id?: unknown } | null)?.id ?? ''), () => {
       const op = parseOp(raw)
       // A phone with a fast clock must not write into the future.
@@ -130,6 +136,7 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     const me = await whoIs(env.DB, cookieToken(r))
     if (!me || me.role === 'tap') return error(401, 'session')
     if (await withdrew(env.DB, me)) return error(403, 'accord')
+    await copyFirst(env, cookieToken(r), now)
     const seconds = searchParams.get('seconds'), about = searchParams.get('about')
     const { refused, news } = seconds === null ? await keepFile(env, me, file, parseName(searchParams.get('name')), r, now) : await keepVoice(env, me, file, Number(seconds), about && parseId(about), r, now)
     ctx.waitUntil(tell(env, news, me.person, origin, now))

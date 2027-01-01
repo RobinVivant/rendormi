@@ -43,6 +43,17 @@ export async function whoIs(db: Database, token: string | undefined): Promise<Me
 /** A parent who took their yes back: nothing of theirs is kept any more, until they say yes again. */
 export const withdrew = async (db: Database, me: Me) => me.role === 'parent' && (await db.prepare(LAST).bind(me.person).first<{ yes: number }>())?.yes === 0
 
+/** What one parent may write in a day, in letters: fifty times a very full day. Without an end, one link could fill the journal until nobody can write in it. */
+export const DAILY = 10_000_000
+/** Answers whether there is room left, and counts it. */
+export async function room(db: Database, person: string, weight: number, now: number): Promise<boolean> {
+  const day = Math.floor(now / (24 * HOUR)), k = `écrit ${person}`
+  const [then, n] = ((await db.prepare('SELECT v FROM about WHERE k = ?').bind(k).first<{ v: string }>())?.v ?? '0 0').split(' ').map(Number), sum = (then === day ? n! : 0) + weight
+  if (sum > DAILY) return false
+  await db.batch([db.prepare('INSERT OR REPLACE INTO about (k, v) VALUES (?, ?)').bind(k, `${day} ${sum}`)])
+  return true
+}
+
 /** Every operation adds a row to `ops`, so its last row number tells whether anything changed. The name and how the child is called are in it for the day they change. */
 const GIRL = "(SELECT v FROM about WHERE k = 'girl')"
 const VERSION = `ifnull((SELECT MAX(rowid) FROM ops), 0) || '.' || ifnull(${GIRL}, '') || '.' || person || '.' || role`

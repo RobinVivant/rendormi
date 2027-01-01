@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'bun:test'
+import { expect, mock, setSystemTime, test } from 'bun:test'
 import { standIn } from '../site/stand-in.ts'
 import type { Env } from '../../src/site/env.ts'
 import type { Here } from '../../src/worker/storage.ts'
@@ -9,9 +9,9 @@ const { Install } = await import('../../src/site/install.ts')
 
 /** An installation that stops at its first step: what it was trusted with must be given back all the same. */
 function open(at: string) {
-  const kept = new Map<string, unknown>(), seen = { alarm: 0 }
+  const kept = new Map<string, unknown>(), seen = { alarm: 0, codes: [] as string[] }
   const storage = { get: async (k: string) => structuredClone(kept.get(k)), put: async (k: string, v: unknown) => { kept.set(k, structuredClone(v)) }, setAlarm: async (t: number) => { seen.alarm = t }, deleteAll: async () => kept.clear() }
-  const book = { open: async () => null, stopped: async () => undefined }, SALES = { jurisdiction: () => SALES, idFromName: (x: string) => x, get: () => book }
+  const book = { open: async () => null, stopped: async (code: string) => { seen.codes.push(code) } }, SALES = { jurisdiction: () => SALES, idFromName: (x: string) => x, get: () => book }
   const env = { STAND_IN: at, ANYWHERE: '1', OAUTH_ID: 'nous', SALES, ASSETS: { fetch: async () => new Response(null, { status: 500 }) } } as unknown as Env
   return { seen, wake: () => new Install({ storage } as unknown as Here, env), job: () => kept.get('job') as { stage: string; account?: { token: string } } | undefined }
 }
@@ -51,4 +51,23 @@ test('interrupted just after she agreed, it goes on with the same authorization'
     await room.wake().alarm()
     expect([room.job()!.stage, room.job()!.account!.token]).toEqual(['pose', 'jeton'])
   } finally { await world.stop() }
+})
+
+test('refused for hours, it is asked again for a day, tells nothing more meanwhile, and our desk hears of it', async () => {
+  const world = standIn(), refuse = () => { world.cf.state.errors = Array.from({ length: 3 }, () => ({ on: '/oauth2/revoke', status: 503, code: 1 })) }
+  console.error = () => undefined
+  try {
+    for (const late of [false, true]) {
+      const room = open(world.at), before = world.cf.revoked.length
+      await begin(world, room)
+      await room.wake().alarm(); refuse(); await room.wake().alarm()
+      setSystemTime(Date.now() + 2 * 3600_000); refuse(); await room.wake().alarm()
+      expect([room.job()!.account!.token, await room.wake().follow()]).toEqual(['jeton', null])
+      expect(room.seen.alarm).toBeLessThanOrEqual(Date.now() + 15 * 60_000)
+      if (late) { setSystemTime(Date.now() + 25 * 3600_000); refuse() }
+      await room.wake().alarm()
+      expect([room.job(), world.cf.revoked.length - before, room.seen.codes.includes('autorisation-non-rendue')]).toEqual([undefined, late ? 0 : 1, late])
+      setSystemTime()
+    }
+  } finally { setSystemTime(); console.error = said; await world.stop() }
 })

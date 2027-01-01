@@ -12,7 +12,7 @@ const HOUR = 3600_000
 /** Asked together, so that what Cloudflare allows one passage to ask is never reached. */
 const ROUNDS = 5
 /** Before an authorization that could not be given back is given back again. */
-const AGAIN = 60_000
+const AGAIN = 60_000, LATER = 15 * 60_000, OWED = 24 * HOUR
 
 interface Job {
   how: 'essai' | 'compte'
@@ -79,7 +79,7 @@ export class Install extends DurableObject<Env> {
   }
   async follow(): Promise<Followed | null> {
     const job = await this.#read()
-    if (!job) return null
+    if (!job || (job.stage === 'fini' && Date.now() >= job.end)) return null
     const { step, stopped, placed, code, until, how, kept, keep } = job
     return { step, stopped, until, trial: how === 'essai', ...(kept && { keep }), ...(job.stage === 'fini' && !stopped && placed && { link: `${placed.origin}/#c=${code}`, updated: placed.updated, practice: placed.practice }) }
   }
@@ -100,7 +100,14 @@ export class Install extends DurableObject<Env> {
     const job = await this.#read()
     if (!job) return
     if (job.stage === 'fini' || job.stage === 'loin') {
-      if (Date.now() >= job.end) return this.ctx.storage.deleteAll()
+      if (Date.now() >= job.end) {
+        // The rest is told to nobody any more. An authorization still waits to be given back, and our desk hears of one that never could.
+        if (this.#owes(job) && !await this.#free(job)) {
+          if (Date.now() < job.end + OWED) return this.#next(Date.now() + LATER)
+          await this.#book().stopped('autorisation-non-rendue').catch(() => console.error('book'))
+        }
+        return this.ctx.storage.deleteAll()
+      }
       if (await this.#free(job)) await this.#keep(job)
       return this.#next(this.#owes(job) ? Math.min(job.end, Date.now() + AGAIN) : job.end)
     }

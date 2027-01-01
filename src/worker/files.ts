@@ -35,8 +35,15 @@ export function voiceTypeOf(bytes: ArrayBuffer): VoiceType | null {
 type Kept = { refused?: { status: number; message: string }; news: Point[] }
 const bytesOf = async (r: Request): Promise<ArrayBuffer | null> => (await read(r, MAX_FILE))?.buffer ?? null
 
+/** One file after the other in a family: sent together, they would all be counted before any of them is there. */
+const turns = new WeakMap<Database, Promise<unknown>>()
+function keep(...all: Parameters<typeof keepNow>): Promise<Kept> {
+  const { DB } = all[0], mine = (turns.get(DB) ?? Promise.resolve()).then(() => keepNow(...all))
+  turns.set(DB, mine.catch(() => undefined))
+  return mine
+}
 /** The bytes go first: what shows in the list can always be opened. Sent again, it counts once. */
-async function keep(env: Env, me: Me, id: string, table: 'docs' | 'voices', bytes: ArrayBuffer, now: number, row: Statement, point: Point): Promise<Kept> {
+async function keepNow(env: Env, me: Me, id: string, table: 'docs' | 'voices', bytes: ArrayBuffer, now: number, row: Statement, point: Point): Promise<Kept> {
   const [docs, voices, all, hers] = await env.DB.batch([
     env.DB.prepare('SELECT author, deleted_at FROM docs WHERE id = ?').bind(id),
     env.DB.prepare('SELECT author, deleted_at FROM voices WHERE id = ?').bind(id),
