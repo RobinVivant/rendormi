@@ -46,6 +46,9 @@ test('two screens side by side: what the parent notes is on hers, and nothing le
   await papa.getByRole('button', { name: 'Réglages' }).click()
   await papa.getByRole('heading', { name: 'Cet appareil' }).waitFor()
   expect(await papa.getByText(/problème/i).count()).toBe(0)
+  // The journal still becomes a file, made in the page like the rest.
+  const [file] = await Promise.all([page.waitForEvent('download'), papa.getByRole('button', { name: 'Exporter' }).click()])
+  expect(file.suggestedFilename()).toMatch(/, journal du .*\.xlsx$/)
   await papa.getByRole('button', { name: 'Fermer' }).click()
   // Only files were asked for, and never the address of a server.
   expect([...asked].filter((a) => !a.startsWith('GET ') || a.includes('/api/'))).toEqual([])

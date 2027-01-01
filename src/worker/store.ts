@@ -49,11 +49,11 @@ const who = (db: Database, hash: string) =>
   db.prepare(`SELECT person, role, ${GIRL} AS girl, ${VERSION} AS v FROM access WHERE token_hash = ?`).bind(hash)
 
 /** Asked together with who is asking. The tables are only read for a known link whose screen is out of date. */
-function journal(db: Database, hash: string, known: string | null, now: number): Statement[] {
+function journal(db: Database, hash: string, known: string | null, since: number): Statement[] {
   const open = `(SELECT 1 FROM access WHERE token_hash = ?1 AND role <> 'tap' AND ${VERSION} IS NOT ?2) CROSS JOIN`
   return [
     db.prepare(`SELECT id, kind, start_at, end_at, data, author, updated_at FROM ${open} entries
-      WHERE deleted_at IS NULL AND start_at > ?3 ORDER BY start_at`).bind(hash, known, now - HISTORY),
+      WHERE deleted_at IS NULL AND start_at > ?3 ORDER BY start_at`).bind(hash, known, since),
     db.prepare(`SELECT date, night, naps, followed, night_at AS "nightAt" FROM ${open} days`).bind(hash, known),
     db.prepare(`SELECT id, from_date AS "from", text, author, asks, about, until_date AS until, done_at, done_by FROM ${open} plans WHERE deleted_at IS NULL ORDER BY from_date`).bind(hash, known),
     db.prepare(`SELECT id, name, type, size, author, added_at AS "addedAt" FROM ${open} docs WHERE deleted_at IS NULL ORDER BY added_at DESC`).bind(hash, known),
@@ -87,10 +87,19 @@ function toSnapshot(rows: Rows): Versioned {
 /** The journal, `same` when the phone already has it, or null for an unknown link. */
 export async function snapshot(db: Database, token: string | undefined, known: string | null, now: number): Promise<Versioned | 'same' | null> {
   if (!shaped(token)) return null
-  const rows = await db.batch(journal(db, await sha256(token!), known, now))
+  const rows = await db.batch(journal(db, await sha256(token!), known, now - HISTORY))
   const me = rows.at(-1)!.results[0] as (Me & { v: string }) | undefined
   if (!me || me.role === 'tap') return null
   return me.v === known ? 'same' : toSnapshot(rows)
+}
+
+/** All of it, from the first day, for a file to keep. Of what was deleted, she only learns the names, so that a file does not bring it back unasked. */
+export async function wholeJournal(db: Database, token: string | undefined): Promise<(Versioned & { gone?: string[] }) | null> {
+  if (!shaped(token)) return null
+  const rows = await db.batch([...['entries', 'plans', 'replies'].map((t) => db.prepare(`SELECT id FROM ${t} WHERE deleted_at IS NOT NULL`)), ...journal(db, await sha256(token!), null, 0)])
+  const me = rows.at(-1)!.results[0] as Me | undefined
+  if (!me || me.role === 'tap') return null
+  return { ...toSnapshot(rows.slice(3)), ...(me.role === 'coach' && { gone: rows.slice(0, 3).flatMap((r) => r.results.map((x) => (x as { id: string }).id)) }) }
 }
 
 /** The answer to an operation that cannot be applied, told to the person who made it. */
@@ -108,8 +117,8 @@ function update(db: Database, row: Row, e: Entry, stamps: Stamps, deletedAt: num
     .bind(e.start, e.end, JSON.stringify(e.data), e.updatedAt, JSON.stringify(stamps), deletedAt, row.rev, row.id)
 }
 
-/** An operation, or one that could not even be read. */
-export type Asked = Op | { id: string; refused: string }
+/** An operation, or one that could not even be read. `by`: who had noted it, in a file that comes back. */
+export type Asked = (Op & { by?: string }) | { id: string; refused: string }
 
 /** What the outcome of an operation depends on. The answer already given comes first. */
 function reads(db: Database, op: Asked): Statement[] {
@@ -301,7 +310,7 @@ function settle(db: Database, op: Asked, me: Asker, may: May, found: Rows, now: 
   const seen = found[0]!.results[0] as { message: string | null } | undefined
   if (seen) return { writes: [], result: { id: op.id, ok: true, message: seen.message ?? undefined } }
   try {
-    const { writes, message, hint, target, news } = decide(db, op, me, found)
+    const { writes, message, hint, target, news } = decide(db, op, op.by ? { ...me, person: op.by } : me, found)
     const mark = db.prepare('INSERT INTO ops (id, applied_at, message, target) VALUES (?, ?, ?, ?)').bind(op.id, now, message ?? null, target ?? null)
     return { writes: [mark, ...writes], result: { id: op.id, ok: true, message, hint }, news }
   } catch (e) {
@@ -320,7 +329,7 @@ export async function apply(db: Database, token: string | undefined, ops: Asked[
   Promise<{ me: Me; results: OpResult[]; news: Point[]; state: Versioned | null } | null> {
   if (!shaped(token)) return null
   const hash = await sha256(token!)
-  const after = (i: number) => ops[i] ? reads(db, ops[i]) : back === 'journal' ? journal(db, hash, null, now) : []
+  const after = (i: number) => ops[i] ? reads(db, ops[i]) : back === 'journal' ? journal(db, hash, null, now - HISTORY) : []
   const [asker, ...first] = await db.batch([who(db, hash), ...after(0)])
   const me = asker!.results[0] as Asker | undefined
   if (!me) return null

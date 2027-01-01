@@ -1,8 +1,10 @@
 [
   {
     "version": "0.6.0",
-    "title": "Nous écrire, directement depuis l’app",
+    "title": "Le journal de chaque famille dans un fichier Excel",
     "points": [
+      "Nuits, réveils, siestes, repas et consignes se lisent dans un fichier clair, depuis le premier jour. Les parents peuvent le garder aussi.",
+      "Ce fichier se corrige, se complète, puis s’importe. L’app montre ce qui va changer avant d’écrire. L’import est réservé à la conseillère.",
       "Un problème, une idée, un avis : le message arrive chez ceux qui fabriquent l’app, sans rien du journal. Les parents peuvent écrire aussi, depuis leurs réglages.",
       "L’app dit ce qu’une nouvelle version apporte, dans l’heure où elle sort.",
       "La clé déjà créée continue de servir : plus besoin d’en refaire une à chaque fois."
