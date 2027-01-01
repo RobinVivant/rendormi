@@ -17,7 +17,9 @@ for (const f of new Bun.Glob('*.html').scanSync(out)) await Bun.write(`${out}/${
 await Bun.write(`${out}/nouveautes.json`, french(news))
 await cp('site/_headers', `${out}/_headers`)
 await cp('public/licences.txt', `${out}/licences.txt`)
-await Bun.write(`${out}/robots.txt`, 'User-agent: *\nDisallow: /\n')
+// What search engines may show. The other pages say themselves that they are not for them.
+await Bun.write(`${out}/robots.txt`, 'User-agent: *\nAllow: /\n\nSitemap: https://rendormi.com/sitemap.xml\n')
+await Bun.write(`${out}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'confidentialite', 'mentions'].map((p) => `<url><loc>https://rendormi.com/${p}</loc></url>`).join('\n')}\n</urlset>\n`)
 // The large one is for Cloudflare's « Authorize » page.
 for (const size of [192, 512]) await cp(`build/app/icon-${size}.png`, `${out}/icon-${size}.png`)
 // Never served as such: `src/site/index.ts` keeps this folder to itself.
