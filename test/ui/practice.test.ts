@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { closeBrowser, phone, shot } from '../phone.ts'
 import { dateOf, inNight } from '../../src/shared/time.ts'
 import { startBox } from '../server.ts'
+import { version } from '../../package.json'
 
 let box: Awaited<ReturnType<typeof startBox>>
 beforeAll(async () => { box = await startBox() }, 60_000)
@@ -168,11 +169,17 @@ test('she tries a parent’s link in her own browser, and finds her own view aga
 test('a new version is offered only when it is newer than hers', async () => {
   // What the site said is kept for an hour: right after an update, it is older than the app itself.
   const offered = async (said: string) => {
-    const site = Bun.serve({ port: 0, fetch: () => new Response(said) }), own = await startBox({ INSTALLER: `http://localhost:${site.port}` }), { page, errors, context } = await phone()
+    const site = Bun.serve({ port: 0, fetch: () => Response.json([{ version: said, title: 'Les siestes se dessinent toutes seules', points: [] }, { version: '0.0.1', title: 'Ancienne', points: [] }]) }), own = await startBox({ INSTALLER: `http://localhost:${site.port}` }), { page, errors, context } = await phone()
     try {
       await page.goto(`${own.origin}/#c=${own.code}`)
       await page.getByText('Ajoute ta première famille').waitFor()
       const seen = await page.getByText('Une nouvelle version est prête').count()
+      // What it brings is said before she goes, and the site knows from where she starts.
+      if (seen) {
+        await page.locator('.news').getByText('Les siestes se dessinent toutes seules').waitFor()
+        expect(await page.getByRole('link', { name: 'Découvrir', exact: true }).getAttribute('href')).toBe(`http://localhost:${site.port}/?maj=${encodeURIComponent(own.origin)}&de=${version}`)
+        await shot(page, 'cabinet-nouveaute')
+      }
       expect(errors).toEqual([])
       return seen
     } finally { await context.close(); await own.stop(); await site.stop(true) }

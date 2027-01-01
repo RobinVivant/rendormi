@@ -143,7 +143,7 @@ test('the first page is told whether a licence already has its app, and nothing 
   cf.state.errors = []
   await installs({ practice: 'Camille', licence }, 'demenage', 'jeton-d')
   const there = await told(licence)
-  expect(there).toEqual({ installed: true, name: 'Camille', origin: expect.stringMatching(/^https:\/\/rendormi\.[a-z0-9-]+\.workers\.dev$/), old: false })
+  expect(there).toEqual({ installed: true, name: 'Camille', origin: expect.stringMatching(/^https:\/\/rendormi\.[a-z0-9-]+\.workers\.dev$/), version, old: false })
   await book({ number, forget: true })
   expect(await told(licence)).toEqual({})
   await installs({ update: true }, 'demenage', 'jeton-d')

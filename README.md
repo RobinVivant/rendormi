@@ -24,7 +24,7 @@ Pour travailler sur l'app sans Cloudflare, `bun run dev` la lance sur l'ordinate
 - Chaque famille a son journal : nuits, siestes, réveils, repas, consignes, documents, messages, notes vocales. Il s'installe sur l'écran d'accueil et marche sans réseau.
 - Une famille d'exemple, inventée, permet de montrer l'app sans rien dévoiler.
 - La conseillère peut refaire un lien perdu, effacer une famille avec tout son journal, ouvrir l'app sur un autre appareil, et déconnecter d'un coup un téléphone perdu.
-- Une nouvelle version s'installe à la même adresse, sans perdre les journaux ni déconnecter personne. Si elle ne démarre pas, l'ancienne revient.
+- Une nouvelle version s'installe à la même adresse, sans perdre les journaux ni déconnecter personne. Si elle ne démarre pas, l'ancienne revient. L'app en annonce la nouveauté principale, et la page de mise à jour montre tout ce qui a changé depuis la version installée.
 
 ## Comment c'est fait
 
@@ -129,6 +129,13 @@ bun run modeles
 ```bash
 bun run enligne
 ```
+
+Une nouvelle version de l'app commence par son numéro dans `package.json` et ses nouveautés en tête de [`site/nouveautes.json`](site/nouveautes.json). Sans elles, la commande s'arrête avant de publier. Les conseillères lisent ces textes dans l'app, qui dit « tu », et sur le site, qui dit « vous » :
+
+- `title` : ce que la version apporte de mieux, en une ligne de 120 signes au plus. L'app l'affiche dans son bandeau.
+- `points` : deux à quatre phrases courtes, sans « tu » ni « vous ».
+
+Une petite correction peut se dire dans la version suivante : seule la dernière version doit y être.
 
 | Variable | Rôle |
 |---|---|

@@ -1,0 +1,36 @@
+[
+  {
+    "version": "0.6.0",
+    "title": "Voir ce qu’une mise à jour apporte, avant de la faire",
+    "points": [
+      "L’app annonce la nouveauté principale, dans l’heure où la version sort.",
+      "La clé déjà créée continue de servir : plus besoin d’en refaire une à chaque fois."
+    ]
+  },
+  {
+    "version": "0.5.0",
+    "title": "L’app dit « elle » ou « il » selon l’enfant",
+    "points": [
+      "« Elle s’endort », « Réveillée » : tout s’accorde, de l’écran de nuit au bilan, jusqu’aux notifications.",
+      "Le choix se fait en ajoutant la famille et se change dans sa fiche. Les parents n’ont rien à faire."
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "title": "Savoir d’un coup d’œil quelle famille attend une réponse",
+    "points": [
+      "Les familles qui attendent une réponse passent en tête de liste.",
+      "Le bilan porte le prénom de l’enfant et le nom de son auteur.",
+      "Pour les parents, la nuit : un appui par erreur s’annule sur le même écran.",
+      "Pour les parents, en fin d’après-midi : le bouton distingue la sieste de la nuit."
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "title": "Ajouter un téléphone en visant un carré",
+    "points": [
+      "« Mes appareils » montre où le cabinet est ouvert. Un téléphone perdu se déconnecte seul, sans toucher aux autres.",
+      "Une seule clé, le visage ou l’empreinte, ouvre le cabinet partout."
+    ]
+  }
+]

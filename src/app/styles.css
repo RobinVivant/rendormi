@@ -64,7 +64,7 @@ textarea { resize: none; field-sizing: content; min-height: 88px !important; dis
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; max-width: 620px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; }
 .top h1 { flex: 1; } .top .round { background: var(--bg); box-shadow: var(--shade); }
 .top .net { order: 3; width: 100%; padding: 6px 0 0 44px; font-size: 14px; color: var(--ink2); }
-.notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: calc(100% - 16px); max-width: 604px; min-height: 56px; margin: 0 auto 8px; padding: 6px 6px 6px 18px; border-radius: 20px; background: var(--tint); color: var(--tint-ink); font-size: 15px; } .notice .pill { flex: none; padding: 0 14px; background: none; text-decoration: underline; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: calc(100% - 16px); max-width: 604px; min-height: 56px; margin: 0 auto 8px; padding: 6px 6px 6px 18px; border-radius: 20px; background: var(--tint); color: var(--tint-ink); font-size: 15px; } .notice .pill { flex: none; padding: 0 14px; background: none; text-decoration: underline; } .news { padding-block: 10px; } .news b { display: block; }
 .board { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 620px; margin: 0 auto; padding: 0 8px calc(16px + env(safe-area-inset-bottom)); }
 .tile { grid-column: 1 / -1; min-width: 0; padding: 14px 16px 16px; border-radius: 24px; background: var(--bg); box-shadow: var(--shade); overflow: hidden; }
 .tile:has(> .head .ghost) { cursor: pointer; }
