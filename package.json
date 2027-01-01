@@ -1,7 +1,11 @@
 {
   "name": "rendormi",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://rendormi.com",
+  "repository": "github:RobinVivant/rendormi",
+  "packageManager": "bun@1.4.5",
   "type": "module",
   "scripts": {
     "build": "bun scripts/build.ts",
@@ -9,6 +13,7 @@
     "site": "bun run build && bun scripts/site.ts && bun scripts/demo.ts",
     "installe": "bun run site && wrangler dev -c site/wrangler.jsonc --port 4600 --var ANYWHERE:1 --var TRIAL:1",
     "enligne": "ENGINES=https://modeles.rendormi.com bun run site && wrangler deploy -c site/wrangler.jsonc --domains rendormi.com && wrangler deploy -c demo/wrangler.jsonc --domains demo.rendormi.com",
+    "compare": "ENGINES=https://modeles.rendormi.com bun run build && bun scripts/compare.ts",
     "essai": "bun scripts/essai-reel.ts",
     "modeles": "bun scripts/modeles.ts range && wrangler deploy -c modeles/wrangler.jsonc",
     "typecheck": "tsc --noEmit",

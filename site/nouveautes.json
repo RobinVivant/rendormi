@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.6.1",
+    "title": "Le code de l’app est public",
+    "points": [
+      "Tout ce que fait l’app est écrit sur GitHub, où chacun peut le lire.",
+      "Un informaticien peut vérifier que l’app installée vient bien de ce code.",
+      "Rien ne change à l’écran, ni pour le cabinet ni pour les parents."
+    ]
+  },
+  {
     "version": "0.6.0",
     "title": "Le journal de chaque famille dans un fichier Excel",
     "points": [
