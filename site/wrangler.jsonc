@@ -1,4 +1,4 @@
-// The install page, on our own account. It sells, installs and updates. No family's data ever comes here.
+// The install page, on our own account. It sells, installs, updates and hears of problems. No journal ever comes here.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "rendormi-site",

@@ -11,7 +11,7 @@ let desk = null
 const send = async (path, body) => {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {})
   const answer = await r.json().catch(() => ({}))
-  if (r.status === 404 && path === '/registre' && !body?.number) throw new Error('dehors')
+  if (r.status === 404 && path === '/registre' && !body?.number && !body?.letter) throw new Error('dehors')
   if (!r.ok) throw new Error(answer.message ?? OFFLINE)
   return answer
 }
@@ -61,6 +61,43 @@ function card(l) {
         l.first && act('Effacer sa fiche', 'Effacer son nom, son e-mail et son adresse d’ici ? Sa licence et son app continuent. La fiche revient si elle met à jour.', () => send('/registre', { number: l.number, forget: true }), 'mal')))))
 }
 
+const KINDS = { probleme: 'Problème', idee: 'Idée', avis: 'Avis' }
+/** What someone wrote to us. Their words as they are, then where they come from, then what we do with it. */
+function letter(r) {
+  const who = r.by === 'coach' ? 'Conseillère' : 'Parent', to = r.email ?? (r.by === 'coach' ? r.hers : null), from = r.name || 'Cabinet effacé du registre'
+  const when = new Date(r.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const quote = r.text.slice(0, 500).split('\n').map((l) => `> ${l}`).join('\n')
+  const rows = [
+    ['De', `${who}, ${from}`], ['E-mail', to ?? 'Pas d’adresse laissée'], ['Licence', r.number], ['Reçu', when], ['Version', `${r.version}${r.version === desk.version ? ', la dernière' : `, la dernière est ${desk.version}`}`],
+    ['Appareil', r.device], ['Navigateur', r.agent], ['Derniers écrans', r.trail || 'aucun depuis l’ouverture'], ['Traité', r.done && day(r.done)],
+  ].filter(([, v]) => v)
+  const sort = (text, to, className = '') => tag('button', { type: 'button', className, onclick: async (e) => {
+    if (to === 'erase' && !confirm('Effacer ce message pour de bon ?')) return
+    e.currentTarget.disabled = true
+    el('error').textContent = ''
+    try { await send('/registre', { letter: r.id, to }); await load() } catch (x) { failed(x) }
+  } }, text)
+  return tag('li', {}, tag('details', {},
+    tag('summary', {}, tag('b', { className: 'dit' }, r.text), tag('span', { className: 'sous' }, `${from}, ${when}`), tag('span', { className: 'puces' }, tag('span', { className: r.kind === 'probleme' ? 'puce mal' : 'puce' }, KINDS[r.kind]), tag('span', { className: 'puce' }, who))),
+    tag('div', { className: 'fiche' }, tag('p', { className: 'mots' }, r.text), tag('dl', {}, ...rows.flatMap(([k, v]) => [tag('dt', {}, k), tag('dd', {}, v)])),
+      tag('div', { className: 'gestes' },
+        to && tag('a', { href: `mailto:${encodeURIComponent(to).replace('%40', '@')}?subject=${encodeURIComponent('Votre message à Rendormi')}&body=${encodeURIComponent(`\n\n${quote}`)}` }, 'Répondre'),
+        r.done ? sort('À revoir', 'open') : sort('Traité', 'done'), sort('Effacer', 'erase', 'mal')))))
+}
+function letters() {
+  const kind = el('sorte').querySelector('[aria-pressed=true]').value, seen = desk.letters.filter((r) => !kind || r.kind === kind), open = seen.filter((r) => !r.done), done = seen.filter((r) => r.done)
+  el('sorte').hidden = !desk.letters.length
+  el('a-lire').hidden = !open.length
+  el('a-lire').textContent = `${open.length} à traiter`
+  el('messages').hidden = !open.length
+  el('messages').replaceChildren(...open.map(letter))
+  el('finis').hidden = !done.length
+  el('finis').querySelector('summary').textContent = plural(done.length, 'traité')
+  el('finis').querySelector('ul').replaceChildren(...done.map(letter))
+  el('calme').textContent = open.length ? '' : done.length ? 'Tout est traité.' : kind ? 'Aucun message de cette sorte.' : 'Aucun message pour l’instant. Les parents et les conseillères en envoient depuis leurs réglages, avec « Écrire un message ».'
+}
+for (const b of el('sorte').children) b.addEventListener('click', () => { for (const x of el('sorte').children) x.setAttribute('aria-pressed', String(x === b)); letters() })
+
 function list() {
   const words = el('cherche').value.trim().toLowerCase()
   const found = desk.licences.filter((l) => [called(l), mail(l), l.number, l.origin].join(' ').toLowerCase().includes(words))
@@ -80,6 +117,7 @@ function paint() {
     ['Licences offertes', gifts, ''],
     ['Encaissé', euros(sum('net')), kept.some((o) => o.net) ? `sur ${euros(sum('price'))}, frais PayPal ôtés` : ''],
   ].map(([what, n, more]) => tag('div', {}, tag('dt', {}, what), tag('dd', {}, String(n)), more && tag('dd', { className: 'plus' }, more))))
+  letters()
   list()
   const pay = `https://www.${sale === 'ouverte' ? '' : 'sandbox.'}paypal.com/activity/payment/`
   const state = (o) => o.back ? `Remboursé le ${day(o.back)}` : o.paid ? 'Payé' : Date.now() - o.at > 24 * 3600_000 ? 'Abandonné' : 'En cours'
@@ -122,7 +160,7 @@ async function enter(what) {
   const { message } = await post('/admin/entree', what).catch(() => ({ message: OFFLINE }))
   if (message) { door(); el('porte-error').textContent = message } else await load().catch(failed)
 }
-el('sortir').addEventListener('click', async () => { await post('/admin/sortie', {}).catch(() => undefined); desk = null; el('fiches').replaceChildren(); el('paiements').tBodies[0].replaceChildren(); door() })
+el('sortir').addEventListener('click', async () => { await post('/admin/sortie', {}).catch(() => undefined); desk = null; for (const id of ['fiches', 'messages']) el(id).replaceChildren(); el('finis').querySelector('ul').replaceChildren(); el('paiements').tBodies[0].replaceChildren(); door() })
 
 const [, kind, value] = location.hash.match(/^#([ca])=(\S+)$/) ?? []
 if (kind) history.replaceState(null, '', '/admin')

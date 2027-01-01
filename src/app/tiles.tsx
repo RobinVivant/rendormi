@@ -50,6 +50,9 @@ function shut(): Promise<unknown> {
   })()
 }
 
+/** The last windows opened, for whoever tells us of a problem. Not the settings: that is where one goes to tell. */
+export const trail: string[] = []
+
 /** The open tile has an address, so the back gesture closes it. */
 export function usePlace() {
   const [place, set] = useState<Place | null>(here)
@@ -65,7 +68,7 @@ export function usePlace() {
   }, [])
   return {
     place,
-    open: (p: Place) => { history.pushState({ opened: true }, '', `#${p}`); set(p) },
+    open: (p: Place) => { if (p !== 'reglages') trail.push(p); history.pushState({ opened: true }, '', `#${p}`); set(p) },
     close: async () => {
       if (shown?.shut) return
       await shut()

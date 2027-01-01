@@ -6,10 +6,11 @@ import { forget, keepFile, keepVoice, readFile, type Files } from './files.ts'
 import { COOKIE, YEAR, body, cookieOf, error, json, say, secret, setCookie } from './http.ts'
 import { publicKey, readDevice, send, tell, type PushEnv } from './push.ts'
 import { database, files, migrate, type Here } from './storage.ts'
+import { passOn, type LetterEnv } from './letter.ts'
 import { apply, dropDevice, keepDevice, sha256, snapshot, whoIs, type Asked } from './store.ts'
 import { isInvalid, parseId, parseName, parseOp, parseTap } from './validate.ts'
 
-interface Env extends PushEnv { FILES: Files }
+interface Env extends PushEnv, LetterEnv { FILES: Files }
 /** Work that goes on once the answer has left. */
 interface Context { waitUntil(p: Promise<unknown>): void }
 
@@ -102,6 +103,10 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
       env.DB.prepare("INSERT INTO access (token_hash, person, role, created_at) VALUES (?, ?, 'tap', ?)").bind(await sha256(code), me.person, now)])
     return json({ code })
   }
+  if (route === 'POST /api/letter') {
+    const me = await whoIs(env.DB, cookieToken(r))
+    return me && me.role !== 'tap' ? passOn(r, env, me.role) : error(401, 'session')
+  }
   if (pathname === '/api/push') {
     const token = cookieToken(r)
     const me = await whoIs(env.DB, token)
@@ -131,10 +136,10 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
 export interface Glance { last: number | null; night: boolean; seen: number; asks: number; asker: string | null; said: { author: string; at: number; kind: 'reply' | 'voice' } | null }
 
 /** One family: its own database, kept in the European Union, that no other family's request can reach. */
-export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string }> {
+export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string } & LetterEnv> {
   #db = database(this.ctx.storage)
   #open: boolean
-  constructor(ctx: Here, env: { PUSH_TEST_ORIGIN?: string }) {
+  constructor(ctx: Here, env: { PUSH_TEST_ORIGIN?: string } & LetterEnv) {
     super(ctx, env)
     this.#open = migrate(ctx.storage, MIGRATIONS, false)
   }
@@ -203,7 +208,7 @@ export class Family extends DurableObject<{ PUSH_TEST_ORIGIN?: string }> {
     if (!this.#open) return error(401, 'famille')
     const { home, child, key } = this.#about()
     try {
-      return await api(r, { DB: this.#db, FILES: files(this.ctx.storage), PUSH_KEY: key, PUSH_TEST_ORIGIN: this.env.PUSH_TEST_ORIGIN, HOME: home!, CHILD: child }, this.ctx)
+      return await api(r, { DB: this.#db, FILES: files(this.ctx.storage), PUSH_KEY: key, PUSH_TEST_ORIGIN: this.env.PUSH_TEST_ORIGIN, INSTALLER: this.env.INSTALLER, LETTER_KEY: this.env.LETTER_KEY, HOME: home!, CHILD: child }, this.ctx)
     } catch (e) {
       if (isInvalid(e)) return error(400, 'invalide')
       // Name only: a database error can quote the values it was given.

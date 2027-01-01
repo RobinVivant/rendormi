@@ -50,6 +50,8 @@ export interface Wish {
   claim: string
   /** Where this installer lives, if the app should look there for its next versions. */
   installer?: string
+  /** What the app shows this installer when it passes on a problem. New at each update. */
+  letterKey?: string
   onStep?: (s: Step) => void
   patience?: typeof PATIENCE
 }
@@ -131,7 +133,7 @@ export async function place(net: Net, account: Account, wish: Omit<Wish, 'code' 
   form.set('metadata', new Blob([JSON.stringify({
     main_module: 'worker.js', compatibility_date: '2026-12-01',
     bindings: [{ type: 'assets', name: 'ASSETS' }, { type: 'durable_object_namespace', name: 'FAMILY', class_name: 'Family' }, { type: 'durable_object_namespace', name: 'PRACTICES', class_name: 'Practice' },
-      ...text('CLAIM', wish.claim), ...text('PRACTICE', practice), ...text('INSTALLER', wish.installer)],
+      ...text('CLAIM', wish.claim), ...text('PRACTICE', practice), ...text('INSTALLER', wish.installer), ...text('LETTER_KEY', wish.letterKey)],
     ...(steps.length && { migrations: { ...(there?.migration_tag && { old_tag: there.migration_tag }), new_tag: OBJECTS.at(-1)!.tag, steps } }),
     assets: { jwt, config: { run_worker_first: ['/api/*', '/f/*'], _headers: release.headers } },
     // Family data: no request logs are kept.

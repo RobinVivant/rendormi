@@ -27,6 +27,8 @@ interface Job {
   account?: Account
   /** The secret of her opening link. */
   code: string
+  /** What tells her app from another when it passes on a problem. */
+  letterKey: string
   placed?: Placed
   signs?: Signs
   watch?: Watch
@@ -51,7 +53,7 @@ export class Install extends DurableObject<Env> {
   #keep = (job: Job) => this.ctx.storage.put('job', job)
   #next = (at = Date.now()) => this.ctx.storage.setAlarm(at)
   #sales = () => european(this.env.SALES, 'caisse', this.env)
-  #new = (job: Pick<Job, 'how' | 'origin' | 'practice' | 'email' | 'licence' | 'stage' | 'trip'>): Job => ({ ...job, step: 'espace', code: randomBytes(32).toString('base64url'), end: Date.now() + HOUR })
+  #new = (job: Pick<Job, 'how' | 'origin' | 'practice' | 'email' | 'licence' | 'stage' | 'trip'>): Job => ({ ...job, step: 'espace', code: randomBytes(32).toString('base64url'), letterKey: randomBytes(24).toString('base64url'), end: Date.now() + HOUR })
 
   async trial(origin: string, practice: string): Promise<void> {
     await this.#keep(this.#new({ how: 'essai', origin, practice, stage: 'compte' }))
@@ -108,7 +110,7 @@ export class Install extends DurableObject<Env> {
     await this.#next(job.stage as Job['stage'] === 'fini' ? job.end : Date.now())
   }
   /** Our own book: which practice, where, in which version. Never a word about its families. Her app is there whatever becomes of this line. */
-  #told({ account, placed, email, signs }: Job) { return this.#sales().installed(account!.id, { name: placed!.practice ?? '', email, origin: placed!.origin, version: signs?.version ?? VERSION }).catch(() => console.error('book')) }
+  #told({ account, placed, email, signs, letterKey }: Job) { return this.#sales().installed(account!.id, { name: placed!.practice ?? '', email, origin: placed!.origin, version: signs?.version ?? VERSION, letterKey }).catch(() => console.error('book')) }
   /** The authorization is given back, whatever happened. */
   async #over(job: Job) {
     job.stage = 'fini'
@@ -137,7 +139,7 @@ export class Install extends DurableObject<Env> {
       const part = async (name: string) => { const r = await this.env.ASSETS.fetch(`${job.origin}/paquet/${name}`); if (!r.ok) throw new Error(`paquet ${r.status}`); return r }
       const release = unpacked(await (await part('liste.json')).json() as Packed, new Uint8Array(await (await part('app.bin')).arrayBuffer()))
       job.placed = await place(this.#net, job.account!, {
-        release, practice: job.practice, claim: createHash('sha256').update(job.code).digest('hex'),
+        release, practice: job.practice, claim: createHash('sha256').update(job.code).digest('hex'), letterKey: job.letterKey,
         // An app looks for its next versions here, once this page has a real address.
         installer: job.origin.startsWith('https://') ? job.origin : undefined,
         onStep: (step) => { job.step = step; void this.#keep({ ...job }) },

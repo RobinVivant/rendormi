@@ -1,9 +1,10 @@
 [
   {
     "version": "0.6.0",
-    "title": "Voir ce qu’une mise à jour apporte, avant de la faire",
+    "title": "Nous écrire, directement depuis l’app",
     "points": [
-      "L’app annonce la nouveauté principale, dans l’heure où la version sort.",
+      "Un problème, une idée, un avis : le message arrive chez ceux qui fabriquent l’app, sans rien du journal. Les parents peuvent écrire aussi, depuis leurs réglages.",
+      "L’app dit ce qu’une nouvelle version apporte, dans l’heure où elle sort.",
       "La clé déjà créée continue de servir : plus besoin d’en refaire une à chaque fois."
     ]
   },

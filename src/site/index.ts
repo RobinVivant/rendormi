@@ -4,6 +4,7 @@ import { body, cookieOf, setCookie } from '../worker/http.ts'
 import { clientOf, saleOf, type Env } from './env.ts'
 import { readLicence } from './licence.ts'
 import { REFUSED } from './sales.ts'
+import { EMAIL, readTold } from '../shared/letter.ts'
 import { Unsure } from './paypal.ts'
 
 export { Install } from './install.ts'
@@ -13,7 +14,6 @@ const HEADERS = { 'referrer-policy': 'no-referrer', 'x-content-type-options': 'n
 const json = (x: unknown, status = 200, more: Record<string, string> = {}) => new Response(JSON.stringify(x), { status, headers: { ...HEADERS, 'content-type': 'application/json; charset=utf-8', ...more } })
 const to = (location: string, more: Record<string, string> = {}) => new Response(null, { status: 303, headers: { ...HEADERS, location, ...more } })
 const JOB = /^[\w-]{32}$/
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@.]{2,20}$/
 /** Our own way in, to the page that lists the practices and the sales. */
 const DESK = 'rendormi_admin', MONTH = 30 * 24 * 3600
 const newJob = () => randomBytes(24).toString('base64url')
@@ -24,13 +24,23 @@ const same = (a: string, b: string) => { const h = (x: string) => createHash('sh
 /** Counted by Cloudflare for a minute, never kept by us. One home has many IPv6 addresses, all beginning alike. */
 const visitor = (r: Request) => { const ip = r.headers.get('cf-connecting-ip') ?? ''; return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip }
 
-/** The page itself is a plain file. Behind it: buying, installing, updating. No family ever comes here. */
+/** The page itself is a plain file. Behind it: buying, installing, updating, and hearing from those who use the app. No journal ever comes here. */
 export default {
   async fetch(r: Request, env: Env): Promise<Response> {
     const { pathname, origin, searchParams } = new URL(r.url), route = `${r.method} ${pathname}`
     const install = (job: string) => european(env.INSTALLS, job, env), sales = () => european(env.SALES, 'caisse', env)
     const from = r.headers.get('origin')
     if (r.method !== 'GET' && from && from !== origin) return json({ message: 'Refusé' }, 403)
+
+    // From the server of an app, not from a browser: they all come from Cloudflare's own addresses, so each is counted by its key.
+    if (route === 'POST /message') {
+      const key = r.headers.get('authorization')?.match(/^Bearer ([\w-]{32})$/)?.[1], told = key && readTold(await body(r))
+      if (!key) return json({ message: 'introuvable' }, 404)
+      if (!told) return json({ message: 'demande incomplète' }, 400)
+      if (!env.ANYWHERE && !(await env.LIMIT.limit({ key: `message ${key}` })).success) return json({ message: 'trop' }, 429)
+      const is = await sales().letter(key, told)
+      return is === 'kept' ? json({}) : json({ message: is === 'many' ? 'trop' : 'introuvable' }, is === 'many' ? 429 : 404)
+    }
 
     // Each of these costs something: an order at PayPal, an installation. Nobody presses ten times in a minute.
     if (r.method === 'POST' && pathname !== '/registre' && !env.ANYWHERE && !(await env.LIMIT.limit({ key: visitor(r) })).success) return json({ message: 'Trop d’essais d’un coup. Réessayez dans une minute.' }, 429)
@@ -110,6 +120,7 @@ export default {
       // Only from our own computer: whoever holds the desk for a moment cannot make a way in for later.
       if (asked?.door === true) return ours ? json({ code: await sales().door() }) : json({ message: 'introuvable' }, 404)
       if (asked?.check === true) { await sales().checked(); return json(await sales().desk()) }
+      if (typeof asked?.letter === 'string') return (asked.to === 'done' || asked.to === 'open' || asked.to === 'erase') && await sales().sort(asked.letter, asked.to) ? json({}) : json({ message: 'aucun message à ce numéro' }, 404)
       if (typeof asked?.number === 'string' && asked.forget === true) return await sales().forget(asked.number) ? json({}) : json({ message: 'aucune fiche à ce numéro' }, 404)
       if (typeof asked?.note === 'string') return json({ licence: await sales().offer(asked.note) })
       if (typeof asked?.number === 'string' && asked.end === true) return await sales().end(asked.number) ? json({}) : json({ message: 'aucune licence à ce numéro' }, 404)

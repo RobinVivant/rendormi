@@ -4,6 +4,7 @@ import type { Visits } from '../shared/visit.ts'
 import { Devices, FAILED, MyKey, Share, ask, thisDevice, when, type Device, type Pass } from './devices.tsx'
 import { Mark } from './icons.tsx'
 import { AS_HER, keyOf, markHers } from './place.ts'
+import { Letter } from './letter.tsx'
 import { Choice, WIDE, useScreen } from './ui.tsx'
 
 /** The consultant's first page: her families, those who wrote since her last visit first. `girl`: null until she has chosen. */
@@ -232,6 +233,7 @@ export function PracticePage() {
           <h3>Version {version}</h3>
           <p>L’app et les données sont sur ton compte Cloudflare, dans l’Union européenne. Personne d’autre n’y a accès.</p>
           {update && (latest ? <><p>{latest.title}.</p><a class="pill" href={update}>Découvrir et mettre à jour</a></> : <p>Quand une nouvelle version sort, un bouton apparaît ici.</p>)}
+          <Letter to="/api/letter" parent={false} title="h3" />
           <p class="hint"><a href="/licences.txt" target="_blank" rel="noopener">Les logiciels utilisés et leurs licences</a></p>
         </details>
         </div>

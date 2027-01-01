@@ -221,3 +221,34 @@ test('two accounts authorized at once: nothing is guessed, and the authorization
   expect((await end(where!.slice(2))).stopped?.code).toBe('comptes-2')
   expect(cf.revoked.at(-1)).toBe('jeton')
 })
+
+test('what is written from an app reaches the desk, with the practice it comes from and nothing more', async () => {
+  const { licence } = await book({ note: 'Pilote' }) as { licence: string }, number = (await book() as Desk).licences[0]!.number
+  cf.open('soucis', 'jeton-s')
+  const keyNow = () => cf.accounts.get('soucis')!.scripts.get('rendormi')!.metadata.bindings.find((b) => b.name === 'LETTER_KEY')!.text!
+  await installs({ practice: 'Camille', licence }, 'soucis', 'jeton-s')
+  const key = keyNow(), id = crypto.randomUUID(), told = { id, kind: 'idee', text: ' Rien ne bouge.\nDeux fois. ', email: 'papa@exemple.fr', by: 'parent', version, device: 'iPhone, écran d’accueil', agent: 'Mozilla/5.0', trail: 'nuits', child: 'Léa' }
+  const tell = async (more: object = {}, as = key) => (await send('/message', { ...told, ...more }, { authorization: `Bearer ${as}` })).status
+  type Letters = { letters: ({ id: string; done: number | null } & Record<string, unknown>)[] }
+  const letters = async () => (await book() as unknown as Letters).letters
+  expect([await tell(), await tell()]).toEqual([200, 200])
+  // Sent twice because the answer was lost: still one. What was not expected, here a name, is not kept.
+  expect(await letters()).toEqual([{ id, at: expect.any(Number), kind: 'idee', by: 'parent', text: 'Rien ne bouge.\nDeux fois.', email: 'papa@exemple.fr', version, device: 'iPhone, écran d’accueil', agent: 'Mozilla/5.0', trail: 'nuits', done: null, number, name: 'Camille', hers: 'camille@exemple.fr' }])
+  expect(JSON.stringify(await book())).not.toContain(key)
+  for (const wrong of [{ text: ' ' }, { text: 'x'.repeat(2001) }, { email: 'papa' }, { by: 'admin' }, { kind: 'autre' }, { kind: 'toString' }, { kind: undefined }, { id: '1' }]) expect(await tell({ id: crypto.randomUUID(), ...wrong })).toBe(400)
+  expect([await tell({}, 'x'.repeat(32)), await tell({}, 'x'), (await send('/message', told)).status]).toEqual([404, 404, 404])
+  // Dealt with, looked at again. Nobody but us can.
+  const sort = async (to: string, as = 'cahier') => (await send('/registre', { letter: id, to }, { authorization: `Bearer ${as}` })).status
+  expect([await sort('done', 'autre'), await sort('ailleurs'), await sort('done')]).toEqual([404, 404, 200])
+  expect((await letters())[0]!.done).toEqual(expect.any(Number))
+  expect([await sort('open'), (await letters())[0]!.done, await sort('erase'), (await letters()).length]).toEqual([200, null, 200, 0])
+  // An update gives another key, and the one before is worth nothing.
+  await installs({ update: true }, 'soucis', 'jeton-s')
+  expect([keyNow() === key, await tell(), await tell({}, keyNow())]).toEqual([false, 404, 200])
+  // One app alone cannot fill the desk.
+  const many = await Promise.all(Array.from({ length: 45 }, () => tell({ id: crypto.randomUUID() }, keyNow())))
+  expect([many.filter((s) => s === 200).length, many.filter((s) => s === 429).length]).toEqual([39, 6])
+  // She asks to be forgotten: what came from her app goes too, and nothing more comes from it.
+  await book({ number, forget: true })
+  expect([(await letters()).length, await tell({ id: crypto.randomUUID() }, keyNow())]).toEqual([0, 404])
+}, 30_000)

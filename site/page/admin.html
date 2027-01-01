@@ -28,6 +28,14 @@
   <dl class="chiffres" id="chiffres"></dl>
 
   <section>
+    <div class="titre"><h2>Messages</h2><span class="puce" id="a-lire" hidden></span></div>
+    <div class="gestes" id="sorte" role="group" aria-label="Sorte de message" hidden><button type="button" value="" aria-pressed="true">Tous</button><button type="button" value="probleme" aria-pressed="false">Problèmes</button><button type="button" value="idee" aria-pressed="false">Idées</button><button type="button" value="avis" aria-pressed="false">Avis</button></div>
+    <ul class="fiches" id="messages"></ul>
+    <details class="finis" id="finis" hidden><summary></summary><ul class="fiches"></ul></details>
+    <p class="note" id="calme"></p>
+  </section>
+
+  <section>
     <div class="titre"><h2>Conseillères</h2><input id="cherche" type="search" placeholder="Nom, e-mail ou numéro" aria-label="Chercher une conseillère"></div>
     <ul class="fiches" id="fiches"></ul>
     <p class="note" id="aucune"></p>
