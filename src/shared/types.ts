@@ -73,6 +73,8 @@ export interface Snapshot {
   me: Me
   /** Whose journal it is. The consultant opens several, and must never write in the wrong one. */
   child?: string
+  /** The consultant chose « elle ». Until she has, the app says « il ». */
+  girl?: boolean
   entries: Entry[]; days: DayStatus[]; plans: Plan[]; docs: Doc[]; voices: Voice[]; cues: Cue[]; needs: Need[]
 }
 

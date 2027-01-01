@@ -153,6 +153,31 @@ test('she closes one device among others, and only that one', async () => {
   expect((await list(tablet))[0]!.name).toBe('iPad')
 })
 
+test('« elle » or « il » is hers to say, and every open screen hears of it', async () => {
+  const made = (await (await ask('/api/families', 'POST', coach, { child: 'Inès', girl: true, parents: ['Papa'] })).json()) as Links, before = await family('Sam', 'Papa')
+  const card = async (id: string) => ((await (await ask('/api/practice')).json()) as { families: { id: string; girl: boolean | null }[] }).families.find((x) => x.id === id)!.girl
+  // A family from before the question: nothing is chosen for her, and the app says « il ».
+  expect([await card(made.id), await card(before.id)]).toEqual([true, null])
+  const papa = await open(made.links[0]!.url), sam = await open(before.links[0]!.url)
+  const state = async (at: string, cookie: string, v = '') => ask(`${at}api/state?v=${v}`, 'GET', cookie)
+  const first = (await (await state(papa.at, papa.cookie)).json()) as Snapshot & { v: string }
+  expect([first.girl, ((await (await state(sam.at, sam.cookie)).json()) as Snapshot).girl]).toEqual([true, undefined])
+  // The same words in the answer to the shortcut of the phone, which has no screen.
+  const { code } = (await (await ask(`${papa.at}api/shortcut`, 'POST', papa.cookie)).json()) as { code: string }
+  const tap = async (action: string) => (await fetch(`${box.origin}${papa.at}api/tap`, { method: 'POST', headers: { authorization: `Bearer ${code}` }, body: JSON.stringify({ action }) })).text()
+  expect(await tap('down')).toMatch(/^Noté \d\d:\d\d, endormie$/)
+  const { v } = (await (await state(papa.at, papa.cookie)).json()) as { v: string }
+  expect((await state(papa.at, papa.cookie, v)).status).toBe(204)
+  expect((await ask(`/api/families/${made.id}`, 'POST', coach, { girl: false })).status).toBe(200)
+  const after = await state(papa.at, papa.cookie, v)
+  expect([after.status, ((await after.json()) as Snapshot).girl, await card(made.id)]).toEqual([200, undefined, false])
+  expect(await tap('down')).toMatch(/^Déjà noté, endormi à/)
+  // Hers alone, and only one or the other.
+  expect((await ask(`/api/families/${made.id}`, 'POST', papa.cookie, { girl: true })).status).toBe(401)
+  expect((await ask(`/api/families/${made.id}`, 'POST', coach, { girl: 'elle' })).status).toBe(400)
+  expect((await ask('/api/families/abcdefghijklmnop', 'POST', coach, { girl: true })).status).toBe(404)
+})
+
 test('a new link closes the old one, and leaves the other parent alone', async () => {
   const f = await family('Zoé', 'Papa', 'Maman')
   const papa = await open(f.links[0]!.url), maman = await open(f.links[1]!.url)

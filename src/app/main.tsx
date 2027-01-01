@@ -1,6 +1,6 @@
 import { render, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { asHer, dismiss, refresh, signIn, signOut, start, useStore } from './store.ts'
+import { asHer, dismiss, refresh, signIn, signOut, start, useStore, words } from './store.ts'
 import { Ribbon, WIDE, miniX, useBusy, useNow, useScreen } from './ui.tsx'
 import { longestText } from '../shared/summary.ts'
 import { RINGS } from '../shared/types.ts'
@@ -197,6 +197,7 @@ function ShortcutCode() {
 }
 
 function Settings({ person, parent, waiting }: { person: string; parent: boolean; waiting: number }) {
+  const { fem } = words()
   return (
     <>
       <section>
@@ -209,7 +210,7 @@ function Settings({ person, parent, waiting }: { person: string; parent: boolean
       <Transcription />
       {parent && <section>
         <h2>Le raccourci de nuit</h2>
-        <p>Un appui note « réveillé », le suivant « rendormi », sans ouvrir l’app.</p>
+        <p>Un appui note « réveillé{fem} », le suivant « rendormi{fem} », sans ouvrir l’app.</p>
         <ShortcutCode />
         <ol>
           <li>App Raccourcis : nouveau raccourci, action « Obtenir le contenu de l’URL ».</li>

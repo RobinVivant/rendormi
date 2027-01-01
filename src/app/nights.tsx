@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks'
 import { cueOf } from '../shared/cues.ts'
 import type { Amount, Meal, Plan, Snapshot } from '../shared/types.ts'
 import { buildDays, milkTotal, type Day, type Stretch } from '../shared/days.ts'
-import { AMOUNTS, FOLLOWED, MEALS, MOODS, SETTLES, TAGS, WOKE, type Settle } from '../shared/types.ts'
+import { AMOUNTS, FOLLOWED, MEALS, MOODS, TAGS, WOKE, type Settle } from '../shared/types.ts'
 import { HOUR, addDays, dateOf, dayMonth, duration, hm, nightName, nightOf, shortDate } from '../shared/time.ts'
 import { METRICS, aroundPlan, buildNights, changes, median, rolling, summarize, unclear, underWay, type Metric, type Night } from '../shared/nights.ts'
 import { longestText, wakingLine } from '../shared/summary.ts'
@@ -16,17 +16,18 @@ import { Arrow } from './icons.tsx'
 import { heard } from '../shared/voices.ts'
 import { Hours, MiniHours, Ribbon, Seg, useWidth, type Mode } from './ui.tsx'
 import { yesterday } from './edit.tsx'
+import { words } from './store.ts'
 
 const VIEWS: Record<'days' | Mode, string> = { days: 'Journées', settle: 'Nuits', naps: 'Siestes', food: 'Repas' }
 const num = (x: number) => String(x).replace('.', ',')
-const how = (s: Settle[]) => s.map((x) => SETTLES[x].toLowerCase()).join(', ')
+const how = (s: Settle[]) => s.map((x) => words().settles[x].toLowerCase()).join(', ')
 const plural = (n: number, w: string) => `${num(n)} ${w}${n >= 2 ? 's' : ''}`
 
-const LEGEND: Record<Mode, [string, string][]> = {
-  settle: [['sleep', 'Sommeil'], ['wake-aided', 'Réveil, rendormi avec aide'], ['wake-alone', 'Réveil, rendormi seul'], ['wake-unknown', 'Réveil, non précisé'], ['miss', 'Non noté']],
+const legendOf = (fem: string): Record<Mode, [string, string][]> => ({
+  settle: [['sleep', 'Sommeil'], ['wake-aided', `Réveil, rendormi${fem} avec aide`], ['wake-alone', `Réveil, rendormi${fem} seul${fem}`], ['wake-unknown', 'Réveil, non précisé'], ['miss', 'Non noté']],
   naps: [['nap', 'Sieste'], ['dim', 'Nuit'], ['miss', 'Non noté']],
   food: [['dot meal', 'Repas'], ['dot milk', 'Lait'], ['dim', 'Sommeil'], ['miss', 'Non noté']],
-}
+})
 const COLUMN: Record<Mode, string> = { settle: 'avec aide, plus long bloc', naps: 'siestes · dernier éveil', food: 'laits la nuit' }
 
 /** The figures of a night: the one that matters, then the one under it. */
@@ -79,7 +80,7 @@ function ByNight({ data, now, span, mode, onRead, onReview }: { data: Snapshot; 
         <p class="hint">{mode === 'naps'
           ? `Une journée habituelle (médiane), sur les ${plural(nights.filter((n) => n.napMs !== null).length, 'jour')} dont toutes les siestes sont notées, parmi ${nights.length}.`
           : `Une nuit habituelle (médiane), sur ${plural(usable, 'nuit')} complète${usable >= 2 ? 's' : ''} parmi ${nights.length}. ${mode === 'settle' ? 'Chaque chiffre est calculé à part : ils ne s’additionnent pas. ' : ''}Une nuit incomplète n’est jamais comptée comme une bonne nuit.`}</p>
-        <ul class="legend">{LEGEND[mode].map(([c, t]) => <li key={c}><i class={c} />{t}</li>)}</ul>
+        <ul class="legend">{legendOf(words().fem)[mode].map(([c, t]) => <li key={c}><i class={c} />{t}</li>)}</ul>
         <div class={`acto acto-${mode}`}>
           <p class="col">{COLUMN[mode]}</p>
           {nights.map((n) => (
@@ -121,17 +122,17 @@ function Days({ data, now, span }: { data: Snapshot; now: number; span: number }
   const days = buildDays(from, today, all, data.entries, now).reverse()
   const most = Math.max(2, ...days.map((d) => d.naps.length))
   const totals = days.map((d) => milkTotal(d, now)).filter((x) => x !== null)
-  const slots = [...Array(most).keys()]
+  const slots = [...Array(most).keys()], { fem } = words()
   return (
     <>
       {totals.length >= 3 && <dl class="figures"><div><dt>de lait par jour</dt><dd>{Math.round(median(totals)!)} ml</dd></div></dl>}
       <p class="hint">Chaque ligne va du lever au lever du lendemain. « ? » : une heure ou une quantité n’a pas été notée. En gris : siestes pas encore relues.</p>
       <div class="days-box"><table class="days">
-        <thead><tr><th>Jour</th><th>Levé</th>{slots.map((i) => <Fragment key={i}><th class="mid">Éveil</th><th class="mid">Sieste {i + 1}</th></Fragment>)}<th class="mid">Dernier éveil</th><th class="end">Endormi</th><th>Réveils</th><th>Lait en 24 h</th></tr></thead>
+        <thead><tr><th>Jour</th><th>Levé{fem}</th>{slots.map((i) => <Fragment key={i}><th class="mid">Éveil</th><th class="mid">Sieste {i + 1}</th></Fragment>)}<th class="mid">Dernier éveil</th><th class="end">Endormi{fem}</th><th>Réveils</th><th>Lait en 24 h</th></tr></thead>
         <tbody>{days.map((d) => (
           <tr key={d.date} class={d.sure || d.date === today ? '' : 'unsure'}>
             <th scope="row">{shortDate(d.date)}{d.date === today && <small>aujourd’hui</small>}</th>
-            <td data-label="Levé"><b>{d.upAt === null ? '?' : hm(d.upAt)}</b>{d.upMood && <small>{MOODS[d.upMood].toLowerCase()}</small>}</td>
+            <td data-label={`Levé${fem}`}><b>{d.upAt === null ? '?' : hm(d.upAt)}</b>{d.upMood && <small>{MOODS[d.upMood].toLowerCase()}</small>}</td>
             {slots.map((i) => {
               const n = d.naps[i]
               return n ? <Fragment key={i}><Awake s={d.awake[i]!} />
@@ -139,9 +140,9 @@ function Days({ data, now, span }: { data: Snapshot; now: number; span: number }
                 : <Fragment key={i}><td class="none" /><td class="none" /></Fragment>
             })}
             <Awake s={d.awake.at(-1)!} last />
-            <td data-label="Endormi"><b>{d.asleepAt === null ? (d.date === today ? '–' : '?') : hm(d.asleepAt)}</b>{d.how.length > 0 && <small>{how(d.how)}</small>}</td>
+            <td data-label={`Endormi${fem}`}><b>{d.asleepAt === null ? (d.date === today ? '–' : '?') : hm(d.asleepAt)}</b>{d.how.length > 0 && <small>{how(d.how)}</small>}</td>
             <td data-label="Réveils"><b>{d.wakings ?? (d.date === today ? '–' : '?')}</b>{d.wakings === null && d.date !== today && <small>à relire</small>}
-              {d.wakings !== null && d.wakings > 0 && <small>{d.awakeMs === null ? '?' : duration(d.awakeMs)} éveillé</small>}{d.followed && <small>consigne : {FOLLOWED[d.followed].toLowerCase()}</small>}</td>
+              {d.wakings !== null && d.wakings > 0 && <small>{d.awakeMs === null ? '?' : duration(d.awakeMs)} éveillé{fem}</small>}{d.followed && <small>consigne : {FOLLOWED[d.followed].toLowerCase()}</small>}</td>
             <MilkCell {...d} />
           </tr>
         ))}</tbody>
@@ -216,12 +217,13 @@ export function PlanView({ data, now, fresh, onRead, onSeen }: { data: Snapshot;
 }
 
 function Figures({ nights, mode }: { nights: Night[]; mode: Mode }) {
+  const { fem } = words()
   const f = (metric: Metric, show: (x: number) => string, label: (s: string) => string): [string, string] => {
     const { value } = summarize(nights, metric)
     return [value === null ? '–' : show(value), label(value !== null && value < 2 ? '' : 's')]
   }
   const items: Record<Mode, [string, string][]> = {
-    settle: [f(METRICS.aided, num, (s) => `réveil${s} avec aide`), f(METRICS.alone, num, () => 'rendormi seul'), f(METRICS.wakings, num, (s) => `réveil${s} en tout`), f(METRICS.awake, duration, () => 'éveillé la nuit'), f(METRICS.longest, duration, () => 'plus long bloc')],
+    settle: [f(METRICS.aided, num, (s) => `réveil${s} avec aide`), f(METRICS.alone, num, () => `rendormi${fem} seul${fem}`), f(METRICS.wakings, num, (s) => `réveil${s} en tout`), f(METRICS.awake, duration, () => `éveillé${fem} la nuit`), f(METRICS.longest, duration, () => 'plus long bloc')],
     naps: [f(METRICS.naps, duration, () => 'de sieste par jour'), f(METRICS.lastWindow, duration, () => 'd’éveil avant la nuit')],
     food: [f(METRICS.nightMilks, num, (s) => `lait${s} par nuit`)],
   }
@@ -229,12 +231,12 @@ function Figures({ nights, mode }: { nights: Night[]; mode: Mode }) {
 }
 
 function Detail({ night: n, data, onRead, onReview }: { night: Night; data: Snapshot; onRead: (id: string) => void; onReview?: (night: string) => void }) {
-  const longest = longestText(n), cue = cueOf(data.cues, n.wakings)
+  const longest = longestText(n), cue = cueOf(data.cues, n.wakings), { fem } = words()
   const [asking, ask] = useState<Waking | null>(null)
   return (
     <div class="detail" aria-live="polite">
-      <p><b>{nightName(n.date)}</b> : endormi {n.asleepAt === null ? '?' : hm(n.asleepAt)}{n.how.length > 0 && ` (${how(n.how)})`}, levé {n.upAt === null ? '?' : hm(n.upAt)}{n.mood && ` (${WOKE[n.mood]})`}{longest ? `, plus long bloc ${longest}` : ''}{n.wakings.length > 0 && `, ${n.awakeMs === null ? 'durée inconnue' : duration(n.awakeMs)} éveillé`}</p>
-      {n.wakings.length > 0 && <ul>{n.wakings.map((w) => <li key={w.start}>{wakingLine(w)}
+      <p><b>{nightName(n.date)}</b> : endormi{fem} {n.asleepAt === null ? '?' : hm(n.asleepAt)}{n.how.length > 0 && ` (${how(n.how)})`}, levé{fem} {n.upAt === null ? '?' : hm(n.upAt)}{n.mood && ` (${WOKE[n.mood]})`}{longest ? `, plus long bloc ${longest}` : ''}{n.wakings.length > 0 && `, ${n.awakeMs === null ? 'durée inconnue' : duration(n.awakeMs)} éveillé${fem}`}</p>
+      {n.wakings.length > 0 && <ul>{n.wakings.map((w) => <li key={w.start}>{wakingLine(w, words())}
         {data.me.role === 'coach' && w.ids.length > 0 && <button type="button" class="link" aria-label={`Poser une question sur le réveil de ${hm(w.start)}`} onClick={() => ask(w)}>Demander</button>}
         <Asked data={data} ids={w.ids} onRead={onRead} /></li>)}</ul>}
       {cue && <p>Prévu : « {cue.text} »{n.followed ? ` ${FOLLOWED[n.followed]}.` : ''}</p>}
@@ -326,7 +328,7 @@ function PlanEffects({ data, nights }: { data: Snapshot; nights: Night[] }) {
   const c = aroundPlan(plan, plans, nights)
   const together = plans.filter((p) => p.from === plan.from).length
   const rows: [string, Metric, (x: number) => string][] = [
-    ['Avec aide', METRICS.aided, num], ['Réveils', METRICS.wakings, num], ['Éveillé la nuit', METRICS.awake, duration], ['Plus long bloc', METRICS.longest, duration],
+    ['Avec aide', METRICS.aided, num], ['Réveils', METRICS.wakings, num], [`Éveillé${words().fem} la nuit`, METRICS.awake, duration], ['Plus long bloc', METRICS.longest, duration],
   ]
   const values = rows.map(([name, m, show]) => {
     const a = summarize(c.before, m), b = summarize(c.after, m)
@@ -346,12 +348,12 @@ function PlanEffects({ data, nights }: { data: Snapshot; nights: Night[] }) {
 }
 
 function Table({ nights }: { nights: Night[] }) {
-  const v = (x: number | null, show: (n: number) => string = num) => (x === null ? '?' : show(x))
+  const v = (x: number | null, show: (n: number) => string = num) => (x === null ? '?' : show(x)), { fem } = words()
   return (
     <details>
       <summary>Toutes les valeurs</summary>
       <div class="scroll"><table>
-        <thead><tr><th>Nuit</th><th>Endormi</th><th>Comment</th><th>Levé</th><th>Réveils</th><th>Avec aide</th><th>Seul</th><th>Éveillé</th><th>Plus long bloc</th><th>Siestes</th><th>Dernier éveil</th><th>Laits</th><th>Contexte</th></tr></thead>
+        <thead><tr><th>Nuit</th><th>Endormi{fem}</th><th>Comment</th><th>Levé{fem}</th><th>Réveils</th><th>Avec aide</th><th>Seul{fem}</th><th>Éveillé{fem}</th><th>Plus long bloc</th><th>Siestes</th><th>Dernier éveil</th><th>Laits</th><th>Contexte</th></tr></thead>
         <tbody>{[...nights].reverse().map((n) => <tr key={n.date}>
           <th>{shortDate(n.date)}</th><td>{v(n.asleepAt, hm)}</td><td>{how(n.how) || '?'}</td><td>{v(n.upAt, hm)}</td><td>{v(METRICS.wakings(n))}</td><td>{v(METRICS.aided(n))}</td><td>{v(METRICS.alone(n))}</td><td>{v(METRICS.awake(n), duration)}</td>
           <td>{n.usable ? longestText(n) : '?'}</td><td>{v(n.napMs, duration)}</td><td>{v(n.lastWindow, duration)}</td><td>{v(METRICS.nightMilks(n))}</td><td>{n.tags.map((t) => TAGS[t].toLowerCase()).join(', ')}</td>

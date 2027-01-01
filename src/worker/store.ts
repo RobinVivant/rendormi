@@ -1,5 +1,6 @@
 import type { Cue, DayStatus, Doc, Entry, Me, Need, Op, OpResult, Plan, PlanVersion, Reply, Snapshot, Voice } from '../shared/types.ts'
 import { merge, stampsOf, type Stamps } from '../shared/entry.ts'
+import { wordsFor } from '../shared/child.ts'
 import { applyChanges } from '../shared/project.ts'
 import { applyTap } from '../shared/tap.ts'
 import { cuePoint, donePoint, needPoint, newPoints, nightPoint, onWaking, planPoint, replyPoint, type Point } from '../shared/timeline.ts'
@@ -39,10 +40,13 @@ export async function whoIs(db: Database, token: string | undefined): Promise<Me
   return db.prepare('SELECT person, role FROM access WHERE token_hash = ?').bind(await sha256(token!)).first<Me>()
 }
 
-/** Every operation adds a row to `ops`, so its last row number tells whether anything changed. The name is in it for the day it changes. */
-const VERSION = "ifnull((SELECT MAX(rowid) FROM ops), 0) || '.' || person || '.' || role"
+/** Every operation adds a row to `ops`, so its last row number tells whether anything changed. The name and how the child is called are in it for the day they change. */
+const GIRL = "(SELECT v FROM about WHERE k = 'girl')"
+const VERSION = `ifnull((SELECT MAX(rowid) FROM ops), 0) || '.' || ifnull(${GIRL}, '') || '.' || person || '.' || role`
+/** Who is asking, and what they are told about the child. */
+type Asker = Me & { v: string; girl: string | null }
 const who = (db: Database, hash: string) =>
-  db.prepare(`SELECT person, role, ${VERSION} AS v FROM access WHERE token_hash = ?`).bind(hash)
+  db.prepare(`SELECT person, role, ${GIRL} AS girl, ${VERSION} AS v FROM access WHERE token_hash = ?`).bind(hash)
 
 /** Asked together with who is asking. The tables are only read for a known link whose screen is out of date. */
 function journal(db: Database, hash: string, known: string | null, now: number): Statement[] {
@@ -66,12 +70,12 @@ function journal(db: Database, hash: string, known: string | null, now: number):
 export type Versioned = Snapshot & { v: string }
 function toSnapshot(rows: Rows): Versioned {
   const [entries, days, plans, docs, log, replies, voices, cues, needs, me] = rows.map((r) => r.results) as
-    [Shown[], DayStatus[], (Omit<Plan, 'log' | 'replies' | 'done'> & { done_at: number | null; done_by: string })[], Doc[], (PlanVersion & { id: string })[], (Reply & { on: string })[], Voice[], Cue[], (Omit<Need, 'kinds'> & { kinds: string })[], (Me & { v: string })[]]
-  const { v, ...self } = me[0]!
+    [Shown[], DayStatus[], (Omit<Plan, 'log' | 'replies' | 'done'> & { done_at: number | null; done_by: string })[], Doc[], (PlanVersion & { id: string })[], (Reply & { on: string })[], Voice[], Cue[], (Omit<Need, 'kinds'> & { kinds: string })[], Asker[]]
+  const { v, girl, ...self } = me[0]!
   const versions = (id: string) => log.filter((x) => x.id === id).map(({ id: _, ...version }) => version)
   const answers = (id: string) => replies.filter((x) => x.on === id).map(({ on: _, ...reply }) => reply)
   return {
-    me: self, v, entries: entries.map(toEntry), days, docs, voices, cues,
+    me: self, v, girl: girl === '1' || undefined, entries: entries.map(toEntry), days, docs, voices, cues,
     plans: plans.map(({ done_at, done_by, ...p }) => ({
       ...p, asks: p.asks ? true : undefined, about: p.about ?? undefined, until: p.until ?? undefined,
       done: done_at === null ? undefined : { at: done_at, author: done_by }, log: versions(p.id), replies: answers(p.id),
@@ -155,7 +159,8 @@ function unsaid(db: Database, at: number, shown: unknown, text: string | null): 
 interface Decision { writes: Statement[]; message?: string; hint?: string; target?: string; /** New in the thread, so worth telling the others. */ news?: Point[] }
 
 /** Works out the writes of an operation from what was read. */
-function decide(db: Database, op: Op, me: Me, found: Rows): Decision {
+function decide(db: Database, op: Op, me: Asker, found: Rows): Decision {
+  const words = wordsFor(me.girl === '1')
   const row = found[1]?.results[0] as Row | undefined
   switch (op.type) {
     case 'tap': {
@@ -163,7 +168,7 @@ function decide(db: Database, op: Op, me: Me, found: Rows): Decision {
       const results = found[2]!.results as Row[]
       const rows = new Map(results.map((r) => [r.id, r]))
       const before = results.map(toEntry)
-      const { changes, message, target } = applyTap(before, op.action, op.at, op.id, me.person, op.as)
+      const { changes, message, target } = applyTap(before, op.action, op.at, op.id, me.person, op.as, words)
       const writes = changes.map((c) => {
         if (c.type === 'create') return insert(db, c.entry, op.at)
         const row = rows.get(c.entry.id)!
@@ -175,12 +180,12 @@ function decide(db: Database, op: Op, me: Me, found: Rows): Decision {
       writes.push(db.prepare('UPDATE turn SET n = CASE WHEN n = ? THEN n + 1 END').bind(turn))
       const after = applyChanges(before, changes, op.at)
       const cue = found[3]!.results[0] as { text: string } | undefined
-      return { writes, message, target, news: newPoints(before, after), hint: cue && wakingAt(after, op.at) ? `Cette nuit : ${cue.text}` : undefined }
+      return { writes, message, target, news: newPoints(before, after, words), hint: cue && wakingAt(after, op.at) ? `Cette nuit : ${cue.text}` : undefined }
     }
     case 'entry.put': {
       const entry = { ...op.entry, author: me.person, updatedAt: op.at } as Entry
       const others = ((found[2]?.results ?? []) as Row[]).filter((r) => r.id !== entry.id).map(toEntry)
-      const news = (now: Entry) => newPoints(row && row.deleted_at === null ? [...others, toEntry(row)] : others, [...others, now])
+      const news = (now: Entry) => newPoints(row && row.deleted_at === null ? [...others, toEntry(row)] : others, [...others, now], words)
       if (!row) return { writes: [insert(db, entry, op.at)], news: news(entry) }
       if (row.kind !== entry.kind) throw new Refused('Saisie déjà utilisée')
       if (row.deleted_at !== null && row.deleted_at > op.at) return { writes: [], message: 'Supprimé depuis' }
@@ -194,7 +199,7 @@ function decide(db: Database, op: Op, me: Me, found: Rows): Decision {
       if (!it || it.kind !== op.kind) throw new Refused('Saisie introuvable')
       if (it.deleted_at !== null) return { writes: [], message: 'Supprimé depuis' }
       const { entry, stamps } = merge(toEntry(it), op.set, op.at, JSON.parse(it.stamps))
-      return { writes: [update(db, it, entry, stamps, null)], news: newPoints([toEntry(it)], [entry]) }
+      return { writes: [update(db, it, entry, stamps, null)], news: newPoints([toEntry(it)], [entry], words) }
     }
     case 'entry.delete':
       // A press that joined someone else's note leaves that note in place.
@@ -207,7 +212,7 @@ function decide(db: Database, op: Op, me: Me, found: Rows): Decision {
       if (op.followed !== undefined) writes.push(db.prepare('UPDATE days SET followed = ?1, followed_at = ?2 WHERE date = ?3 AND followed_at <= ?2').bind(op.followed, op.at, op.date))
       const was = row as unknown as { night: string | null; night_at: number } | undefined
       const first = op.night && !was?.night && op.at >= (was?.night_at ?? 0)
-      return { writes, news: first ? [nightPoint(op.date, (found[2]!.results as Row[]).map(toEntry), op.night!, op.at)] : [] }
+      return { writes, news: first ? [nightPoint(op.date, (found[2]!.results as Row[]).map(toEntry), op.night!, op.at, words)] : [] }
     }
     case 'plan.put': {
       const { id, from, text, about } = op.plan
@@ -290,7 +295,7 @@ function decide(db: Database, op: Op, me: Me, found: Rows): Decision {
   }
 }
 
-function settle(db: Database, op: Asked, me: Me, may: May, found: Rows, now: number): { writes: Statement[]; result: OpResult; news?: Point[] } {
+function settle(db: Database, op: Asked, me: Asker, may: May, found: Rows, now: number): { writes: Statement[]; result: OpResult; news?: Point[] } {
   if ('refused' in op) return { writes: [], result: { id: op.id, ok: false, message: op.refused } }
   if (!may(me, op)) return { writes: [], result: { id: op.id, ok: false, message: 'Non autorisé' } }
   const seen = found[0]!.results[0] as { message: string | null } | undefined
@@ -317,7 +322,7 @@ export async function apply(db: Database, token: string | undefined, ops: Asked[
   const hash = await sha256(token!)
   const after = (i: number) => ops[i] ? reads(db, ops[i]) : back === 'journal' ? journal(db, hash, null, now) : []
   const [asker, ...first] = await db.batch([who(db, hash), ...after(0)])
-  const me = asker!.results[0] as (Me & { v: string }) | undefined
+  const me = asker!.results[0] as Asker | undefined
   if (!me) return null
   let found = first
   const results: OpResult[] = []

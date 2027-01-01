@@ -2,13 +2,13 @@ import type { ComponentChildren } from 'preact'
 import { HOME } from './place.ts'
 import { useState } from 'preact/hooks'
 import {
-  FOLLOWED, SETTLES, SPOKEN, TAGS, type Entry, type EntryInput, type NoteEntry, type SleepEntry, type Snapshot,
+  FOLLOWED, SPOKEN, TAGS, type Entry, type EntryInput, type NoteEntry, type SleepEntry, type Snapshot,
 } from '../shared/types.ts'
 import { addDays, dateOf, exists, hm, inNight, instant, longDate, nightOf } from '../shared/time.ts'
 import { cueOf, needed } from '../shared/cues.ts'
 import { buildNight } from '../shared/nights.ts'
 import { dailyText } from '../shared/summary.ts'
-import { send, write } from './store.ts'
+import { send, words, write } from './store.ts'
 import { EntrySheet, LineSheet, MilkField, MoodChips, NO_SUCH_TIME, WakingForm, carry, spill, wakingBottle, yesterday, type Editing } from './edit.tsx'
 import { Left, Right, Up } from './icons.tsx'
 import { bottleWith } from '../shared/milk.ts'
@@ -29,7 +29,7 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
   const [picked, pick] = useState<Line | null>(null)
   const [error, setError] = useState('')
   const [sent, setSent] = useState('')
-  const night = buildNight(date, data.entries, data.days)
+  const night = buildNight(date, data.entries, data.days), { fem, settles } = words()
   const cue = cueOf(data.cues, night.wakings)
   const naps = needed(data.needs, 'siestes'), meals = needed(data.needs, 'repas')
   const sleeps = data.entries.filter((e): e is SleepEntry => e.kind === 'sleep' && e.data.type === 'nuit' && nightOf(e.start) === date).sort((a, b) => a.start - b.start)
@@ -70,7 +70,7 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
 
   // To read and to send: what was said is there too, in words.
   const told = heard(data), full = told === data ? night : buildNight(date, told.entries, told.days)
-  const text = dailyText(full, location.origin + HOME.slice(0, -1), { cue, spare: !naps })
+  const text = dailyText(full, location.origin + HOME.slice(0, -1), { cue, spare: !naps, words: words() })
   const share = async () => {
     try {
       if (navigator.share) { await navigator.share({ text }); setSent('Partagé.') }
@@ -81,7 +81,7 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
   }
   const copy = () => navigator.clipboard.writeText(text).then(() => setSent('Copié, à coller dans WhatsApp.'), () => setSent('La copie a échoué : sélectionne le texte ci-dessus.'))
   const known = Boolean(sleep || night.wakings.length)
-  const day = journalLines([...full.naps, ...full.food, ...full.notes.filter((n) => n.id !== context?.id)])
+  const day = journalLines([...full.naps, ...full.food, ...full.notes.filter((n) => n.id !== context?.id)], words())
 
   return (
     <>
@@ -96,12 +96,12 @@ export function Review({ data, now, date, onDate, onRead }: { data: Snapshot; no
       <section>
         <h2>Coucher et lever</h2>
         <div class="fields">
-          <TimeField label="Endormi" value={night.asleepAt} onCommit={timed((start) => setSleep({ start }))} />
-          <TimeField label="Levé" value={night.upAt} onCommit={timed((end) => setSleep({ end }))} />
+          <TimeField label={`Endormi${fem}`} value={night.asleepAt} onCommit={timed((start) => setSleep({ start }))} />
+          <TimeField label={`Levé${fem}`} value={night.upAt} onCommit={timed((end) => setSleep({ end }))} />
         </div>
-        {sleep && <><h3>Endormi comment ?</h3><Chips label="Endormi comment" options={SETTLES} value={sleep.data.how ?? []} onChange={(how) => { if (milky && !how.includes('lait')) spill([sleep.id]); setSleep({}, how) }} />
+        {sleep && <><h3>Endormi{fem} comment ?</h3><Chips label={`Endormi${fem} comment`} options={settles} value={sleep.data.how ?? []} onChange={(how) => { if (milky && !how.includes('lait')) spill([sleep.id]); setSleep({}, how) }} />
           {milky && <MilkField key={sleep.id} milk={bottle} goes={sleep} />}</>}
-        {up && <><h3>Réveillé comment ?</h3><MoodChips label="Réveillé comment" value={up.data.mood ?? null} onChange={(mood) => put({ ...up, data: { ...up.data, mood: mood ?? undefined } }, up)} /></>}
+        {up && <><h3>Réveillé{fem} comment ?</h3><MoodChips label={`Réveillé${fem} comment`} value={up.data.mood ?? null} onChange={(mood) => put({ ...up, data: { ...up.data, mood: mood ?? undefined } }, up)} /></>}
       </section>
 
       <section>
