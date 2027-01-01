@@ -126,7 +126,9 @@ test('whoever presses or asks too fast is told to wait, and a huge demand is not
   const pressed = await Promise.all(Array.from({ length: 14 }, () => ask().then((r) => r.status)))
   expect([pressed.filter((s) => s === 200).length, pressed.filter((s) => s === 429).length]).toEqual([9, 5])
   // Asking again and again where an installation is at, or trying keys at our door.
-  const asked = await Promise.all(Array.from({ length: 320 }, (_, i) => fetch(`${counted.origin}${i % 2 ? '/registre' : `/suivi/${'x'.repeat(32)}`}`, { headers: from }).then((r) => r.status)))
+  const asked: number[] = []
+  // Forty at a time: a Mac keeps only 128 connections waiting, and drops the others before the site sees them.
+  while (asked.length < 320) asked.push(...await Promise.all(Array.from({ length: 40 }, (_, i) => fetch(`${counted.origin}${i % 2 ? '/registre' : `/suivi/${'x'.repeat(32)}`}`, { headers: from }).then((r) => r.status))))
   expect(asked.filter((s) => s === 429).length).toBeGreaterThanOrEqual(20)
 }, 30_000)
 
