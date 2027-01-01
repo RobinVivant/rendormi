@@ -176,7 +176,8 @@ ENGINES=https://… bun run test:modeles   # les vrais modèles, dans Chrome et 
 ## Limites du compte gratuit
 
 - 100 000 requêtes par jour, 5 Go de journaux et de documents. Le quota vaut pour tout le compte Cloudflare, donc aussi pour le nôtre et tout ce qu'il héberge.
-- Un journal ouvert demande des nouvelles toutes les 3 secondes. À 80 minutes d'écran par famille et par jour, cela permet environ 20 familles. C'est un calcul, pas une mesure.
+- Un journal ouvert demande des nouvelles toutes les 3 secondes. À 80 minutes d'écran par famille et par jour, cela fait 1 600 requêtes, donc environ 60 familles. La page de vente annonce ce nombre.
+- La base accorde 5 millions de lignes lues par jour. Une demande sans nouveauté en lit 27, un journal entier de six semaines environ 500 (mesuré sur le serveur local). Soixante familles en lisent donc autour de 4 millions, si chacune relit son journal entier 40 fois par jour. Au-delà de 60, c'est l'une ou l'autre limite qui arrête tout jusqu'à minuit, heure universelle.
 - L'adresse en `workers.dev` convient à un essai. Cloudflare conseille un nom de domaine pour un usage professionnel, et en changer oblige les familles à réinstaller l'app.
 
 ## Ce qui manque
