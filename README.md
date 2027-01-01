@@ -25,6 +25,7 @@ Pour travailler sur l'app sans Cloudflare, `bun run dev` la lance sur l'ordinate
 - Une famille d'exemple, inventée, permet de montrer l'app sans rien dévoiler.
 - La conseillère peut refaire un lien perdu, effacer une famille avec tout son journal, ouvrir l'app sur un autre appareil, et déconnecter d'un coup un téléphone perdu.
 - Une nouvelle version s'installe à la même adresse, sans perdre les journaux ni déconnecter personne. Si elle ne démarre pas, l'ancienne revient. L'app en annonce la nouveauté principale, et la page de mise à jour montre tout ce qui a changé depuis la version installée.
+- Le journal d'une famille s'exporte dans un fichier Excel lisible. La conseillère peut le corriger, puis l'importer.
 - Un parent ou la conseillère écrit depuis l'app : un problème, une idée ou un avis. Le message arrive sur la page d'administration, sans rien du journal.
 
 ## Comment c'est fait
@@ -82,6 +83,16 @@ Dans l'app, « Mes appareils » liste ceux où le cabinet est ouvert (`src/app/d
 Quand le navigateur connaît déjà une app, ou que sa licence a déjà servi (`POST /licence`), l'accueil dit « Votre app est déjà installée » et l'ouvre, au lieu de proposer une installation.
 
 Un navigateur ne garde qu'une identité par famille. Quand la conseillère y essaie le lien d'un parent, un bandeau lui rend sa vue, et sa liste de familles l'ouvre toujours à son nom.
+
+## Le journal dans Excel
+
+Les réglages d'une famille proposent « Exporter » aux parents et à la conseillère, et « Importer un fichier » à elle seule. Le fichier se fait et se lit sur l'appareil : il ne passe jamais par `rendormi.com`.
+
+- `src/shared/xlsx.ts` écrit et relit le format `.xlsx`. `src/shared/book.ts` range le journal en feuilles, puis compare un fichier au journal.
+- `GET /api/export` donne tout le journal. Les écrans, eux, s'arrêtent à 200 jours.
+- `POST /api/import` refuse les parents. Il ajoute et corrige, n'efface rien et n'envoie aucune notification.
+- La colonne « Référence » relie une ligne à sa saisie. Sans elle, l'app cherche une saisie du même genre à la même minute.
+- Les photos, les PDF et les enregistrements n'y sont pas, seulement leur liste.
 
 ## Administration
 
@@ -203,7 +214,7 @@ Avant une première vraie famille :
 
 - l'information des parents et le recueil de leur accord ;
 - l'effacement définitif d'un texte isolé, aujourd'hui seulement masqué ;
-- l'export et la sauvegarde d'un journal.
+- la sauvegarde automatique d'un journal : l'export Excel se fait à la main, famille par famille.
 
 Avant une première vente :
 

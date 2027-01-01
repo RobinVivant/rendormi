@@ -22,6 +22,7 @@ import { Review } from './review.tsx'
 import { Grown, Tile, usePlace, type Place } from './tiles.tsx'
 import { keepUpdated, onDay, renew, show } from './update.ts'
 import { Transcription, VoiceSheet, Voices, VoicesFace } from './voice.tsx'
+import { Excel } from './excel.tsx'
 import { Letter } from './letter.tsx'
 import { Visit } from './visit.tsx'
 import { loose } from '../shared/voices.ts'
@@ -223,6 +224,7 @@ function Settings({ person, parent, waiting }: { person: string; parent: boolean
         </ol>
         <p class="hint">Le code raccourci sait seulement poser un repère : il ne permet pas de lire le journal. Sans réseau, le raccourci échoue ; l’écran de nuit de l’app, lui, garde la saisie.</p>
       </section>}
+      <Excel parent={parent} />
       <Letter to={api('letter')} parent={parent} title="h2" />
       <section>
         <h2>Cet appareil</h2>

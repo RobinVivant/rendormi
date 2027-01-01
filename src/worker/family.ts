@@ -7,8 +7,8 @@ import { COOKIE, YEAR, body, cookieOf, error, json, say, secret, setCookie } fro
 import { publicKey, readDevice, send, tell, type PushEnv } from './push.ts'
 import { database, files, migrate, type Here } from './storage.ts'
 import { passOn, type LetterEnv } from './letter.ts'
-import { apply, dropDevice, keepDevice, sha256, snapshot, whoIs, type Asked } from './store.ts'
-import { isInvalid, parseId, parseName, parseOp, parseTap } from './validate.ts'
+import { apply, dropDevice, keepDevice, sha256, snapshot, wholeJournal, whoIs, type Asked } from './store.ts'
+import { isInvalid, parseId, parseName, parseOp, parsePerson, parseTap } from './validate.ts'
 
 interface Env extends PushEnv, LetterEnv { FILES: Files }
 /** Work that goes on once the answer has left. */
@@ -22,8 +22,11 @@ const cookieToken = (r: Request) => cookieOf(r, COOKIE)
 /** The consultant writes plans, answers in them, chooses their words for the night, says what she needs, and changes the documents and the spoken notes she added. */
 const allowed = (me: Me, op: Op) => me.role === 'parent' || (me.role === 'coach' && /^(plan|reply|doc|voice|cue|needs)\./.test(op.type))
 
+/** What a file can bring back, by her alone: it adds and corrects, and takes nothing away. */
+const carried = (me: Me, op: Op) => me.role === 'coach' && /^(entry\.(put|patch)|day\.put|plan\.(put|mark)|reply\.put)$/.test(op.type)
+
 /** Bad input is refused on its own, so the rest of the queue still goes through. */
-function orRefused(id: string, read: () => Op): Asked {
+function orRefused(id: string, read: () => Asked): Asked {
   try { return read() } catch (e) {
     if (!isInvalid(e)) throw e
     return { id, refused: `Saisie refusée (${e.message})` }
@@ -83,6 +86,23 @@ async function api(r: Request, env: Env, ctx: Context): Promise<Response> {
     if (gone.length) ctx.waitUntil(forget(env, gone))
     ctx.waitUntil(tell(env, done.news, done.me.person, origin, now))
     return json({ results: done.results, state: { ...done.state, child: env.CHILD } })
+  }
+  if (route === 'GET /api/export') {
+    const all = await wholeJournal(env.DB, cookieToken(r))
+    return all ? json({ ...all, child: env.CHILD }) : error(401, 'session')
+  }
+  if (route === 'POST /api/import') {
+    const me = await whoIs(env.DB, cookieToken(r))
+    if (me?.role !== 'coach') return me && me.role !== 'tap' ? error(403, 'conseillère') : error(401, 'session')
+    const list = (await body(r))?.ops
+    if (!Array.isArray(list) || list.length > MAX_OPS) return error(400, 'ops')
+    const ops = list.map((raw) => orRefused(String((raw as { id?: unknown } | null)?.id ?? ''), () => {
+      const op = parseOp(raw)
+      return { ...op, at: Math.min(op.at, now), by: parsePerson((raw as { by?: unknown }).by) }
+    }))
+    // Nobody is told: a file brings back what happened before, sometimes months of it.
+    const done = await apply(env.DB, cookieToken(r), ops, carried, now, 'results')
+    return done ? json({ results: done.results }) : error(401, 'session')
   }
   const file = pathname.match(/^\/api\/files\/([\w-]{16,64})$/)?.[1]
   if (file && r.method === 'GET') return await readFile(env, cookieToken(r), file, r.headers.get('range')) ?? error(404, 'introuvable')

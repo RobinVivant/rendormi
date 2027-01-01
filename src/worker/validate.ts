@@ -26,6 +26,9 @@ export const parseId = (x: unknown): string => id(x)
 /** One line, whatever the file was called. */
 export const parseName = (x: unknown): string => text(x, 400).replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, 120) || fail('name')
 
+/** Who had noted something, in a file that comes back. */
+export const parsePerson = (x: unknown): string | undefined => optional(x, (p) => text(p, 40).replace(/[\p{Cc}\s]+/gu, ' ').trim() || fail('person'))
+
 const TAPS: Record<TapAction, 1> = { toggle: 1, down: 1, awake: 1, asleep: 1, milk: 1, up: 1 }
 const COVERAGE = { complete: 1, partial: 1 } as const
 const PLACE = { maison: 1, creche: 1 } as const
