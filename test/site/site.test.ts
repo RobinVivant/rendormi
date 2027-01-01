@@ -3,22 +3,30 @@ import { version } from '../../package.json'
 import { startSite } from '../server.ts'
 import { standIn } from './stand-in.ts'
 
-const world = standIn(), { cf, pp } = world
-let site: Awaited<ReturnType<typeof startSite>>, closed: typeof site
+/** As in `src/site/book.ts`, which only Cloudflare's own server can load. */
+const LIMITS = { account: 10 }
+
+const world = standIn(), { cf } = world
+let site: Awaited<ReturnType<typeof startSite>>, closed: typeof site, counted: typeof site
 beforeAll(async () => {
-  [site, closed] = await Promise.all([
-    startSite(world.at, { SALE: 'essai', PAYPAL_ID: 'marchand', PAYPAL_SECRET: 'secret', OAUTH_ID: 'nous', OAUTH_SECRET: 'chut', OAUTH_SCOPES: 'workers-scripts.write', BOOK: 'cahier', TRIAL: '1' }),
-    // Said to be open, but with nobody to name as the seller.
-    startSite(world.at, { SALE: 'ouverte', PAYPAL_ID: 'marchand', PAYPAL_SECRET: 'secret' }),
+  [site, closed, counted] = await Promise.all([
+    startSite(world.at, { OPEN: 'oui', OAUTH_ID: 'nous', OAUTH_SECRET: 'chut', OAUTH_SCOPES: 'workers-scripts.write', BOOK: 'cahier', TRIAL: '1' }),
+    // Registered with Cloudflare, which still refuses every account but ours.
+    startSite(world.at, { OAUTH_ID: 'nous' }),
+    startSite(world.at, { OPEN: 'oui', OAUTH_ID: 'nous', BOOK: 'cahier', COUNTED: '1' }),
   ])
 }, 60_000)
-afterAll(async () => { await Promise.all([site.stop(), closed.stop()]); await world.stop() })
+afterAll(async () => { await Promise.all([site.stop(), closed.stop(), counted.stop()]); await world.stop() })
 
 const send = (path: string, body: object, headers: Record<string, string> = {}, at = site) => fetch(at.origin + path, { method: 'POST', headers, body: JSON.stringify(body) })
 const go = (path: string, cookie = '') => fetch(path.startsWith('http') ? path : site.origin + path, { headers: { cookie }, redirect: 'manual' })
 const cookieIn = (r: Response) => r.headers.get('set-cookie')!.split(';')[0]!
 const book = async (body?: object) => (await fetch(`${site.origin}/registre`, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer cahier' }, body: body && JSON.stringify(body) })).json()
-type Desk = { licences: { number: string }[] }
+type Practice = { id: string; name: string; email: string | null; origin: string; version: string; first: number; last: number; blocked: number | null }
+type Desk = { practices: Practice[]; month: { started: number; installed: number; updated: number; stopped: { code: string; n: number }[] }; full: boolean; letters: ({ id: string; done: number | null } & Record<string, unknown>)[] }
+const desk = () => book() as Promise<Desk>
+/** The practice of this name, as the desk shows it. */
+const known = async (name: string) => (await desk()).practices.find((p) => p.name === name)
 type End = { link?: string; keep?: string; until?: number; updated?: boolean; trial?: boolean; stopped?: { message: string; code: string } }
 async function end(job: string): Promise<End> {
   for (let i = 0; i < 200; i++) {
@@ -28,12 +36,6 @@ async function end(job: string): Promise<End> {
   }
   throw new Error('never ended')
 }
-/** Presses « Acheter », and says where PayPal is and what her browser keeps. */
-async function buy() {
-  const r = await send('/achat', {}), { go: page } = await r.json() as { go: string }
-  return { order: new URL(page).searchParams.get('token')!, cookie: cookieIn(r), licence: cookieIn(r).slice('achat='.length) }
-}
-async function bought() { const b = await buy(); expect((await go(pp.approve(b.order), b.cookie)).headers.get('location')).toBe(`/#licence=${b.licence}`); return b }
 /** Goes to Cloudflare, presses « Authorize » for this account, and comes back. */
 async function authorize(body: object, account: string | string[] = 'mine', token = 'jeton', cookie?: string) {
   const r = await send('/commence', { how: 'compte', email: 'camille@exemple.fr', ...body })
@@ -49,191 +51,133 @@ const installs = async (body: object, account?: string, token?: string) => { con
 
 test('the app it carries is not for the taking, and another site cannot press its buttons', async () => {
   for (const path of ['/paquet/app.bin', '/paquet/liste.json', '/paquet', '/registre']) expect((await go(path)).status).toBe(404)
-  for (const path of ['/commence', '/achat', '/garde', '/registre']) expect((await send(path, {}, { origin: 'https://evil.example' })).status).toBe(403)
+  for (const path of ['/commence', '/garde', '/registre']) expect((await send(path, {}, { origin: 'https://evil.example' })).status).toBe(403)
   expect((await fetch(`${site.origin}/registre`, { headers: { authorization: 'Bearer autre' } })).status).toBe(404)
   const page = await go('/')
   expect([page.status, page.headers.get('content-security-policy')?.includes("default-src 'none'"), await (await go('/version')).text()]).toEqual([200, true, version])
   expect(((await Promise.all(['/confidentialite', '/mentions', '/licences.txt', '/icon-512.png'].map((p) => go(p)))).map((r) => r.status))).toEqual([200, 200, 200, 200])
 })
 
-test('sales said to be open, without a seller to name, stay closed', async () => {
-  expect(await (await fetch(`${closed.origin}/possible`)).json()).toEqual({ account: false, sale: 'fermée', trial: false, price: 149, seller: null, contact: 'contact@rendormi.com' })
-  const before = pp.calls.length
-  expect((await send('/achat', {}, {}, closed)).status).toBe(503)
-  expect((await send('/commence', { how: 'essai', practice: 'Camille', agreed: true }, {}, closed)).status).toBe(503)
-  expect(pp.calls.length).toBe(before)
+test('nothing is left of the shop', async () => {
+  for (const path of ['/achat', '/licence']) expect((await send(path, {})).status).toBe(404)
+  expect((await go('/achat/retour?token=COMMANDE0AAAAA')).status).toBe(404)
+  // The gift is a plain link: nothing of PayPal's is loaded, and the page's own policy would refuse it.
+  const page = await go('/'), html = await page.text()
+  expect(html.match(/(?<=")[^"<>]*paypal[^"<>]*(?=")/gi)).toEqual(['https://www.paypal.com/donate/?hosted_button_id=N2Q6T56MFVV38'])
+  expect(page.headers.get('content-security-policy')).not.toContain('paypal')
 })
 
-test('she pays once, the licence is hers, and coming back again takes nothing more', async () => {
-  const b = await buy()
-  // Left without paying, or before approving.
-  expect((await go(`/achat/retour?token=${b.order}`, b.cookie)).headers.get('location')).toBe('/?paiement=annule')
-  const back = pp.approve(b.order)
-  // Someone else's browser, or a made-up order.
-  expect((await go(back)).headers.get('location')).toBe('/?paiement=perdu')
-  expect((await go(back, `achat=RDM-${'AAAAA-'.repeat(4)}AAAAA`)).headers.get('location')).toBe('/?paiement=perdu')
-  expect(pp.orders.get(b.order)!.captures).toEqual([])
-  expect((await go(back, b.cookie)).headers.get('location')).toBe(`/#licence=${b.licence}`)
-  expect((await go(back, b.cookie)).headers.get('location')).toBe(`/#licence=${b.licence}`)
-  const { captures, amount } = pp.orders.get(b.order)!
-  expect([captures.length, amount]).toEqual([1, { currency_code: 'EUR', value: '149.00' }])
+test('until Cloudflare lets everyone in, nobody is sent there but to update', async () => {
+  const ask = (body: object) => send('/commence', { how: 'compte', practice: 'Camille', email: 'camille@exemple.fr', ...body }, {}, closed)
+  expect(await (await fetch(`${closed.origin}/possible`)).json()).toEqual({ account: true, open: false, trial: false, contact: 'contact@rendormi.com' })
+  expect([(await ask({})).status, (await ask({ how: 'essai', agreed: true })).status, (await ask({ update: true })).status]).toEqual([503, 503, 200])
 })
 
-test('a card refused sends her back to choose another, and PayPal silent takes nothing for granted', async () => {
-  const b = await buy(), back = pp.approve(b.order)
-  pp.state.declined = true
-  expect((await go(back, b.cookie)).headers.get('location')).toBe(`https://www.sandbox.paypal.com/checkoutnow?token=${b.order}`)
-  pp.state.down = true
-  expect((await go(back, b.cookie)).headers.get('location')).toBe(`/?paiement=inconnu&achat=${b.order}`)
-  expect((await send('/achat', {})).status).toBe(503)
-  pp.state.down = false
-  // Two tabs at once: what happened is not known yet, and « nothing was taken » would be a lie.
-  pp.state.busy = true
-  expect((await go(back, b.cookie)).headers.get('location')).toBe(`/?paiement=inconnu&achat=${b.order}`)
-  expect((await go(back, b.cookie)).headers.get('location')).toBe(`/#licence=${b.licence}`)
-})
-
-test('money only promised opens nothing until it arrives', async () => {
-  const b = await buy()
-  pp.state.pending = true
-  expect((await go(pp.approve(b.order), b.cookie)).headers.get('location')).toBe(`/?paiement=attente#licence=${b.licence}`)
-  pp.state.pending = false
-  expect((await authorize({ practice: 'Camille', licence: b.licence })).refused).toContain('pas encore reçu')
-  pp.orders.get(b.order)!.captures[0]!.status = 'COMPLETED'
-  cf.open('ines', 'jeton-i')
-  expect((await installs({ practice: 'Inès', licence: b.licence }, 'ines', 'jeton-i')).link).toBeDefined()
-})
-
-test('one licence, one account: installed, updated without being asked, and refused elsewhere', async () => {
-  const { licence, order } = await bought()
-  expect((await authorize({ practice: 'Camille' })).refused).toContain('Il faut une licence')
-  expect((await authorize({ practice: 'Camille', licence: `RDM-${'ZZZZZ-'.repeat(4)}ZZZZZ` })).refused).toContain('n’existe pas')
-  expect((await authorize({ practice: 'Camille', licence: 'bonjour' })).refused).toContain('n’existe pas')
-  // Read over the phone, typed in small letters.
-  cf.open('camille', 'jeton-c'); cf.open('voisine', 'jeton-v')
-  const first = await installs({ practice: 'Camille', licence: licence.toLowerCase().replaceAll('-', ' ') }, 'camille', 'jeton-c')
-  expect(first.link).toMatch(/^https:\/\/rendormi\.camille[\w-]*\.workers\.dev\/#c=[\w-]{43}$/)
-  expect(cf.revoked.at(-1)).toBe('jeton-c')
-  expect((await installs({ practice: 'Voisine', licence }, 'voisine', 'jeton-v')).stopped?.code).toBe('licence-elsewhere')
-  expect(cf.accounts.get('voisine')!.scripts.size).toBe(0)
-  expect(cf.revoked.at(-1)).toBe('jeton-v')
-  const later = await installs({ update: true }, 'camille', 'jeton-c')
+test('free for all: installed, updated, and told at the desk', async () => {
+  const before = (await desk()).month
+  expect([(await authorize({ email: '' })).refused, (await authorize({ practice: 'Zoé', email: 'zoe' })).refused, (await authorize({ practice: ' ' })).refused]).toEqual([expect.stringContaining('adresse e-mail'), expect.stringContaining('adresse e-mail'), expect.stringContaining('votre nom')])
+  cf.open('zoe', 'jeton-z')
+  const first = await installs({ practice: 'Zoé', email: 'zoe@exemple.fr' }, 'zoe', 'jeton-z')
+  expect(first.link).toMatch(/^https:\/\/rendormi\.zoe[\w-]*\.workers\.dev\/#c=[\w-]{43}$/)
+  expect(cf.revoked.at(-1)).toBe('jeton-z')
+  const line = (await known('Zoé'))!
+  expect(line).toEqual({ id: expect.stringMatching(/^[0-9a-f]{64}$/), name: 'Zoé', email: 'zoe@exemple.fr', origin: new URL(first.link!).origin, version, first: expect.any(Number), last: line.first, blocked: null })
+  // An update says neither her name nor her e-mail: both stay.
+  const later = await installs({ update: true, email: undefined }, 'zoe', 'jeton-z')
   expect([later.updated, later.trial]).toEqual([true, false])
-  expect((await installs({ update: true }, 'voisine', 'jeton-v')).stopped?.code).toBe('licence-none')
-  // A gesture is not a refund. A refund ends the updates, and the app stays hers.
-  pp.orders.get(order)!.captures[0]!.status = 'PARTIALLY_REFUNDED'
-  expect((await installs({ update: true }, 'camille', 'jeton-c')).updated).toBe(true)
-  pp.state.down = true
-  expect((await installs({ update: true }, 'camille', 'jeton-c')).updated).toBe(true)
-  pp.state.down = false
-  pp.orders.get(order)!.captures[0]!.status = 'REFUNDED'
-  expect((await installs({ update: true }, 'camille', 'jeton-c')).stopped?.code).toBe('licence-ended')
-  expect(cf.accounts.get('camille')!.scripts.size).toBe(1)
+  expect(await known('Zoé')).toEqual({ ...line, last: expect.any(Number) })
+  // One that stops on the way is counted with its code, and is no practice.
+  cf.open('panne', 'jeton-p')
+  cf.state.errors = [{ on: '/workers/scripts/', status: 500, code: 10013 }]
+  const { stopped } = await installs({ practice: 'Panne' }, 'panne', 'jeton-p')
+  cf.state.errors = []
+  expect(await known('Panne')).toBeUndefined()
+  const { month } = await desk()
+  expect([month.started - before.started, month.installed - before.installed, month.updated - before.updated]).toEqual([3, 1, 1])
+  expect(month.stopped).toContainEqual({ code: stopped!.code, n: 1 })
+}, 20_000)
+
+test('blocked, an account installs, updates and writes nothing more, and its line stays until it is let go', async () => {
+  cf.open('abus', 'jeton-b')
+  await installs({ practice: 'Abus' }, 'abus', 'jeton-b')
+  const { id } = (await known('Abus'))!, to = (what: string, as = 'cahier') => send('/registre', { practice: id, to: what }, { authorization: `Bearer ${as}` }).then((r) => r.status)
+  expect([await to('block', 'autre'), await to('ailleurs'), await to('block')]).toEqual([404, 400, 200])
+  const key = cf.accounts.get('abus')!.scripts.get('rendormi')!.metadata.bindings.find((b) => b.name === 'LETTER_KEY')!.text!
+  expect((await send('/message', { id: crypto.randomUUID(), kind: 'avis', text: 'Bonjour', by: 'coach', version }, { authorization: `Bearer ${key}` })).status).toBe(404)
+  expect((await installs({ update: true }, 'abus', 'jeton-b')).stopped?.code).toBe('limite-blocked')
+  expect(cf.revoked.at(-1)).toBe('jeton-b')
+  expect([await to('forget'), (await known('Abus'))!.blocked]).toEqual([404, expect.any(Number)])
+  expect(await to('free')).toBe(200)
+  expect((await installs({ update: true }, 'abus', 'jeton-b')).updated).toBe(true)
+  expect([await to('forget'), await known('Abus'), await to('forget')]).toEqual([200, undefined, 404])
+}, 20_000)
+
+test('one account cannot be installed on without end', async () => {
+  cf.open('boucle', 'jeton-l')
+  const codes: (string | undefined)[] = []
+  for (let i = 0; i <= LIMITS.account; i++) codes.push((await installs({ practice: 'Boucle' }, 'boucle', 'jeton-l')).stopped?.code)
+  expect(codes).toEqual([...Array<undefined>(LIMITS.account), 'limite-account'])
+}, 40_000)
+
+test('whoever presses or asks too fast is told to wait, and a huge demand is not read', async () => {
+  const from = { 'cf-connecting-ip': '203.0.113.7' }, ask = (body: object = {}) => send('/commence', { how: 'compte', practice: 'Robot', email: 'robot@exemple.fr', ...body }, from, counted)
+  const big = await send('/commence', { how: 'compte', practice: 'Robot', email: 'robot@exemple.fr', filler: 'x'.repeat(20_000) }, from, counted)
+  expect(big.status).toBe(400)
+  const pressed = await Promise.all(Array.from({ length: 14 }, () => ask().then((r) => r.status)))
+  expect([pressed.filter((s) => s === 200).length, pressed.filter((s) => s === 429).length]).toEqual([9, 5])
+  // Asking again and again where an installation is at, or trying keys at our door.
+  const asked: number[] = []
+  // Forty at a time: a Mac keeps only 128 connections waiting, and drops the others before the site sees them.
+  while (asked.length < 320) asked.push(...await Promise.all(Array.from({ length: 40 }, (_, i) => fetch(`${counted.origin}${i % 2 ? '/registre' : `/suivi/${'x'.repeat(32)}`}`, { headers: from }).then((r) => r.status))))
+  expect(asked.filter((s) => s === 429).length).toBeGreaterThanOrEqual(20)
 }, 30_000)
 
-test('the first page is told whether a licence already has its app, and nothing about one that no longer opens', async () => {
-  const told = async (licence: string) => (await send('/licence', { licence })).json()
-  const { licence } = await book({ note: 'Pilote' }) as { licence: string }, { number } = (await book() as Desk).licences[0]!
-  expect([await told('RDM-ABC'), await told('RDM-00000-00000-00000-00000-00000'), await told(licence)]).toEqual([{}, {}, { installed: false }])
-  // Tied to an account, but nothing was put there: it is not installed.
-  cf.open('demenage', 'jeton-d')
-  cf.state.errors = [{ on: '/workers/scripts/', status: 500, code: 10013 }]
-  expect((await installs({ practice: 'Camille', licence }, 'demenage', 'jeton-d')).link).toBeUndefined()
-  expect(await told(licence)).toEqual({})
-  cf.state.errors = []
-  await installs({ practice: 'Camille', licence }, 'demenage', 'jeton-d')
-  const there = await told(licence)
-  expect(there).toEqual({ installed: true, name: 'Camille', origin: expect.stringMatching(/^https:\/\/rendormi\.[a-z0-9-]+\.workers\.dev$/), version, old: false })
-  await book({ number, forget: true })
-  expect(await told(licence)).toEqual({})
-  await installs({ update: true }, 'demenage', 'jeton-d')
-  expect(await told(licence)).toMatchObject({ installed: true })
-  await book({ number, end: true })
-  expect(await told(licence)).toEqual({})
-})
-
 test('a way back that is not hers, or used twice, installs nothing', async () => {
-  const { licence } = await book({ note: 'Pilote' }) as { licence: string }
-  expect((await authorize({ practice: 'Camille', licence }, 'mine', 'jeton', 'voyage=autre')).where).toBe('/?refus=1')
+  expect((await authorize({ practice: 'Camille' }, 'mine', 'jeton', 'voyage=autre')).where).toBe('/?refus=1')
   expect((await go('/retour?error=access_denied')).headers.get('location')).toBe('/?refus=1')
   expect(cf.accounts.get('mine')!.scripts.size).toBe(0)
-  const { where, back, voyage } = await authorize({ practice: 'Camille', licence })
+  const { where, back, voyage } = await authorize({ practice: 'Camille' })
   expect((await go(back!, voyage!)).headers.get('location')).toBe('/?refus=1')
   expect((await end(where!.slice(2))).link).toBeDefined()
   expect((await go(`/suivi/${'x'.repeat(32)}`).then((r) => r.json()) as End).stopped).toBeDefined()
 }, 20_000)
 
-test('given back before it served, a licence opens nothing', async () => {
-  const { licence, order } = await bought()
-  pp.orders.get(order)!.captures[0]!.status = 'REFUNDED'
-  expect((await authorize({ practice: 'Camille', licence })).refused).toContain('n’est plus valable')
-})
-
-test('a sale too old for PayPal to remember is still a sale', async () => {
-  const { licence, order } = await bought()
-  cf.open('ancienne', 'jeton-a')
-  expect((await installs({ practice: 'Camille', licence }, 'ancienne', 'jeton-a')).link).toBeDefined()
-  pp.forget(order)
-  expect((await installs({ update: true }, 'ancienne', 'jeton-a')).updated).toBe(true)
-})
-
-test('stopped by us, a licence neither installs nor updates', async () => {
-  const { licence } = await book({ note: 'Essai' }) as { licence: string }, { number } = (await book() as Desk).licences[0]!
-  expect(number).toMatch(/^OFFERTE-[0-9A-F]{4} Essai$/)
-  expect(await book({ number, end: true })).toEqual({})
-  expect((await authorize({ practice: 'Camille', licence })).refused).toContain('n’est plus valable')
-  expect(await book({ number, end: true })).toEqual({ message: 'aucune licence à ce numéro' })
-})
-
-test('a lost licence is replaced, and the lost one never opens again', async () => {
-  const { licence, order } = await bought(), number = pp.orders.get(order)!.invoice_id
-  expect((await book() as Desk).licences.map((l) => l.number)).toContain(number)
-  cf.open('zoe', 'jeton-z')
-  const { licence: other } = await book({ number }) as { licence: string }
-  expect((await authorize({ practice: 'Camille', licence })).refused).toContain('n’existe pas')
-  expect((await installs({ practice: 'Camille', licence: other }, 'zoe', 'jeton-z')).link).toBeDefined()
-  expect(await book({ number: 'RDM-0000-00000000' })).toEqual({ message: 'aucune licence à ce numéro' })
-})
-
-test('the trial asks for her agreement first, and only a licence keeps it', async () => {
+test('the trial asks for her agreement first, and is hers once she keeps it', async () => {
   const calls = cf.calls.length
   expect((await send('/commence', { how: 'essai', practice: 'Camille' })).status).toBe(400)
   expect((await send('/commence', { how: 'essai', agreed: true })).status).toBe(400)
   expect(cf.calls.length).toBe(calls)
-  const { job } = await (await send('/commence', { how: 'essai', practice: 'Camille', agreed: true })).json() as { job: string }
+  const { job } = await (await send('/commence', { how: 'essai', practice: 'Essai d’un soir', agreed: true })).json() as { job: string }
   const s = await end(job)
   expect(s.link).toMatch(/^https:\/\/rendormi\.pret-du-jour\.workers\.dev\/#c=[\w-]{43}$/)
   // Where to claim it is not told before.
   expect([s.trial, s.keep, s.until! > Date.now()]).toEqual([true, undefined, true])
-  const keep = async (licence: string) => (await send('/garde', { job, licence })).json() as Promise<{ keep?: string; message?: string }>
-  expect((await keep('')).message).toContain('Il faut une licence')
-  expect((await keep(`RDM-${'ZZZZZ-'.repeat(4)}ZZZZZ`)).message).toContain('n’existe pas')
-  const { licence } = await bought()
-  expect((await keep(licence)).keep).toStartWith('https://dash.cloudflare.com/')
-  expect((await end(job)).keep).toStartWith('https://dash.cloudflare.com/')
-  // Tied to that account now.
-  expect((await installs({ practice: 'Voisine', licence }, 'voisine', 'jeton-v')).stopped?.code).toBe('licence-elsewhere')
+  expect(await known('Essai d’un soir')).toBeUndefined()
+  const keep = async (job: string) => (await send('/garde', { job })).json() as Promise<{ keep?: string; message?: string }>
+  expect((await keep('x'.repeat(32))).message).toContain('terminé')
+  const { keep: there } = await keep(job)
+  expect(there).toStartWith('https://dash.cloudflare.com/')
+  // Pressed twice: the same, and one line at the desk.
+  expect([(await keep(job)).keep, (await end(job)).keep]).toEqual([there, there])
+  expect((await desk()).practices.filter((p) => p.name === 'Essai d’un soir').length).toBe(1)
 }, 30_000)
 
 test('two accounts authorized at once: nothing is guessed, and the authorization is given back', async () => {
-  const { licence } = await book({ note: 'Pilote' }) as { licence: string }
-  const { where } = await authorize({ practice: 'Camille', licence }, ['mine', 'camille'])
+  const { where } = await authorize({ practice: 'Camille' }, ['mine', 'camille'])
   expect((await end(where!.slice(2))).stopped?.code).toBe('comptes-2')
   expect(cf.revoked.at(-1)).toBe('jeton')
 })
 
 test('what is written from an app reaches the desk, with the practice it comes from and nothing more', async () => {
-  const { licence } = await book({ note: 'Pilote' }) as { licence: string }, number = (await book() as Desk).licences[0]!.number
   cf.open('soucis', 'jeton-s')
   const keyNow = () => cf.accounts.get('soucis')!.scripts.get('rendormi')!.metadata.bindings.find((b) => b.name === 'LETTER_KEY')!.text!
-  await installs({ practice: 'Camille', licence }, 'soucis', 'jeton-s')
+  await installs({ practice: 'Cabinet des soucis' }, 'soucis', 'jeton-s')
   const key = keyNow(), id = crypto.randomUUID(), told = { id, kind: 'idee', text: ' Rien ne bouge.\nDeux fois. ', email: 'papa@exemple.fr', by: 'parent', version, device: 'iPhone, écran d’accueil', agent: 'Mozilla/5.0', trail: 'nuits', child: 'Léa' }
   const tell = async (more: object = {}, as = key) => (await send('/message', { ...told, ...more }, { authorization: `Bearer ${as}` })).status
-  type Letters = { letters: ({ id: string; done: number | null } & Record<string, unknown>)[] }
-  const letters = async () => (await book() as unknown as Letters).letters
+  const letters = async () => (await desk()).letters
   expect([await tell(), await tell()]).toEqual([200, 200])
   // Sent twice because the answer was lost: still one. What was not expected, here a name, is not kept.
-  expect(await letters()).toEqual([{ id, at: expect.any(Number), kind: 'idee', by: 'parent', text: 'Rien ne bouge.\nDeux fois.', email: 'papa@exemple.fr', version, device: 'iPhone, écran d’accueil', agent: 'Mozilla/5.0', trail: 'nuits', done: null, number, name: 'Camille', hers: 'camille@exemple.fr' }])
+  expect(await letters()).toEqual([{ id, at: expect.any(Number), kind: 'idee', by: 'parent', text: 'Rien ne bouge.\nDeux fois.', email: 'papa@exemple.fr', version, device: 'iPhone, écran d’accueil', agent: 'Mozilla/5.0', trail: 'nuits', done: null, name: 'Cabinet des soucis', hers: 'camille@exemple.fr' }])
   expect(JSON.stringify(await book())).not.toContain(key)
   for (const wrong of [{ text: ' ' }, { text: 'x'.repeat(2001) }, { email: 'papa' }, { by: 'admin' }, { kind: 'autre' }, { kind: 'toString' }, { kind: undefined }, { id: '1' }]) expect(await tell({ id: crypto.randomUUID(), ...wrong })).toBe(400)
   expect([await tell({}, 'x'.repeat(32)), await tell({}, 'x'), (await send('/message', told)).status]).toEqual([404, 404, 404])
@@ -249,6 +193,6 @@ test('what is written from an app reaches the desk, with the practice it comes f
   const many = await Promise.all(Array.from({ length: 45 }, () => tell({ id: crypto.randomUUID() }, keyNow())))
   expect([many.filter((s) => s === 200).length, many.filter((s) => s === 429).length]).toEqual([39, 6])
   // She asks to be forgotten: what came from her app goes too, and nothing more comes from it.
-  await book({ number, forget: true })
+  await book({ practice: (await known('Cabinet des soucis'))!.id, to: 'forget' })
   expect([(await letters()).length, await tell({ id: crypto.randomUUID() }, keyNow())]).toEqual([0, 404])
 }, 30_000)

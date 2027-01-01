@@ -1,8 +1,8 @@
 # Rendormi
 
-Rendormi est le journal de sommeil qu'une conseillère partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle.
+Rendormi est le journal de sommeil qu'une conseillère partage avec les familles qu'elle suit. Elle l'installe elle-même sur son propre compte Cloudflare : l'app, l'adresse et les données sont à elle. L'app est gratuite, avec ou sans don.
 
-Le [site d'installation](https://rendormi.com) et les modèles de transcription sont en ligne, les ventes sont fermées. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
+Le [site d'installation](https://rendormi.com) et les modèles de transcription sont en ligne, mais l'installation n'est pas encore ouverte à tous. À n'utiliser qu'avec des données inventées, voir [Ce qui manque](#ce-qui-manque).
 
 ## Essayer
 
@@ -33,10 +33,9 @@ Pour travailler sur l'app sans Cloudflare, `bun run dev` la lance sur l'ordinate
 ```mermaid
 flowchart LR
   subgraph nous["Notre compte Cloudflare"]
-    page["Site : achat, licence, installation"]
+    page["Site : installation, administration"]
     modeles["Modèles de transcription"]
   end
-  paypal["PayPal"] --> page
   page -->|"installe, puis met à jour"| app
   subgraph compte["Compte Cloudflare de la conseillère"]
     app["Un Worker et ses fichiers"] --> cabinet["Cabinet : appareils, liste des familles"]
@@ -53,7 +52,7 @@ flowchart LR
 |---|---|
 | `src/app` | L'app dans le téléphone (Preact). `practice.tsx` est la page de la conseillère. |
 | `src/worker` | Le serveur. `practice.ts` tient le cabinet, `family.ts` une famille. |
-| `src/site`, `site` | Le site : la page, l'achat, les licences, et le suivi de chaque installation. |
+| `src/site`, `site` | Le site : la page, le registre des installations, et le suivi de chacune. |
 | `src/demo`, `demo` | La démonstration : la vraie app et son vrai serveur, dans le navigateur du visiteur. |
 | `src/installer` | Poser l'app sur un compte Cloudflare, vérifier qu'elle marche, revenir en arrière sinon. |
 | `src/listen`, `modeles` | La transcription dans le téléphone, et l'adresse publique de ses modèles. |
@@ -80,7 +79,7 @@ Le site conduit donc à l'app sans pouvoir l'ouvrir. Si tout est perdu, « Passe
 
 Dans l'app, « Mes appareils » liste ceux où le cabinet est ouvert (`src/app/devices.tsx`). Le nom vient du navigateur (`src/shared/device.ts`) et sert seulement à s'y retrouver. Chacun se déconnecte seul. En cas de vol, une case supprime aussi les clés. « Ajouter un appareil » montre un carré à viser : c'est un lien à usage unique, valable 24 heures, dessiné par le serveur de la conseillère.
 
-Quand le navigateur connaît déjà une app, ou que sa licence a déjà servi (`POST /licence`), l'accueil dit « Votre app est déjà installée » et l'ouvre, au lieu de proposer une installation.
+Quand le navigateur connaît déjà une app, l'accueil dit « Votre app est déjà installée » et l'ouvre, au lieu de proposer une installation.
 
 Un navigateur ne garde qu'une identité par famille. Quand la conseillère y essaie le lien d'un parent, un bandeau lui rend sa vue, et sa liste de familles l'ouvre toujours à son nom.
 
@@ -96,11 +95,14 @@ Les réglages d'une famille proposent « Exporter » aux parents et à la consei
 
 ## Administration
 
-`rendormi.com/admin` liste les conseillères, leurs licences et les paiements. On y offre, remplace, déplace ou arrête une licence, et on y efface une fiche. Elle s'ouvre avec une clé d'accès à part. La première se crée avec un lien à usage unique, valable un jour :
+`rendormi.com/admin` liste les apps installées : nom du cabinet, e-mail, adresse, version et dates. Elle compte aussi, sur 30 jours, les installations, les mises à jour et celles qui se sont arrêtées en route, avec leur code. On y bloque un compte Cloudflare qui abuse, et on y efface une fiche. La page s'ouvre avec une clé d'accès à part. La première se crée avec un lien à usage unique, valable un jour. Ces commandes lisent la clé de `~/.secrets/rendormi-registre`, et `SITE` indique un autre site que `https://rendormi.com` :
 
 ```bash
-bun scripts/licence.ts acces
+bun scripts/registre.ts acces   # le lien
+bun scripts/registre.ts         # la liste des apps installées
 ```
+
+Une app effacée de son compte Cloudflare reste dans la liste : rien ne nous le dit.
 
 ### Les messages reçus de l'app
 
@@ -108,32 +110,33 @@ bun scripts/licence.ts acces
 
 1. L'app l'envoie à son propre serveur, qui ajoute le rôle de la personne et la version (`src/worker/letter.ts`).
 2. Ce serveur le passe à `rendormi.com/message`, avec la clé `LETTER_KEY` que l'installateur lui a donnée. Chaque mise à jour la change.
-3. Le site reconnaît l'app à cette clé, dont il garde seulement l'empreinte (`src/site/sales.ts`). Une app inconnue, ou dont la fiche est effacée, est refusée.
+3. Le site reconnaît l'app à cette clé, dont il garde seulement l'empreinte (`src/site/book.ts`). Une app inconnue, bloquée, ou dont la fiche est effacée, est refusée.
 
 `src/shared/letter.ts` liste tout ce qui part. N'y ajoutez rien qui vienne d'un journal : la page de confidentialité le promet. Une app envoie quarante messages par jour au plus, et chacun s'efface au bout d'un an.
 
-## Paiement et licences
+## Les dons
 
-L'achat se fait une fois, sur la page de PayPal. Le site ne charge rien de PayPal et ne voit ni carte ni compte.
+Le bouton « Faire un don avec PayPal » est un simple lien vers notre page de don, dans `site/page/index.html`. N'y mettez pas le script que PayPal propose : il charge son propre pistage chez chaque visiteuse, et la page de confidentialité promet le contraire. Un don ne débloque rien, et le site n'en sait rien.
 
-1. « Acheter » crée une commande chez PayPal. La licence attend dans le navigateur de l'acheteuse.
-2. Au retour, le site demande à PayPal si l'argent est là. La licence n'existe qu'à partir de ce moment.
-3. La première installation attache la licence à un compte Cloudflare. Les mises à jour sur ce compte ne demandent plus rien.
-4. Un remboursement complet arrête les installations et les mises à jour. L'app déjà installée continue.
+Le registre vient du temps où l'app devait se vendre. Il garde donc ses anciens noms chez Cloudflare (`SALES`, `Sales`, `caisse`) : les changer perdrait ce qu'il contient. Les tables `orders` et `licences` peuvent y rester, plus rien ne les lit.
 
-Pour chaque vente, le site garde un numéro, un montant, la somme reçue, des dates, l'e-mail du compte PayPal et l'empreinte de la licence. Pour chaque app installée : le nom du cabinet, l'e-mail, l'adresse, la version et les dates. Rien sur les familles.
+## Contre les abus
 
-Le registre se tient sur la page d'administration, ou depuis notre ordinateur avec la clé de `~/.secrets/rendormi-registre` :
+Chaque limite borne ce qu'un robot peut nous coûter. Celles d'une minute sont dans `site/wrangler.jsonc`, et Cloudflare les compte à peu près. Celles d'un jour sont exactes, dans `src/site/book.ts`.
 
-```bash
-bun scripts/licence.ts                          # toutes les licences
-bun scripts/licence.ts offre "Pilote"           # une licence offerte
-bun scripts/licence.ts remplace RDM-2026-…      # une autre à la place d'une licence perdue
-bun scripts/licence.ts deplace RDM-2026-…       # la même chose, pour un autre compte Cloudflare
-bun scripts/licence.ts arrete RDM-2026-…        # plus d'installation ni de mise à jour
-```
+| Quoi | Limite |
+|---|---|
+| Gestes d'un visiteur, comme lancer une installation | 10 par minute |
+| Suivi d'installation, retour de Cloudflare, registre, messages | 300 par minute et par visiteur |
+| Installations et mises à jour demandées par un visiteur | 20 par jour |
+| Installations et mises à jour demandées, tous visiteurs réunis | 500 par jour |
+| Installations et mises à jour sur un même compte Cloudflare | 10 par jour |
+| Messages d'une app | 10 par minute, 40 par jour |
+| Taille d'une demande | 16 Ko |
 
-`SITE` indique le site à interroger, `https://rendormi.com` par défaut.
+- Un visiteur est une adresse IPv4, ou les 56 premiers bits d'une adresse IPv6. Pour compter la journée, le site n'en garde qu'une empreinte salée, effacée à minuit, heure universelle.
+- Rien n'est envoyé chez Cloudflare avant que la personne ait autorisé son propre compte.
+- Un refus n'écrit rien. Quand le maximum du jour est atteint, la page d'administration le dit.
 
 ## Mettre en ligne
 
@@ -161,23 +164,14 @@ Une petite correction peut se dire dans la version suivante : seule la dernière
 
 | Variable | Rôle |
 |---|---|
-| `SALE` | `fermée`, `essai` (l'argent factice de PayPal) ou `ouverte`. |
-| `SELLER` | Nom, statut, adresse et SIRET du vendeur. Sans elle, `ouverte` reste fermée. |
-| `PRICE` | Le prix en euros, `149.00`. |
+| `OPEN` | `oui` : tout le monde peut installer. `non` : la page dit que cela ouvre bientôt, et seules les mises à jour passent. |
 | `CONTACT` | L'adresse e-mail affichée. Cloudflare fait suivre `contact@rendormi.com` vers notre boîte. |
 | `OAUTH_SCOPES` | Les droits demandés à Cloudflare : lire le nom du compte, écrire ses Workers. |
-| `PAYPAL_ID`, `PAYPAL_SECRET` | Secrets. Le compte marchand. |
 | `OAUTH_ID`, `OAUTH_SECRET` | Secrets. L'enregistrement du site auprès de Cloudflare. |
-| `BOOK` | Secret. Ouvre le registre des licences. |
+| `BOOK` | Secret. Ouvre le registre à `scripts/registre.ts`. |
 | `TRIAL` | Sur cet ordinateur seulement : l'essai d'une heure. |
 
-Ne mettez jamais `SALE` à `essai` sur le site public : une licence payée en argent factice y serait valable. Pour répéter un achat, gardez le site sur l'ordinateur, avec les clés « sandbox » de PayPal dans `site/.dev.vars` :
-
-```bash
-bun run installe --var SALE:essai
-```
-
-L'acheteur factice se trouve dans « Sandbox Accounts », chez PayPal. Un remboursement fait là-bas arrête la licence à l'essai suivant.
+Ne mettez `OPEN` à `oui` qu'après avoir ouvert au public l'enregistrement chez Cloudflare. Avant, toute autre conseillère que nous n'y trouverait qu'un refus.
 
 L'essai d'une heure ne marche pas depuis le site en ligne : Cloudflare refuse que ses propres serveurs créent ces comptes. La démonstration le remplace. C'est l'app et son serveur, tels quels, avec une base SQLite dans la mémoire de la page. Le site qui la sert n'a que des fichiers : ce qu'un visiteur y écrit ne peut pas nous arriver, et disparaît avec la page.
 
@@ -187,7 +181,7 @@ La page d'accueil (`site/page/index.html`, `accueil.css`) raconte une nuit, de 3
 ENGINES=/moteurs bun scripts/build.ts && bun scripts/images.ts
 ```
 
-L'installation est sur la même page, plus bas. `seul.js` cache le récit à qui revient de PayPal, de Cloudflare ou de son app pour finir une étape. L'écriture arrondie est celle d'Apple dans Safari, et Nunito ailleurs. Le site la sert lui-même : aucune page n'appelle un autre serveur pour s'afficher.
+L'installation est sur la même page, plus bas. `seul.js` cache le récit à qui revient de Cloudflare ou de son app pour finir une étape. L'écriture arrondie est celle d'Apple dans Safari, et Nunito ailleurs. Le site la sert lui-même : aucune page n'appelle un autre serveur pour s'afficher.
 
 Le site et la démonstration ont un affichage clair et un sombre, dans `site/page/theme.css` et `theme.js`. L'appareil choisit, puis le bouton en haut de la page. Le site retient ce choix dans le navigateur. La démonstration, qui promet de ne rien garder, le porte seulement dans son adresse (`#clair`, `#sombre`). Ses deux écrans suivent aussi : `scripts/demo.ts` adapte pour cela la feuille de style de l'app, qui ailleurs suit le réglage du téléphone.
 
@@ -217,9 +211,7 @@ Avant une première vraie famille :
 - l'effacement définitif d'un texte isolé, aujourd'hui seulement masqué ;
 - la sauvegarde automatique d'un journal : l'export Excel se fait à la main, famille par famille.
 
-Avant une première vente :
+Avant d'ouvrir l'installation à tous :
 
-- le SIRET, l'identité du vendeur et les conditions générales de vente ;
-- un compte PayPal professionnel et ses vraies clés ;
-- l'ouverture au public de l'enregistrement Cloudflare, qui est définitive : aujourd'hui, seul notre propre compte peut autoriser l'installation ;
+- l'ouverture au public de l'enregistrement Cloudflare, qui est définitive : aujourd'hui, seul notre propre compte peut autoriser l'installation. Ensuite, mettez `OPEN` à `oui` ;
 - la recherche de la marque « Rendormi » à l'INPI.

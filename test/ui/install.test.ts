@@ -4,11 +4,11 @@ import { startSite } from '../server.ts'
 import { standIn } from '../site/stand-in.ts'
 import news from '../../site/nouveautes.json'
 
-const world = standIn(250), { cf, pp } = world
+const world = standIn(250), { cf } = world
 let shop: Awaited<ReturnType<typeof startSite>>, closed: typeof shop
 beforeAll(async () => {
   [shop, closed] = await Promise.all([
-    startSite(world.at, { SALE: 'essai', PAYPAL_ID: 'marchand', PAYPAL_SECRET: 'secret', OAUTH_ID: 'nous', OAUTH_SCOPES: 'x', TRIAL: '1', CONTACT: 'bonjour@exemple.fr' }),
+    startSite(world.at, { OPEN: 'oui', OAUTH_ID: 'nous', OAUTH_SCOPES: 'x', TRIAL: '1', CONTACT: 'bonjour@exemple.fr' }),
     startSite(world.at, { TRIAL: '1' }),
   ])
 }, 60_000)
@@ -18,12 +18,12 @@ const wide = { viewport: { width: 1280, height: 860 }, isMobile: false, hasTouch
 const sentBack = (to: string) => ({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(to)})</script>` })
 const fits = (page: Awaited<ReturnType<typeof phone>>['page']) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
 
-test('before sales open: one name, one box to tick, and the app is there', async () => {
+test('before it opens to all: one name, one box to tick, and the app is there', async () => {
   cf.state.slow = 6
   const { page, errors, context } = await phone()
   await page.goto(closed.origin)
-  await page.getByText('Les ventes ouvrent bientôt').waitFor()
-  expect(await page.getByRole('button', { name: /Acheter/ }).count()).toBe(0)
+  await page.getByText('L’installation sur votre compte ouvre bientôt').waitFor()
+  expect(await page.getByRole('button', { name: 'Installer sur mon compte' }).isDisabled()).toBe(true)
   expect(await page.getByRole('link', { name: 'Nous écrire' }).getAttribute('href')).toBe('mailto:contact@rendormi.com')
   expect(await page.getByRole('link', { name: 'Voir la démonstration' }).getAttribute('href')).toBe('https://demo.rendormi.com')
   await shot(page, 'site-ferme')
@@ -50,7 +50,8 @@ test('before sales open: one name, one box to tick, and the app is there', async
 test('the home page: the night is there to try, and every picture is the one of the look', async () => {
   for (const colorScheme of ['light', 'dark'] as const) {
     const { page, errors, context } = await phone({ colorScheme })
-    const missing: string[] = [], seen = new Set<string>()
+    const missing: string[] = [], seen = new Set<string>(), elsewhere: string[] = []
+    page.on('request', (r) => { if (new URL(r.url()).origin !== closed.origin && !r.url().startsWith('data:')) elsewhere.push(r.url()) })
     page.on('response', (r) => { const { pathname } = new URL(r.url()); if (!r.ok()) missing.push(pathname); if (pathname.startsWith('/images/')) seen.add(pathname) })
     await page.goto(closed.origin)
     await page.getByRole('heading', { level: 1, name: 'Soyez là à 3 h du matin. Sans vous lever.' }).waitFor()
@@ -73,8 +74,12 @@ test('the home page: the night is there to try, and every picture is the one of 
     await page.waitForFunction(() => Math.abs(document.getElementById('nuit')!.getBoundingClientRect().top) < 5)
     for (const image of await page.locator('#story img:visible').all()) { await image.scrollIntoViewIfNeeded(); expect(await image.evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBeGreaterThan(700) }
     expect([...seen].every((s) => s.endsWith(colorScheme === 'light' ? '-clair.webp' : '-sombre.webp'))).toBe(true)
-    await page.getByText('Combien vais-je payer ensuite ?').click()
-    await page.getByText('À nous, rien.').waitFor()
+    await page.getByText('C’est vraiment gratuit ?').click()
+    await page.getByText('Toute l’app, pour tout le monde').waitFor()
+    // The gift opens PayPal's page beside this one, and nothing was asked of PayPal before.
+    const gift = page.getByRole('link', { name: 'Faire un don avec PayPal' })
+    expect([await gift.getAttribute('href'), await gift.getAttribute('target'), await gift.getAttribute('rel')]).toEqual(['https://www.paypal.com/donate/?hosted_button_id=N2Q6T56MFVV38', '_blank', 'noopener noreferrer'])
+    expect(elsewhere).toEqual([])
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 }); expect([width, await fits(page)]).toEqual([width, 0])
       // Stars, and none of them on a word.
@@ -90,65 +95,50 @@ test('the home page: the night is there to try, and every picture is the one of 
   }
 }, 40_000)
 
-test('whoever comes back to pay, authorize or update never sees the home page go by', async () => {
+test('whoever comes back to authorize or update never sees the home page go by', async () => {
   const { page, context } = await phone()
   await context.addInitScript(() => { new MutationObserver((_, o) => { if (document.body) { o.disconnect(); sessionStorage.setItem('seul', String('seul' in document.documentElement.dataset)) } }).observe(document, { childList: true, subtree: true }) })
-  for (const [to, alone] of [['/', false], ['/#nuit', false], ['/?paiement=annule', true], ['/?refus=1', true], ['/?maj=https%3A%2F%2Frendormi.camille.workers.dev', true], [`/#${'x'.repeat(32)}`, true]] as const) {
+  for (const [to, alone] of [['/', false], ['/#nuit', false], ['/?refus=1', true], ['/?maj=https%3A%2F%2Frendormi.camille.workers.dev', true], [`/#${'x'.repeat(32)}`, true]] as const) {
     await page.goto('about:blank'); await page.goto(closed.origin + to)
     expect([to, await page.evaluate(() => sessionStorage.getItem('seul')), await page.locator('#story').isVisible()]).toEqual([to, String(alone), !alone])
   }
   await context.close()
 }, 20_000)
 
-test('she tries, buys on PayPal, comes back, and keeps the very same app', async () => {
+test('she tries, and keeps the very same app', async () => {
   const { page, errors, context } = await phone()
-  // PayPal's page: she agrees, and is sent back.
-  await context.route('https://www.sandbox.paypal.com/**', (r) => r.fulfill(sentBack(pp.approve(new URL(r.request().url()).searchParams.get('token')!))))
   await page.goto(shop.origin)
-  await page.getByRole('button', { name: 'Acheter avec PayPal, 149 €' }).waitFor()
-  await page.getByText('Paiement d’essai').waitFor()
-  await shot(page, 'site-vente')
+  await page.getByRole('button', { name: 'Installer sur mon compte' }).waitFor()
+  await shot(page, 'site-gratuite')
   await page.getByLabel('Votre nom, comme les parents le liront').fill('Camille')
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Essayer une heure' }).click()
   const app = page.getByRole('link', { name: 'Ouvrir mon app' })
   await app.waitFor({ timeout: 15_000 })
   const address = await app.getAttribute('href')
-  await page.getByRole('textbox', { name: 'Votre licence' }).fill('RDM-ABC')
-  await page.getByRole('button', { name: 'Garder mon app' }).click()
-  await page.getByText('Il faut une licence').waitFor()
-  await page.getByRole('button', { name: 'Acheter une licence, 149 €' }).click()
-  // Back: the same app, and the licence already filled in.
-  await page.waitForFunction(() => /^RDM-([0-9A-Z]{5}-){4}[0-9A-Z]{5}$/.test((document.getElementById('keep-licence') as HTMLInputElement | null)?.value ?? ''))
-  await app.waitFor()
-  expect(await app.getAttribute('href')).toBe(address)
-  expect(page.url()).not.toContain('RDM-')
   await shot(page, 'site-garder')
   await page.getByRole('button', { name: 'Garder mon app' }).click()
-  expect(await page.getByRole('link', { name: 'La mettre sur mon compte' }).getAttribute('href')).toContain('claim-preview')
+  const keep = page.getByRole('link', { name: 'La mettre sur mon compte' })
+  await keep.waitFor()
+  expect([(await keep.getAttribute('href'))!.includes('claim-preview'), await app.getAttribute('href'), await page.getByRole('button', { name: 'Garder mon app' }).isVisible()]).toEqual([true, address, false])
+  // Closed and opened again, it is still hers to claim.
+  await page.reload()
+  await keep.waitFor()
   expect([await fits(page), errors]).toEqual([0, []])
   await context.close()
 }, 40_000)
 
-test('she buys first: the licence is shown once more each time, and installing is the next thing to press', async () => {
+test('she installs for free, finds her app again, and updates it', async () => {
   const { page, errors, context } = await phone(wide)
-  await context.route('https://www.sandbox.paypal.com/**', (r) => r.fulfill(sentBack(pp.approve(new URL(r.request().url()).searchParams.get('token')!))))
   await context.route('https://dash.cloudflare.com/**', (r) => { const { searchParams: q } = new URL(r.request().url()); cf.codes.set('oui', { challenge: q.get('code_challenge')!, token: 'jeton' }); return r.fulfill(sentBack(`${q.get('redirect_uri')}?code=oui&state=${q.get('state')}`)) })
   await page.goto(shop.origin)
-  await page.getByLabel('Votre nom, comme les parents le liront').fill('Camille')
-  await page.getByRole('button', { name: /Acheter avec PayPal/ }).click()
-  await page.getByRole('heading', { name: 'Merci. Voici votre licence' }).waitFor()
-  expect(await page.locator('#mine-code').innerText()).toMatch(/^RDM-([0-9A-Z]{5}-){4}[0-9A-Z]{5}$/)
-  expect(page.url()).toBe(`${shop.origin}/`)
-  await shot(page, 'site-licence')
-  // Kept as a file too: it is sent nowhere, and this page shows it on this browser only.
-  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Enregistrer dans un fichier' }).click()])
-  expect(await Bun.file(await file.path()).text()).toContain(await page.locator('#mine-code').innerText())
+  // What a browser kept from when the app was to be sold.
+  await page.evaluate(() => localStorage.setItem('rendormi.licence', 'RDM-ABC'))
   await page.reload()
-  await page.getByRole('heading', { name: 'Votre licence' }).waitFor()
-  expect(await page.getByLabel('Votre nom, comme les parents le liront').inputValue()).toBe('Camille')
+  await page.getByLabel('Votre nom, comme les parents le liront').fill('Camille')
   await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
   await page.getByText('Écrivez votre adresse e-mail').waitFor()
+  expect(await page.evaluate(() => localStorage.getItem('rendormi.licence'))).toBeNull()
   await page.getByLabel(/Votre e-mail/).fill('camille@exemple.fr')
   await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
   await page.getByRole('heading', { name: 'C’est prêt.' }).waitFor({ timeout: 15_000 })
@@ -162,22 +152,17 @@ test('she buys first: the licence is shown once more each time, and installing i
   await app.close()
   await page.getByText('Elle vous proposera de créer votre clé').waitFor()
   expect([await page.locator('#pass-box').isVisible(), await page.getByRole('link', { name: 'Ouvrir mon app' }).getAttribute('href')]).toEqual([false, new URL(once).origin])
-  // Back on the first page: she has her app, so nothing offers to install it. Known by this browser, or by the licence alone.
-  for (const forgets of [[], ['rendormi.adresse', 'rendormi.nom']]) {
-    await page.evaluate((keys) => { for (const k of keys) localStorage.removeItem(k) }, forgets)
-    await page.goto('about:blank'); await page.goto(shop.origin)
-    await page.getByRole('heading', { name: 'Votre app est déjà installée.' }).waitFor()
-    await page.getByText('«\u00a0Camille\u00a0» est sur votre compte').waitFor()
-    expect(await page.getByRole('link', { name: 'Ouvrir mon app' }).getAttribute('href')).toMatch(/^https:\/\/rendormi\.[a-z0-9-]+\.workers\.dev$/)
-    expect([await page.locator('#form').isVisible(), await page.locator('#mine-code').isVisible(), await page.locator('#chez-maj').isVisible(), await page.getByRole('link', { name: 'Mon app', exact: true }).count()]).toEqual([false, false, false, 1])
-  }
-  await page.getByText('Ma licence').click()
-  await page.locator('#chez-licence code').filter({ hasText: /^RDM-/ }).waitFor()
+  // Back on the first page: she has her app, so nothing offers to install it.
+  await page.goto('about:blank'); await page.goto(shop.origin)
+  await page.getByRole('heading', { name: 'Votre app est déjà installée.' }).waitFor()
+  await page.getByText('«\u00a0Camille\u00a0» est sur votre compte').waitFor()
+  expect(await page.getByRole('link', { name: 'Ouvrir mon app' }).getAttribute('href')).toMatch(/^https:\/\/rendormi\.[a-z0-9-]+\.workers\.dev$/)
+  expect([await page.locator('#form').isVisible(), await page.getByRole('link', { name: 'Mon app', exact: true }).count()]).toEqual([false, 1])
   await page.locator('#ask').scrollIntoViewIfNeeded()
   await shot(page, 'site-installee')
   await page.getByText('Installer une autre app').click()
-  await page.getByRole('button', { name: 'J’ai une autre licence' }).click()
-  expect([await page.getByRole('textbox', { name: 'Votre licence' }).inputValue(), await page.locator('#mine').isVisible(), await page.locator('#chez').isVisible()]).toEqual(['', false, false])
+  await page.getByRole('button', { name: 'Installer sur un autre compte' }).click()
+  expect([await page.getByLabel('Votre nom, comme les parents le liront').inputValue(), await page.locator('#own').isEnabled(), await page.locator('#chez').isVisible()]).toEqual(['Camille', true, false])
   // Later, from her app: nothing to type.
   await page.goto(`${shop.origin}/?maj=https%3A%2F%2Frendormi.camille.workers.dev&de=${news.at(-1)!.version}`)
   await page.getByRole('heading', { name: 'Du nouveau, rien à perdre.' }).waitFor()
@@ -189,7 +174,7 @@ test('she buys first: the licence is shown once more each time, and installing i
   await before.getByText('L’app dit').click()
   await before.getByText('Le choix se fait en ajoutant la famille').waitFor()
   await shot(page, 'site-nouveautes')
-  expect([await page.locator('#practice-field').isVisible(), await page.locator('#mine').isVisible(), await page.locator('#trial').isVisible()]).toEqual([false, false, false])
+  expect([await page.locator('#practice-field').isVisible(), await page.locator('#email-field').isVisible(), await page.locator('#trial').isVisible()]).toEqual([false, false, false])
   await shot(page, 'site-mise-a-jour')
   await page.getByRole('button', { name: 'Mettre à jour' }).click()
   await page.getByRole('heading', { name: 'À jour.' }).waitFor({ timeout: 15_000 })
@@ -224,20 +209,7 @@ test('what goes wrong is told in plain words, and leads somewhere', async () => 
   await page.goto(`${shop.origin}/?refus=1`)
   await page.getByText('Rien n’a été installé').waitFor()
   await page.getByRole('button', { name: 'Réessayer' }).click()
-  await page.goto(`${shop.origin}/?paiement=annule`)
-  await page.getByText('Rien n’a été pris').waitFor()
-  await page.goto(`${shop.origin}/?paiement=inconnu&achat=COMMANDE0AAAAA`)
-  expect(await page.getByRole('link', { name: 'Vérifier à nouveau' }).getAttribute('href')).toBe('/achat/retour?token=COMMANDE0AAAAA')
-  pp.state.down = true
-  await page.getByRole('button', { name: /Acheter avec PayPal/ }).click()
-  await page.getByText('PayPal ne répond pas. Rien n’a été payé').waitFor()
-  pp.state.down = false
-  await page.getByRole('button', { name: 'J’ai déjà une licence' }).click()
   await page.getByLabel('Votre nom, comme les parents le liront').fill('Camille')
-  await page.getByRole('textbox', { name: 'Votre licence' }).fill('n’importe quoi')
-  await page.getByRole('button', { name: 'Installer sur mon compte' }).click()
-  await page.getByText('Cette licence n’existe pas').waitFor()
-  await shot(page, 'site-licence-fausse')
   cf.state.errors = [{ on: '/provisioning/previews', status: 429, code: 1013 }]
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Essayer une heure' }).click()
@@ -245,7 +217,7 @@ test('what goes wrong is told in plain words, and leads somewhere', async () => 
   await page.goto(`${shop.origin}/confidentialite`)
   await shot(page, 'site-confidentialite')
   await page.goto(`${shop.origin}/mentions`)
-  await page.getByText('Les ventes ne sont pas encore ouvertes').waitFor()
+  await page.getByText('L’app est gratuite et rien n’est vendu ici').waitFor()
   expect(errors).toEqual([])
   await context.close()
 }, 40_000)
@@ -258,7 +230,7 @@ test('light or dark: the device decides, then the button, on every page and afte
     const look = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.documentElement).colorScheme, getComputedStyle(document.documentElement).backgroundColor])
     const LOOKS = { clair: ['clair', 'light', 'rgb(255, 245, 230)'], sombre: ['sombre', 'dark', 'rgb(12, 14, 27)'] }
     await page.goto(closed.origin)
-    await page.getByText('Les ventes ouvrent bientôt').waitFor()
+    await page.getByText('L’installation sur votre compte ouvre bientôt').waitFor()
     expect(await look()).toEqual(LOOKS[first])
     await shot(page, `site-${first}`)
     // The device changes its mind while the page is open: the page follows.
@@ -285,7 +257,7 @@ test('light or dark: the device decides, then the button, on every page and afte
     await page.getByRole('button', { name: `Passer en ${first}` }).click()
     expect(await page.evaluate(() => localStorage.length)).toBe(0)
     await page.goBack()
-    await page.getByText('Les ventes ouvrent bientôt').waitFor()
+    await page.getByText('L’installation sur votre compte ouvre bientôt').waitFor()
     expect(await look()).toEqual(LOOKS[first])
     // Coming from the demo with a choice made there.
     await page.goto(`${closed.origin}/confidentialite#${second}`)

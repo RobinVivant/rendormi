@@ -5,8 +5,8 @@ import { arrive, depart, type Trip } from '../installer/oauth.ts'
 import { unpacked, type Packed } from '../installer/release.ts'
 import { borrow } from '../installer/temporary.ts'
 import { european } from '../worker/europe.ts'
+import { REFUSED } from './book.ts'
 import { clientOf, netOf, type Env } from './env.ts'
-import { REFUSED } from './sales.ts'
 
 const HOUR = 3600_000
 /** Asked together, so that what Cloudflare allows one passage to ask is never reached. */
@@ -18,7 +18,6 @@ interface Job {
   practice?: string
   /** Where we write to her, kept in our book once the app is there. */
   email?: string
-  licence?: string
   /** What is left to do, one passage each. `loin`: she is on Cloudflare's page. */
   stage: 'loin' | 'compte' | 'pose' | 'attente' | 'fini'
   step: Step
@@ -33,7 +32,7 @@ interface Job {
   signs?: Signs
   watch?: Watch
   stopped?: { message: string; code: string }
-  /** A trial: where she makes it hers, shown once she has a licence, and when it disappears. */
+  /** A trial: where she makes it hers, shown once she asks to keep it, and when it disappears. */
   keep?: string
   kept?: boolean
   until?: number
@@ -52,19 +51,19 @@ export class Install extends DurableObject<Env> {
   #read = () => this.ctx.storage.get<Job>('job')
   #keep = (job: Job) => this.ctx.storage.put('job', job)
   #next = (at = Date.now()) => this.ctx.storage.setAlarm(at)
-  #sales = () => european(this.env.SALES, 'caisse', this.env)
-  #new = (job: Pick<Job, 'how' | 'origin' | 'practice' | 'email' | 'licence' | 'stage' | 'trip'>): Job => ({ ...job, step: 'espace', code: randomBytes(32).toString('base64url'), letterKey: randomBytes(24).toString('base64url'), end: Date.now() + HOUR })
+  #book = () => european(this.env.SALES, 'caisse', this.env)
+  #new = (job: Pick<Job, 'how' | 'origin' | 'practice' | 'email' | 'stage' | 'trip'>): Job => ({ ...job, step: 'espace', code: randomBytes(32).toString('base64url'), letterKey: randomBytes(24).toString('base64url'), end: Date.now() + HOUR })
 
   async trial(origin: string, practice: string): Promise<void> {
     await this.#keep(this.#new({ how: 'essai', origin, practice, stage: 'compte' }))
     await this.#next()
   }
   /** Where she goes to authorize. Nothing starts before she comes back. */
-  async leave(origin: string, state: string, practice?: string, licence?: string, email?: string): Promise<string | null> {
+  async leave(origin: string, state: string, practice?: string, email?: string): Promise<string | null> {
     const client = clientOf(this.env)
     if (!client) return null
     const { url, trip } = depart(client, `${origin}/retour`, state)
-    await this.#keep(this.#new({ how: 'compte', origin, practice, email, licence, stage: 'loin', trip }))
+    await this.#keep(this.#new({ how: 'compte', origin, practice, email, stage: 'loin', trip }))
     await this.#next(Date.now() + HOUR)
     return url
   }
@@ -82,11 +81,12 @@ export class Install extends DurableObject<Env> {
     const { step, stopped, placed, code, until, how, kept, keep } = job
     return { step, stopped, until, trial: how === 'essai', ...(kept && { keep }), ...(job.stage === 'fini' && !stopped && placed && { link: `${placed.origin}/#c=${code}`, updated: placed.updated, practice: placed.practice }) }
   }
-  /** A trial becomes hers: the licence is tied to its account, and the way to claim it is told. */
-  async claim(licence: string | null): Promise<{ keep: string } | { message: string }> {
+  /** A trial becomes hers: it is in our book like any other, and the way to claim it is told. */
+  async claim(): Promise<{ keep: string } | { message: string }> {
     const job = await this.#read()
     if (!job?.keep || !job.account || job.stage !== 'fini' || job.stopped) return { message: 'Cet essai est terminé. Recommencez.' }
-    const no = await this.#sales().open(job.account.id, licence)
+    if (job.kept) return { keep: job.keep }
+    const no = await this.#book().open(job.account.id)
     if (no) return { message: REFUSED[no] }
     await this.#told(job)
     await this.#keep({ ...job, kept: true })
@@ -110,15 +110,16 @@ export class Install extends DurableObject<Env> {
     await this.#next(job.stage as Job['stage'] === 'fini' ? job.end : Date.now())
   }
   /** Our own book: which practice, where, in which version. Never a word about its families. Her app is there whatever becomes of this line. */
-  #told({ account, placed, email, signs, letterKey }: Job) { return this.#sales().installed(account!.id, { name: placed!.practice ?? '', email, origin: placed!.origin, version: signs?.version ?? VERSION, letterKey }).catch(() => console.error('book')) }
+  #told({ account, placed, email, signs, letterKey }: Job) { return this.#book().installed(account!.id, { name: placed!.practice ?? '', email, origin: placed!.origin, version: signs?.version ?? VERSION, letterKey, updated: placed!.updated }).catch(() => console.error('book')) }
   /** The authorization is given back, whatever happened. */
   async #over(job: Job) {
     job.stage = 'fini'
     job.end = Math.max(job.until ?? 0, Date.now() + HOUR)
     const { account } = job, client = clientOf(this.env)
     if (job.how === 'compte' && account && client) await arrive.back(this.#net, client, account.token)
+    if (job.stopped) await this.#book().stopped(job.stopped.code).catch(() => console.error('book'))
     if (account) job.account = { id: account.id, token: '' }
-    job.granted = job.trip = job.licence = job.signs = job.email = undefined
+    job.granted = job.trip = job.signs = job.email = undefined
   }
 
   /** Answers whether it was the last one. */
@@ -131,8 +132,8 @@ export class Install extends DurableObject<Env> {
         const client = clientOf(this.env)
         if (!client || !job.trip || !job.granted) throw new Stopped('Cloudflare n’a pas confirmé l’autorisation. Recommencez depuis le début.', 'retour')
         job.account = await arrive(this.#net, client, `${job.origin}/retour`, job.trip, job.granted)
-        const no = await this.#sales().open(job.account.id, job.licence ?? null)
-        if (no) throw new Stopped(REFUSED[no], `licence-${no}`)
+        const no = await this.#book().open(job.account.id)
+        if (no) throw new Stopped(REFUSED[no], `limite-${no}`)
       }
       job.stage = 'pose'
     } else if (job.stage === 'pose') {

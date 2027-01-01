@@ -7,8 +7,9 @@ const STEPS = [...document.querySelectorAll('#steps li')]
 const query = new URLSearchParams(location.search)
 /** The address of an app already installed, when she comes from it to update. */
 const origin = query.get('maj')
-let sale = 'fermée', account = false, trial = false
-/** Her app, when she already has one: known by this browser, or by what the licence it keeps has already opened. */
+/** `more`: she has an app, and wants one on another account. */
+let account = false, trial = false, more = false
+/** Her app, when this browser already knows one. */
 let home = placeOf(kept.get('adresse') ?? '') ? { origin: kept.get('adresse'), name: kept.get('nom') } : null
 const TITLE = [el('title').innerHTML, el('lead').textContent]
 
@@ -27,7 +28,7 @@ async function follow(job) {
     const s = await fetch(`/suivi/${job}`).then((r) => r.json(), () => null)
     if (!s && ++misses > 20) return stuck({ message: 'La connexion est perdue. L’installation continue peut-être : réessayez dans un instant.' })
     if (s) misses = 0
-    if (s?.stopped) { if (kept.get('essai') === job) kept.set('essai'); return stuck(s.stopped) }
+    if (s?.stopped) return stuck(s.stopped)
     if (s?.link) return finish(job, s)
     const now = STEPS.findIndex((li) => li.dataset.step === s?.step)
     if (now >= 0) STEPS.forEach((li, i) => { li.className = i < now ? 'past' : i === now ? 'now' : ''; if (i === now) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current') })
@@ -75,33 +76,16 @@ function finish(job, { link, trial, keep, until, updated, practice }) {
   if (!trial) return access(link, practice, updated && !kept.get('perdu'))
   el('until').textContent = new Date(until).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   el('keep-box').hidden = false
-  const mine = kept.get('licence')
-  if (mine) el('keep-licence').value = mine
-  const open = (href) => { el('keep').href = href; el('keep').hidden = false; el('keep-form').hidden = true; kept.set('essai') }
+  const open = (href) => { el('keep').href = href; el('keep').hidden = false; el('keep-ask').hidden = true }
   if (keep) return open(keep)
-  kept.set('essai', job)
-  el('keep-form').onsubmit = async (e) => {
-    e.preventDefault()
+  el('keep-ask').onclick = async () => {
     el('keep-ask').disabled = true
-    const licence = el('keep-licence').value, answer = await post('/garde', { job, licence }).catch(() => ({ message: OFFLINE }))
+    const answer = await post('/garde', { job }).catch(() => ({ message: OFFLINE }))
     el('keep-ask').disabled = false
     el('keep-error').textContent = answer.message ?? ''
-    if (answer.keep) { kept.set('licence', licence); open(answer.keep) }
+    if (answer.keep) open(answer.keep)
   }
 }
-
-/** To PayPal's own page, and back here. */
-async function buy(button, error) {
-  button.disabled = true
-  kept.set('nom', el('practice').value.trim())
-  kept.set('email', el('email').value.trim())
-  const answer = await post('/achat', {}).catch(() => ({ message: OFFLINE }))
-  if (answer.go) location.href = answer.go
-  else { button.disabled = false; error.textContent = answer.message }
-}
-el('buy').addEventListener('click', () => void buy(el('buy'), el('error')))
-el('keep-buy').addEventListener('click', () => void buy(el('keep-buy'), el('keep-error')))
-addEventListener('pageshow', () => { el('buy').disabled = el('keep-buy').disabled = false })
 
 /** What she gets by updating: the newest above the button, the others below, one press away. An app that does not say its version is only told the newest. */
 function tell(all) {
@@ -116,50 +100,35 @@ function tell(all) {
   el('avant').hidden = !before.length
 }
 
-/** What can be done from here, given what she has. */
-function offer(typing = false) {
-  const mine = kept.get('licence'), here = Boolean(home) && !origin && !typing
-  const ready = Boolean(origin || mine || typing)
+/** What can be done from here. */
+function offer() {
+  const here = Boolean(home) && !origin && !more
   el('chez').hidden = !here
   el('form').hidden = here
   if (!origin) {
     el('title').innerHTML = here ? 'Votre app est <em>déjà installée.</em>' : TITLE[0]
     el('lead').textContent = here ? `${home.name ? `«\u00a0${home.name}\u00a0»` : 'Elle'} est sur votre compte Cloudflare, avec vos familles.` : TITLE[1]
   }
-  if (here) {
-    el('chez-ouvre').href = home.origin
-    el('chez-maj').hidden = !home.old
-    el('chez-va').href = `/?maj=${encodeURIComponent(home.origin)}${home.version ? `&de=${home.version}` : ''}`
-    el('chez-licence').hidden = !mine
-  }
+  if (here) el('chez-ouvre').href = home.origin
   if (home) { el('chez-moi').href = home.origin; el('chez-moi').textContent = 'Mon app' }
-  el('mine').hidden = !mine || Boolean(origin) || typing || here
-  for (const code of document.querySelectorAll('.mine code')) code.textContent = mine ?? ''
-  if (mine) el('mine-file').href = URL.createObjectURL(new Blob([`Ma licence Rendormi\n\n${mine}\n\nElle installe l’app sur un seul compte Cloudflare, depuis https://rendormi.com\n`], { type: 'text/plain;charset=utf-8' }))
-  el('licence-field').hidden = !typing
-  el('licence').required = typing
-  el('own').hidden = !ready
+  el('own').hidden = false
   el('own').disabled = !account
-  el('buy').hidden = ready || sale === 'fermée'
-  el('have').hidden = ready
   el('trial').hidden = Boolean(origin) || !trial
-  // The name is only asked once it can serve.
-  el('practice-field').hidden = Boolean(origin) || !(ready || trial)
+  // What is asked can serve at once.
+  el('practice-field').hidden = Boolean(origin) || !(account || trial)
   el('practice').required = !el('practice-field').hidden
-  el('email-field').hidden = Boolean(origin) || !ready
+  el('email-field').hidden = Boolean(origin) || !account
   // The trial, on the same form, does without.
   el('email').required = !el('email-field').hidden && !trial
-  el('demo').hidden = ready
+  el('demo').hidden = account || Boolean(origin)
   // One button stands out: the one that leads somewhere today.
-  el('demo').className = sale === 'fermée' && !trial ? 'go' : 'other'
-  el('try').className = !ready && sale === 'fermée' ? 'go' : 'other'
-  el('keep-buy').hidden = sale === 'fermée' || Boolean(mine)
-  el('own-note').textContent = !ready ? sale === 'fermée' ? `Les ventes ouvrent bientôt.${trial ? ' L’essai, lui, marche déjà.' : ''}` : 'Une seule fois, sans abonnement, mises à jour comprises. Vous payez sur la page de PayPal.'
-    : account ? (origin ? 'Si la nouvelle version ne démarre pas, l’ancienne revient toute seule. ' : '') + 'Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». S’il faut d’abord confirmer votre e-mail, faites-le, puis revenez ici. L’autorisation est rendue dès que c’est fini.'
-    : 'Pas encore ouvert : il faut d’abord enregistrer cette page auprès de Cloudflare.'
+  el('demo').className = trial ? 'other' : 'go'
+  el('try').className = account ? 'other' : 'go'
+  el('own').className = account || origin ? 'go' : 'other'
+  el('own-note').textContent = account ? (origin ? 'Si la nouvelle version ne démarre pas, l’ancienne revient toute seule. ' : '') + 'Cloudflare vous demande de vous connecter, avec Google si vous voulez, puis d’appuyer sur « Autoriser ». S’il faut d’abord confirmer votre e-mail, faites-le, puis revenez ici. L’autorisation est rendue dès que c’est fini.'
+    : `L’installation sur votre compte ouvre bientôt.${trial ? ' L’essai, lui, marche déjà.' : ''}`
 }
-for (const id of ['have', 'chez-autre']) el(id).addEventListener('click', () => { offer(true); el('licence').focus() })
-for (const b of document.querySelectorAll('.copy')) b.addEventListener('click', () => void navigator.clipboard.writeText(kept.get('licence') ?? '').then(() => { b.textContent = 'Copiée' }, () => { b.textContent = 'Sélectionnez-la pour la copier' }))
+el('chez-autre').addEventListener('click', () => { more = true; offer(); el('practice').focus() })
 
 el('form').addEventListener('submit', async (e) => {
   e.preventDefault()
@@ -169,37 +138,18 @@ el('form').addEventListener('submit', async (e) => {
   const buttons = [...document.querySelectorAll('#form button')], were = buttons.map((b) => b.disabled)
   for (const b of buttons) b.disabled = true
   kept.set('perdu')
-  const typed = el('licence-field').hidden ? kept.get('licence') : el('licence').value
-  const answer = await post('/commence', { how, practice: el('practice').value, email: el('email').value, agreed: el('agree').checked, licence: how === 'compte' && !origin ? typed : undefined, update: Boolean(origin) }).catch(() => ({ message: OFFLINE }))
+  const answer = await post('/commence', { how, practice: el('practice').value, email: el('email').value, agreed: el('agree').checked, update: Boolean(origin) }).catch(() => ({ message: OFFLINE }))
   buttons.forEach((b, i) => { b.disabled = were[i] })
-  if (answer.go) { if (typed && !origin) kept.set('licence', typed); location.href = answer.go }
+  if (answer.go) { kept.set('nom', el('practice').value.trim() || kept.get('nom')); kept.set('email', el('email').value.trim() || kept.get('email')); location.href = answer.go }
   else if (answer.job) void follow(answer.job)
   else el('error').textContent = answer.message
 })
 el('agree').addEventListener('change', () => { el('error').textContent = '' })
 el('again').addEventListener('click', () => { history.replaceState(null, '', '/'); show('ask') })
 
-const PAID = {
-  annule: 'Le paiement n’a pas été fait. Rien n’a été pris.',
-  refuse: 'PayPal a refusé ce paiement. Rien n’a été pris.',
-  attente: 'PayPal attend encore votre argent. Votre licence, ci-dessous, marchera dès qu’il arrive.',
-  inconnu: 'PayPal ne répond pas, et votre paiement est peut-être passé. Ne payez pas une seconde fois.',
-  perdu: 'Cet achat n’a pas été commencé dans ce navigateur. Revenez dans celui où vous avez appuyé sur « Acheter ».',
-}
-const hash = location.hash.slice(1), paid = query.get('paiement')
-const licence = hash.match(/^licence=(RDM-[0-9A-Z-]{29})$/)?.[1]
-if (licence) {
-  kept.set('licence', licence)
-  // The licence leaves the address bar and the history at once.
-  history.replaceState(null, '', location.pathname + location.search)
-  if (!paid) { el('mine-title').textContent = 'Merci. Voici votre licence' }
-}
-if (PAID[paid]) { el('notice').textContent = PAID[paid]; el('notice').hidden = false }
-if (paid === 'inconnu' && /^[A-Z0-9]{10,40}$/.test(query.get('achat') ?? '')) {
-  const again = document.createElement('a')
-  again.href = `/achat/retour?token=${query.get('achat')}`; again.textContent = 'Vérifier à nouveau'
-  el('notice').append(' ', again)
-}
+const hash = location.hash.slice(1)
+// From when the app was to be sold.
+for (const old of ['licence', 'essai']) kept.set(old)
 if (kept.get('nom')) el('practice').value = kept.get('nom')
 if (kept.get('email')) el('email').value = kept.get('email')
 if (origin) {
@@ -211,23 +161,10 @@ if (origin) {
 }
 offer()
 void fetch('/possible').then((r) => r.json()).then((p) => {
-  account = p.account; sale = p.sale; trial = p.trial
+  account = p.account && (p.open || Boolean(origin)); trial = p.trial
   if (p.contact) { el('contact').href = `mailto:${p.contact}`; el('contact').hidden = false }
-  for (const x of document.querySelectorAll('.price')) x.textContent = `${p.price} €`
-  if (sale === 'essai') { el('notice').hidden = false; el('notice').textContent ||= 'Paiement d’essai : aucun argent n’est pris.' }
-  offer(!el('licence-field').hidden)
+  offer()
 }, () => undefined)
 
-// The licence knows better than this browser: already used, it leads to her app. Still free, it is there to install one.
-if (kept.get('licence') && !origin) void post('/licence', { licence: kept.get('licence') }).then((l) => {
-  if (l.installed === undefined || l.installed && !placeOf(l.origin)) return
-  if (l.installed && !home) { kept.set('adresse', l.origin); kept.set('nom', l.name) }
-  home = l.installed ? { origin: home?.origin ?? l.origin, name: l.name || home?.name, version: l.version, old: l.old } : null
-  offer(!el('licence-field').hidden)
-}, () => undefined)
-
-const running = kept.get('essai')
 if (/^[\w-]{32}$/.test(hash)) void follow(hash)
 else if (query.get('refus')) stuck({ message: 'Vous n’avez pas donné l’autorisation à Cloudflare. Rien n’a été installé.' })
-// Back from paying: the trial she wanted to keep is still there.
-else if (running && !origin && (licence || paid)) void fetch(`/suivi/${running}`).then((r) => r.json()).then((s) => { if (s.link && s.until > Date.now()) finish(running, s); else kept.set('essai') }, () => undefined)

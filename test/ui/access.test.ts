@@ -6,10 +6,10 @@ import { standIn } from '../site/stand-in.ts'
 import { shot } from '../phone.ts'
 
 /** Her access, from one end to the other, with a finger the browser pretends to read. Chrome only: Safari's engine has no such finger to lend. */
-const world = standIn(), { cf, pp } = world
+const world = standIn(), { cf } = world
 let site: Awaited<ReturnType<typeof startSite>>, box: Awaited<ReturnType<typeof startBox>>, chrome: Browser
 beforeAll(async () => {
-  [site, chrome] = await Promise.all([startSite(world.at, { SALE: 'essai', PAYPAL_ID: 'marchand', PAYPAL_SECRET: 'secret', OAUTH_ID: 'nous', OAUTH_SCOPES: 'x', BOOK: 'cahier' }), chromium.launch({ channel: 'chrome' })])
+  [site, chrome] = await Promise.all([startSite(world.at, { OPEN: 'oui', OAUTH_ID: 'nous', OAUTH_SCOPES: 'x', BOOK: 'cahier' }), chromium.launch({ channel: 'chrome' })])
   box = await startBox({ INSTALLER: site.origin })
 }, 60_000)
 afterAll(async () => { await chrome.close(); await Promise.all([box.stop(), site.stop()]); await world.stop() })
@@ -121,18 +121,14 @@ test('the page that makes a key only ever leads to one of our apps', async () =>
   await close()
 }, 20_000)
 
-test('the desk: a link opens it once, then a finger. Practices and sales are there, and what we do with them', async () => {
-  // Two licences given, one of them installed, and one sold.
-  const { licence } = await book({ note: 'Pilote' }) as { licence: string }
-  await book({ note: '<img src=x onerror=alert(1)>' })
+test('the desk: a link opens it once, then a finger. Installations are there, and what we do with them', async () => {
   const her = await device({ viewport: { width: 390, height: 844 } })
   const back = (to: string) => ({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(to)})</script>` })
-  await her.page.route('https://dash.cloudflare.com/**', (r) => { const { searchParams: q } = new URL(r.request().url()); cf.codes.set('oui', { challenge: q.get('code_challenge')!, token: 'jeton' }); return r.fulfill(back(`${q.get('redirect_uri')}?code=oui&state=${q.get('state')}`)) })
-  await her.page.route('https://www.sandbox.paypal.com/**', (r) => r.fulfill(back(pp.approve(new URL(r.request().url()).searchParams.get('token')!))))
+  let token = 'jeton'
+  const agrees = (one: typeof her) => one.page.route('https://dash.cloudflare.com/**', (r) => { const { searchParams: q } = new URL(r.request().url()); cf.codes.set('oui', { challenge: q.get('code_challenge')!, token }); return r.fulfill(back(`${q.get('redirect_uri')}?code=oui&state=${q.get('state')}`)) })
+  await agrees(her)
   await her.page.goto(site.origin)
   expect(await fits(her.page)).toBe(0)
-  await her.page.getByRole('button', { name: 'J’ai déjà une licence' }).click()
-  await her.page.getByRole('textbox', { name: 'Votre licence' }).fill(licence)
   await her.page.getByLabel('Votre nom, comme les parents le liront').fill('Le cabinet de Camille')
   await her.page.getByLabel(/Votre e-mail/).fill('camille@exemple.fr')
   await her.page.getByRole('button', { name: 'Installer sur mon compte' }).click()
@@ -146,12 +142,16 @@ test('the desk: a link opens it once, then a finger. Practices and sales are the
   led = her.page.url()
   expect(led).toMatch(/^https:\/\/rendormi\.[\w-]+\.workers\.dev\/#c=[\w-]{43}&p=[\w-]+\.-7\.[\w-]+$/)
   await her.close()
-  const buyer = await device()
-  await buyer.page.route('https://www.sandbox.paypal.com/**', (r) => r.fulfill(back(pp.approve(new URL(r.request().url()).searchParams.get('token')!))))
-  await buyer.page.goto(site.origin)
-  await buyer.page.getByRole('button', { name: 'Acheter avec PayPal' }).click()
-  await buyer.page.getByText('Merci. Voici votre licence').waitFor()
-  await buyer.close()
+  // Another, who calls herself something nasty.
+  cf.open('autre', 'jeton-a'); cf.state.granted = ['autre']; token = 'jeton-a'
+  const other = await device()
+  await agrees(other)
+  await other.page.goto(site.origin)
+  await other.page.getByLabel('Votre nom, comme les parents le liront').fill('<img src=x onerror=alert(1)>')
+  await other.page.getByLabel(/Votre e-mail/).fill('autre@exemple.fr')
+  await other.page.getByRole('button', { name: 'Installer sur mon compte' }).click()
+  await other.page.getByRole('button', { name: 'Créer ma clé et ouvrir' }).waitFor({ timeout: 15_000 })
+  await other.close()
 
   const me = await device()
   await me.page.goto(`${site.origin}/admin`)
@@ -163,23 +163,23 @@ test('the desk: a link opens it once, then a finger. Practices and sales are the
   await me.page.getByText('Le cabinet de Camille').click()
   expect(me.page.url()).toBe(`${site.origin}/admin`)
   await me.page.getByRole('link', { name: 'camille@exemple.fr' }).waitFor()
-  await me.page.getByText(`${version}, à jour`).waitFor()
+  await me.page.locator('#fiches [open]').getByText(`${version}, à jour`).waitFor()
   // Typed by someone else, shown as words.
   await me.page.getByText('<img src=x onerror=alert(1)>').first().waitFor()
-  expect(await me.page.locator('.chiffres dd').allInnerTexts()).toEqual(['1', 'toutes à jour', '1', '2', expect.stringMatching(/^144,86\s€$/), expect.stringMatching(/^sur 149,00\s€, frais PayPal ôtés$/)])
-  const row = me.page.locator('#paiements tbody tr')
-  expect(await row.locator('td').allInnerTexts()).toEqual([expect.any(String), expect.stringMatching(/^RDM-/), 'acheteuse@exemple.fr', 'Payé', expect.stringMatching(/^149,00/), expect.stringMatching(/^144,86/)])
+  const figures = () => me.page.locator('.chiffres dd').allInnerTexts()
+  expect(await figures()).toEqual(['2', 'toutes à jour', '2', '2 demandes, mises à jour comprises', '0', '0'])
   await shot(me.page, 'admin')
-  // One given from here, one lost, one paid back.
-  await me.page.getByLabel('Pour qui').fill('Une école')
-  await me.page.getByRole('button', { name: 'Créer la licence' }).click()
-  expect(await me.page.getByRole('dialog').locator('code').innerText()).toMatch(/^RDM-/)
-  await me.page.getByRole('button', { name: 'Fermer' }).click()
-  await me.page.getByText('Une école', { exact: true }).waitFor()
-  pp.refund()
-  await me.page.getByRole('button', { name: 'Vérifier les remboursements' }).click()
-  await row.getByText('Remboursé le').waitFor()
-  await me.page.locator('.puce', { hasText: 'Remboursée' }).waitFor()
+  // One who abuses is blocked, then let go.
+  const nasty = me.page.locator('#fiches > li').filter({ hasText: 'autre@exemple.fr' })
+  await nasty.locator('summary').click()
+  await nasty.getByRole('button', { name: 'Bloquer' }).click()
+  await nasty.locator('.puce', { hasText: 'Bloquée' }).waitFor()
+  expect((await figures())[1]).toBe('toutes à jour, 1 bloquée')
+  await nasty.locator('summary').click()
+  expect(await nasty.getByRole('button', { name: 'Effacer sa fiche' }).count()).toBe(0)
+  await shot(me.page, 'admin-bloquee')
+  await nasty.getByRole('button', { name: 'Débloquer' }).click()
+  await nasty.locator('.puce', { hasText: 'Installée' }).waitFor()
   await me.page.getByLabel('Chercher une conseillère').fill('camille@')
   expect(await me.page.locator('#fiches > li').count()).toBe(1)
   await me.page.getByText('Le cabinet de Camille').click()
@@ -196,11 +196,11 @@ test('the desk: a link opens it once, then a finger. Practices and sales are the
   expect(me.errors).toEqual([])
 
   // The link is spent, and an access made for an app is not one for the desk.
-  const other = await device()
-  await other.page.goto(`${site.origin}/admin#c=${code}`)
-  await other.page.getByRole('button', { name: 'Créer ma clé' }).click()
-  await other.page.getByText('Cette clé n’ouvre pas cette page').waitFor()
-  await other.close(); await me.close()
+  const late = await device()
+  await late.page.goto(`${site.origin}/admin#c=${code}`)
+  await late.page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await late.page.getByText('Cette clé n’ouvre pas cette page').waitFor()
+  await late.close(); await me.close()
 }, 90_000)
 
 test('one more phone: she points it at the square, and is told when it is in. Then each device closes alone', async () => {

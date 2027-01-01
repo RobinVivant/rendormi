@@ -1,4 +1,4 @@
-// The install page, on our own account. It sells, installs, updates and hears of problems. No journal ever comes here.
+// The install page, on our own account. It installs, updates and hears of problems. No journal ever comes here.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "rendormi-site",
@@ -13,8 +13,12 @@
   "preview_urls": false,
   "assets": { "directory": "../build/site", "binding": "ASSETS", "run_worker_first": ["/paquet/*"] },
   "durable_objects": { "bindings": [{ "name": "INSTALLS", "class_name": "Install" }, { "name": "SALES", "class_name": "Sales" }] },
-  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1", "simple": { "limit": 10, "period": 60 } }],
+  // What one visitor may press in a minute, and read. The limits of a day are in `src/site/book.ts`.
+  "ratelimits": [
+    { "name": "LIMIT", "namespace_id": "1", "simple": { "limit": 10, "period": 60 } },
+    { "name": "READS", "namespace_id": "2", "simple": { "limit": 300, "period": 60 } }
+  ],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Install", "Sales"] }],
-  // SALE: fermée, essai (PayPal's rehearsal world) or ouverte. Open also needs SELLER, the name, address and SIRET the law wants shown.
-  "vars": { "SALE": "fermée", "PRICE": "149.00", "CONTACT": "contact@rendormi.com", "OAUTH_SCOPES": "account-settings.read workers-scripts.write" }
+  // OPEN: « oui » once Cloudflare lets any account authorize our registration. Before that, a visitor would only meet its refusal.
+  "vars": { "OPEN": "non", "CONTACT": "contact@rendormi.com", "OAUTH_SCOPES": "account-settings.read workers-scripts.write" }
 }
