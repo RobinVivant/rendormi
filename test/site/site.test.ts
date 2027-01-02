@@ -139,6 +139,9 @@ test('one account cannot be installed on without end', async () => {
 
 test('whoever presses or asks too fast is told to wait, and a huge demand is not read', async () => {
   const from = { 'cf-connecting-ip': '203.0.113.7' }, ask = (body: object = {}) => send('/commence', { how: 'compte', practice: 'Robot', email: 'robot@exemple.fr', ...body }, from, counted)
+  // The counts start again at each minute of the clock: all of this has to fit in one.
+  const left = 60_000 - Date.now() % 60_000
+  if (left < 15_000) await Bun.sleep(left + 200)
   const big = await send('/commence', { how: 'compte', practice: 'Robot', email: 'robot@exemple.fr', filler: 'x'.repeat(20_000) }, from, counted)
   expect(big.status).toBe(400)
   const pressed = await Promise.all(Array.from({ length: 14 }, () => ask().then((r) => r.status)))
@@ -148,7 +151,7 @@ test('whoever presses or asks too fast is told to wait, and a huge demand is not
   // Forty at a time: a Mac keeps only 128 connections waiting, and drops the others before the site sees them.
   while (asked.length < 320) asked.push(...await Promise.all(Array.from({ length: 40 }, (_, i) => fetch(`${counted.origin}${i % 2 ? '/registre' : `/suivi/${'x'.repeat(32)}`}`, { headers: from }).then((r) => r.status))))
   expect(asked.filter((s) => s === 429).length).toBeGreaterThanOrEqual(20)
-}, 30_000)
+}, 45_000)
 
 test('a way back that is not hers, or used twice, installs nothing', async () => {
   expect((await authorize({ practice: 'Camille' }, 'mine', 'jeton', `voyage_${'x'.repeat(32)}=${'x'.repeat(32)}`)).where).toBe('/?refus=1')
