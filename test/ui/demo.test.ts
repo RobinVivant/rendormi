@@ -30,6 +30,10 @@ test('two screens side by side: what the parent notes is on hers, and nothing le
   const { page, errors, asked, coach, papa, close } = await visit(chrome, { viewport: { width: 1440, height: 900 } })
   await papa.getByRole('button', { name: /s’endort/ }).first().waitFor()
   await coach.getByText('Posé éveillé au coucher').first().waitFor()
+  // Nothing of the app is written twice: the demo carries its very files, but for the style sheet that follows its button.
+  const app = [...new Bun.Glob('a/*').scanSync('build/app')].filter((f) => !f.endsWith('.css'))
+  expect(app.length).toBeGreaterThan(0)
+  for (const f of app) expect([f, Buffer.from(await (await fetch(`${files.origin}/${f}`)).arrayBuffer()).equals(readFileSync(`build/app/${f}`))]).toEqual([f, true])
   await shot(page, 'demo-large')
   await papa.locator('.adds').getByRole('button', { name: 'Remarque' }).click()
   const form = papa.getByRole('dialog', { name: 'Remarque' })

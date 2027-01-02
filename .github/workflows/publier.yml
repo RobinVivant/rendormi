@@ -57,14 +57,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: false
-      - name: The new version answers, and the consultants read its notes
+      - name: What was just made is online, notes and demo included
         run: |
           version=$(jq -r .version package.json)
+          same() { curl -fsS "$1" | cmp -s - "$2"; }
           for _ in $(seq 30); do
-            if [ "$(curl -fsS https://rendormi.com/version)" = "$version" ] && curl -fsS https://rendormi.com/nouveautes.json | cmp -s - build/site/nouveautes.json && curl -fsS -o /dev/null https://demo.rendormi.com/; then exit 0; fi
+            # The page of the demo names the files of the app, and `demo.js` holds its server.
+            if [ "$(curl -fsS https://rendormi.com/version)" = "$version" ] \
+              && same https://rendormi.com/nouveautes.json build/site/nouveautes.json \
+              && same https://demo.rendormi.com/cabinet build/demo/cabinet.html \
+              && same https://demo.rendormi.com/demo/demo.js build/demo/demo/demo.js; then exit 0; fi
             sleep 5
           done
-          echo "rendormi.com does not answer as $version, or not with its notes" >&2
+          echo "rendormi.com or its demo is not $version as it was made" >&2
           exit 1
 
   etiqueter:
