@@ -11,6 +11,7 @@ import { Docs, DocsFace, Reader } from './docs.tsx'
 import { yesterday } from './edit.tsx'
 import { Fil, FilFace } from './fil.tsx'
 import { Gear, Left, Mark } from './icons.tsx'
+import { ALLOW, HomeScreen, NONE, SYSTEM } from './install.tsx'
 import { told, useNews } from './news.ts'
 import { NightScreen, isNightTime } from './night.tsx'
 import { Nights, NightsFace, PlanFace, PlanView, allNights } from './nights.tsx'
@@ -26,6 +27,7 @@ import { keepUpdated, onDay, renew, show } from './update.ts'
 import { Transcription, VoiceSheet, Voices, VoicesFace } from './voice.tsx'
 import { Copies, Excel } from './excel.tsx'
 import { Letter } from './letter.tsx'
+import { Shortcut, useNightAsked } from './shortcut.tsx'
 import { Visit } from './visit.tsx'
 import { loose } from '../shared/voices.ts'
 import { follow } from './listen.ts'
@@ -52,7 +54,8 @@ function App() {
   // The other parent can start the night at any moment: that never takes away what is being read or written here.
   const busy = useBusy()
   const dark = useRef(false)
-  const night = dark.current = Boolean(data && parent && yes && !left && !computer && isNightTime(data, now)) && (dark.current || !(busy || place === 'bilan'))
+  const [asked, askedOff] = useNightAsked(() => setLeft(false))
+  const night = dark.current = Boolean(data && parent && yes && !left && (asked || !computer && isNightTime(data, now))) && (asked || dark.current || !(busy || place === 'bilan'))
   // On a computer the consultant's plans are always on the board, so nothing opens there.
   const full = wide, beside = full && !parent
   const { news, fresh, readPlans } = useNews(data, night || !yes || (beside && place === 'consigne') ? null : place, night || !yes ? null : reading)
@@ -74,7 +77,7 @@ function App() {
   if (link === 'signed-out') return <SignIn problem={problem} />
   if (!data) return <main class="sign-in"><p>{link === 'offline' ? 'Pas de réseau. L’app s’ouvrira dès qu’il revient.' : 'Ouverture…'}</p></main>
   if (!yes) return <Consent data={data} offline={link === 'offline'} onLook={() => setLook(true)} />
-  if (night) return <NightScreen data={data} link={link} kept={kept} problem={problem} now={now} onLeave={() => setLeft(true)} />
+  if (night) return <NightScreen data={data} link={link} kept={kept} problem={problem} now={now} onLeave={() => { askedOff(); setLeft(true) }} />
   if (place === 'bilan') return <Report data={data} now={now} onClose={close} />
 
   const last = allNights(data, now).at(-1)!
@@ -180,8 +183,8 @@ function Notifications({ person, parent }: { person: string; parent: boolean }) 
     <section>
       <h2>Notifications</h2>
       <p>Quand quelqu’un d’autre ajoute quelque chose dans le fil, ou modifie une consigne, une notification arrive sur cet appareil. Jamais pour ce que tu fais toi-même, et d’office pas pour les saisies de la nuit : elles réveilleraient celui qui dort.</p>
-      {state === 'absent' && <p class="hint">Mets d’abord l’app sur l’écran d’accueil, puis ouvre-la depuis son icône et reviens ici.</p>}
-      {state === 'refused' && <p class="hint">Elles sont refusées pour l’instant. Réglages de l’iPhone, Notifications, Rendormi : autorise-les, puis reviens ici.</p>}
+      {state === 'absent' && <p class="hint">{NONE}</p>}
+      {state === 'refused' && <p class="hint">Elles sont refusées pour l’instant. {ALLOW[SYSTEM]}</p>}
       {state === 'off' && <button type="button" class="pill wide" disabled={busy || !ready} onClick={on}>{busy ? 'Activation…' : 'Activer les notifications'}</button>}
       {state === 'on' && <>
         <p>Activées sur cet appareil, pour :</p>
@@ -192,46 +195,17 @@ function Notifications({ person, parent }: { person: string; parent: boolean }) 
   )
 }
 
-/** Asked for by the parent, and shown once: only its fingerprint is kept. */
-function ShortcutCode() {
-  const [code, setCode] = useState(''), [error, setError] = useState('')
-  return <>
-    {code ? <p>Ton code raccourci, affiché une seule fois : <code class="code">{code}</code></p>
-      : <button type="button" class="pill" onClick={() => {
-        setError('')
-        void fetch(api('shortcut'), { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(15_000) }).then(async (r) => { if (!r.ok) throw new Error(); setCode((await r.json() as { code: string }).code) }).catch(() => setError('Ça n’a pas marché. Vérifie le réseau, puis réessaie.'))
-      }}>Créer mon code raccourci</button>}
-    {!code && <p class="hint">Un nouveau code remplace l’ancien.</p>}
-    <p class="error" role="alert">{error}</p>
-  </>
-}
-
 function Settings({ data, waiting }: { data: Snapshot; waiting: number }) {
   const { fem } = words(), { person } = data.me, parent = data.me.role === 'parent'
   return (
     <>
       <section>
-        <h2>Sur l’écran d’accueil</h2>
-        {!parent && <p>Pour y avoir toutes tes familles, reviens d’abord à ta <a href="/">liste de familles</a>.</p>}
-        <p>Dans Safari, touche les trois points à côté de l’adresse, puis « Partager », descends et choisis « Sur l’écran d’accueil ». Si le bouton Partager est déjà à l’écran, commence par lui.</p>
-        <p>{parent ? 'À la première ouverture, l’app redemande ton lien personnel : garde-le sous la main.' : 'À la première ouverture, touche « Se connecter » : ta clé suffit.'}</p>
+        {!parent && <p>Pour avoir toutes tes familles sous une seule icône, reviens d’abord à ta <a href="/">liste de familles</a>.</p>}
+        <HomeScreen parent={parent} />
       </section>
       <Notifications person={person} parent={parent} />
       <Transcription />
-      {parent && <section>
-        <h2>Le raccourci de nuit</h2>
-        <p>Un appui note « réveillé{fem} », le suivant « rendormi{fem} », sans ouvrir l’app.</p>
-        <ShortcutCode />
-        <ol>
-          <li>App Raccourcis : nouveau raccourci, action « Obtenir le contenu de l’URL ».</li>
-          <li>URL : <code>{location.origin}{HOME}api/tap</code></li>
-          <li>Méthode (Method) : POST.</li>
-          <li>En-têtes (Headers) : <b>une seule ligne</b>. À gauche, dans Clé (Key) : <code>Authorization</code>. À droite, dans Texte (Text) : <code>Bearer</code>, une espace, puis ton code raccourci.</li>
-          <li>Pour une confirmation, ajoute « Afficher la notification » avec « Contenu de l’URL ».</li>
-          <li>Réglages de l’iPhone, Bouton Action : choisis ce raccourci. Sans bouton Action, ajoute-le à l’écran verrouillé.</li>
-        </ol>
-        <p class="hint">Le code raccourci sait seulement poser un repère : il ne permet pas de lire le journal. Sans réseau, le raccourci échoue ; l’écran de nuit de l’app, lui, garde la saisie.</p>
-      </section>}
+      {parent && <Shortcut />}
       <Excel parent={parent} />
       {parent ? <MyConsent data={data} /> : <Copies />}
       <Letter to={api('letter')} parent={parent} title="h2" />

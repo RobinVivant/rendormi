@@ -53,11 +53,12 @@ for (const f of ['openjpeg', 'jbig2']) await cp(`${reader}/wasm/${f}_nowasm_fall
 await Bun.write(`${out}/index.html`, fill(sources[0]!))
 await Bun.write(`${out}/sw.js`, fill(sources[1]!))
 
-/** App icon: a blue moon and a small sun, drawn here to avoid a binary asset. */
-function icon(size: number): Uint8Array {
+/** App icon: a blue moon and a small sun, drawn here to avoid a binary asset. `bare`: the moon alone, which Android colours itself at the top of the screen. */
+function icon(size: number, bare = false): Uint8Array {
   const px = Buffer.alloc((size * 4 + 1) * size)
   const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i]! - v) * Math.min(1, Math.max(0, t)))
   const colour = (x: number, y: number) => {
+    if (bare) return [Number(Math.hypot(x - 0.45, y - 0.55) < 0.43 && Math.hypot(x - 0.643, y - 0.357) > 0.351), 0, 0]
     const sun = Math.hypot(x - 0.685, y - 0.325)
     if (sun < 0.088) return mix([255, 232, 140], [255, 196, 24], sun / 0.075)
     const moon = Math.hypot(x - 0.465, y - 0.545) < 0.3 && Math.hypot(x - 0.6, y - 0.41) > 0.245
@@ -68,7 +69,7 @@ function icon(size: number): Uint8Array {
     // Nine samples a pixel keep the edges smooth.
     let c = [0, 0, 0]
     for (let k = 0; k < 9; k++) { const s = colour((i + (k % 3) / 3 + 1 / 6) / size, (j + Math.floor(k / 3) / 3 + 1 / 6) / size); c = c.map((v, n) => v + s[n]! / 9) }
-    px.set([...c.map(Math.round), 255], j * (size * 4 + 1) + 1 + i * 4)
+    px.set(bare ? [255, 255, 255, Math.round(c[0]! * 255)] : [...c.map(Math.round), 255], j * (size * 4 + 1) + 1 + i * 4)
   }
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type), data])
@@ -81,6 +82,7 @@ function icon(size: number): Uint8Array {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(px)), chunk('IEND', Buffer.alloc(0))])
 }
 for (const s of [180, 192, 512]) await Bun.write(`${out}/icon-${s}.png`, icon(s))
+await Bun.write(`${out}/badge-96.png`, icon(96, true))
 // The listeners fetch the models themselves, so only they may reach that place.
 if (engines.startsWith('https://')) await Bun.write(`${out}/_headers`, (await Bun.file(`${out}/_headers`).text()).replace("'wasm-unsafe-eval'; connect-src 'self'", `'wasm-unsafe-eval'; connect-src 'self' ${new URL(engines).origin}`))
 

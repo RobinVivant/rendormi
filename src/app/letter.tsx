@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { KINDS, MOST, type Kind, type Letter as Sent } from '../shared/letter.ts'
-import { thisDevice } from './devices.tsx'
+import { thisDevice } from './install.tsx'
 import { Check } from './icons.tsx'
 import { trail } from './tiles.tsx'
 import { Seg, Sheet } from './ui.tsx'

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { deviceOf, handheld } from '../shared/device.ts'
+import { handheld } from '../shared/device.ts'
 import { MIN, dateOf, dayMonth, hm } from '../shared/time.ts'
+import { thisDevice } from './install.tsx'
 import { Check, Key, Laptop, Phone, Right } from './icons.tsx'
 import { Sheet } from './ui.tsx'
 
@@ -14,8 +15,6 @@ export const FAILED = 'Ça n’a pas marché. Vérifie le réseau, puis réessai
 export const when = (at: number, now: number) => dateOf(at) === dateOf(now) ? `aujourd’hui à ${hm(at)}` : dateOf(at) === dateOf(now - 24 * 60 * MIN) ? `hier à ${hm(at)}` : `le ${dayMonth(dateOf(at))}`
 const day = (at: number, now: number) => dateOf(at) === dateOf(now) ? 'aujourd’hui' : `le ${dayMonth(dateOf(at))}`
 
-/** This very device, as it will read in the list. */
-export const thisDevice = () => deviceOf(navigator.userAgent, navigator.maxTouchPoints > 1, matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true)
 const called = (d: Device) => (d.name ?? (d.here ? thisDevice() : 'Appareil')).split(', ') as [string, string?]
 
 export function Share({ url, what }: { url: string; what: string }) {
