@@ -1,3 +1,4 @@
+import { appOf } from '../shared/device.ts'
 import type { Me } from '../shared/types.ts'
 import type { Family } from './family.ts'
 import { COOKIE, YEAR, body, cookieOf, error, json, setCookie } from './http.ts'
@@ -22,7 +23,7 @@ export default {
     if (rest === '/') return env.ASSETS.fetch(`${origin}/`)
     if (rest === '/manifest.webmanifest') {
       const app = await env.ASSETS.fetch(`${origin}${rest}`)
-      return new Response(JSON.stringify({ ...await app.json() as object, id: pathname.slice(0, -rest.length + 1), start_url: pathname.slice(0, -rest.length + 1) }), { headers: app.headers })
+      return new Response(JSON.stringify(appOf(await app.json() as object, `/f/${id}/`)), { headers: app.headers })
     }
     if (rest === '/api/enter' && r.method === 'POST') {
       const from = r.headers.get('origin')

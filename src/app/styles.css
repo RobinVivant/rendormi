@@ -21,6 +21,8 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: var(--page); }
 html:has(dialog[open]) { overflow: hidden; }
+/* Android would reload the page under our own pull. An iPhone keeps its bounce, where the message hangs. */
+@supports not (-webkit-touch-callout: none) { html, body { overscroll-behavior-y: contain; } }
 body { margin: 0; color: var(--ink); -webkit-tap-highlight-color: transparent; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 21px; line-height: 1.18; font-weight: 720; letter-spacing: -.02em; text-wrap: balance; }
@@ -266,7 +268,7 @@ a.pill { display: inline-flex; align-items: center; color: inherit; text-decorat
 .leaf { display: block; width: 100%; height: auto; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px var(--line); } .leaf + .leaf { margin-top: 10px; }
 
 /* `.in` is the open view, in its own sheet on a phone and inside its tile on a computer. */
-.t-reglages p, .in li { margin-bottom: 8px; } .in .legend li { margin: 0; } .in > section > ol:not(.thread) { padding-left: 22px; } .in .thread li { margin-bottom: 0; } .in > section > p { margin-bottom: 10px; }
+.t-reglages p, .in li { margin-bottom: 8px; } .in > section > .choice, .about > .choice { margin-bottom: 14px; } .in > section > .choice ~ .pill.wide { margin-bottom: 10px; } .in ol code.code { display: block; margin: 8px 0; padding: 10px 12px; } .in .legend li { margin: 0; } .in > section > ol:not(.thread) { padding-left: 22px; } .in .thread li { margin-bottom: 0; } .in > section > p { margin-bottom: 10px; }
 
 .sign-in { max-width: 420px; margin: 0 auto; padding: 16vh 20px 40px; } .sign-in .mark { width: 72px; height: 72px; margin-left: -6px; } .sign-in h1 { font-size: 40px; margin: 10px 0 8px; } .sign-in .act { width: 100%; margin-top: 16px; text-decoration: none; } .sign-in .act + .pill { margin: 10px 0 14px; } .sign-in input { background: var(--bg) !important; }
 .sign-in.consent { max-width: 560px; padding-top: max(28px, 6vh); } .sign-in.consent h1 { font-size: 32px; } .sign-in.consent > p { margin: 10px 0; } .sign-in.consent .notice { width: 100%; margin: 16px 0 0; padding: 12px 18px; }

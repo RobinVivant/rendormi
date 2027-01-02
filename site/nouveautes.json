@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.9.0",
+    "title": "L’app s’installe aussi bien sur Android que sur iPhone",
+    "points": [
+      "L’app reconnaît le téléphone et montre les bons gestes pour l’installer. Sur Android, un bouton suffit le plus souvent.",
+      "Sur Android, un appui long sur l’icône de l’app installée propose « Écran de nuit », même sans réseau.",
+      "Le raccourci qui note un réveil sans ouvrir l’app existe aussi sur Android : une seule ligne à copier.",
+      "Quand les notifications sont bloquées, l’app explique où les autoriser, selon l’appareil."
+    ]
+  },
+  {
     "version": "0.8.2",
     "title": "Chaque journée va jusqu’au petit-déjeuner du lendemain",
     "points": [
