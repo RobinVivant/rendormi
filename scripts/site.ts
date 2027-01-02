@@ -1,11 +1,12 @@
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { packed, readRelease } from '../src/installer/release.ts'
+import { wrongWith } from './nouveautes.ts'
 
 /** Makes `build/site`: the install page, and the app it carries. `scripts/demo.ts` makes the demo. Expects a fresh `bun run build`. */
 const release = await readRelease('build'), out = 'build/site'
 // What a version brings is told to those who have not got it yet: none goes out without a word.
-const news = await Bun.file('site/nouveautes.json').text(), [last] = JSON.parse(news) as { version: string }[]
-if (last?.version !== release.version) { console.error(`site/nouveautes.json commence par ${last?.version}, et l’app est en ${release.version} : écrivez ce que cette version apporte.`); process.exit(1) }
+const news = await Bun.file('site/nouveautes.json').text(), wrong = wrongWith(JSON.parse(news), release.version)
+if (wrong.length) { console.error(`site/nouveautes.json ne peut pas partir :\n${wrong.join('\n')}`); process.exit(1) }
 await rm(out, { recursive: true, force: true })
 await mkdir(`${out}/paquet`, { recursive: true })
 await cp('site/page', out, { recursive: true })
