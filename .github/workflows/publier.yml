@@ -1,0 +1,83 @@
+# Every pull request is checked. What reaches `main` is checked again, then goes online: rendormi.com, with the app it installs, and the demo.
+# The voice models are not part of it, see docs/exploitation.md.
+name: Publier
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publier-${{ github.ref }}
+  # A new push replaces the checks of a pull request, and never cuts a publication short.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verifier:
+    # A Mac: the tests read a QR code as a phone's camera does, which Chrome only knows how to do there.
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/avant.ts
+      - run: bunx playwright install webkit
+      - run: bun run check
+        env:
+          JOBS: 2
+
+  publier:
+    needs: verifier
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Holds the key to Cloudflare, and only lets `main` in.
+    environment:
+      name: production
+      url: https://rendormi.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run enligne
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: false
+      - name: The new version answers
+        run: |
+          version=$(jq -r .version package.json)
+          for _ in $(seq 30); do
+            if [ "$(curl -fsS https://rendormi.com/version)" = "$version" ] && curl -fsS -o /dev/null https://demo.rendormi.com/; then exit 0; fi
+            sleep 5
+          done
+          echo "rendormi.com does not answer as $version" >&2
+          exit 1
+
+  etiqueter:
+    needs: publier
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag a version the first time it goes online
+        run: |
+          tag="v$(jq -r .version package.json)"
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then echo "$tag is already there"; else git tag "$tag" && git push origin "$tag"; fi
