@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.8.2",
+    "title": "Chaque journée va jusqu’au petit-déjeuner du lendemain",
+    "points": [
+      "Dans « Jours et nuits », la vue « Journées » montre aussi le lever et le petit-déjeuner du lendemain matin.",
+      "Si aucun petit-déjeuner n’est noté, le premier lait du matin s’affiche à sa place.",
+      "Le lait en 24 h s’arrête toujours au lever : le biberon du matin compte pour le jour qui commence.",
+      "Sur ordinateur, le tableau ne dépasse plus quand il y a trois siestes ou plus.",
+      "Après l’ajout de la première famille, ce qui est ouvert pour en ajouter une autre ne se ferme plus tout seul."
+    ]
+  },
+  {
     "version": "0.8.1",
     "title": "Des accès mieux protégés, à installer dès que possible",
     "points": [

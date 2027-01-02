@@ -71,10 +71,15 @@ test('closed while it opens, twice in a row or with the back gesture, it always 
   // A notification shows another tile in the window already open: it closes into that one.
   await page.evaluate(() => { location.hash = '#consigne' })
   await page.getByRole('dialog', { name: 'Consignes' }).waitFor()
-  await page.waitForTimeout(400)
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
   await press(page, 'Fermer')
+  // Held as soon as it starts, however long the page takes to start it.
+  await page.waitForFunction(() => {
+    const moves = document.getAnimations().filter((a) => a.playState === 'running' && (a.effect as KeyframeEffect).target?.closest('.grown'))
+    for (const a of moves) { a.pause(); a.currentTime = 219.9 }
+    return moves.length
+  })
   const [to, tile] = await page.evaluate(() => {
-    for (const a of document.getAnimations()) { a.pause(); a.currentTime = 219.9 }
     return ['.pane', '.t-consigne'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [r.left, r.top].map(Math.round) })
   })
   expect(to).toEqual(tile!)

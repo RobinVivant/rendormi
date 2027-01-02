@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { agreed, answerOf } from '../shared/consent.ts'
 import { dateOf, hm, longDate } from '../shared/time.ts'
 import type { Consent } from '../shared/types.ts'
@@ -205,6 +205,8 @@ export function PracticePage() {
   const [data, set] = useState<Practice | null>(null)
   const [out, setOut] = useState<string | null>(null), [offline, setOffline] = useState(false)
   const [links, setLinks] = useState<{ child: string; links: Link[]; again?: boolean } | null>(null)
+  /** Her list with the family just added. Adding another moves once it is there, which would empty whatever she had opened in it. */
+  const listed = useRef<Promise<void>>(Promise.resolve())
   const wide = useScreen(WIDE)
   const [made, setMade] = useState(false)
   const load = async () => {
@@ -255,7 +257,7 @@ export function PracticePage() {
   const key = installer && <MyKey site={installer} keys={data.keys} made={made} now={now} onMake={makeKey} onSeen={() => setMade(false)} onChange={() => void load()} />
   /** Until she has seen how it works, it comes before anything else. */
   const first = !data.keys.length || made
-  const add = !links && <Add first={!families.length} me={name} children={families.map((f) => f.child)} onStopped={() => void load()} onAdded={(child, l) => { setLinks({ child, links: l }); void load(); scrollTo(0, 0) }} />
+  const add = !links && <Add first={!families.length} me={name} children={families.map((f) => f.child)} onStopped={() => void load()} onAdded={(child, l) => { setLinks({ child, links: l }); listed.current = load(); scrollTo(0, 0) }} />
   const update = installer && `${installer}/?maj=${encodeURIComponent(location.origin)}&de=${version}`
   return (
     <>
@@ -263,7 +265,7 @@ export function PracticePage() {
       {update && latest && <p class="notice news" role="status"><span><b>Une nouvelle version est prête</b>{latest.title}</span> <a class="pill" href={update}>Découvrir</a></p>}
       <main class={`board practice ${families.length ? 'some' : ''}`}>
         <div>
-        {links && <Links {...links} onDone={() => setLinks(null)} />}
+        {links && <Links {...links} onDone={() => void listed.current.then(() => setLinks(null))} />}
         {!families.length && !links && <section class="tile"><h2>Bienvenue</h2><p>Ajoute ta première famille : tu obtiens un lien pour chaque parent, à lui envoyer. Rien à installer pour eux.</p></section>}
         {first && key}
         {/* Under six families, nobody would find it on a phone. */}

@@ -1,24 +1,34 @@
 import { Database as Sqlite } from 'bun:sqlite'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Role } from '../src/shared/types.ts'
 import { SAID } from '../src/shared/consent.ts'
 import { sha256 } from '../src/worker/store.ts'
 
+/** A port and one for the inspector, held until `free`: suites run side by side, and one must never talk to the server of another. Both under 49152, where macOS draws its own. */
+function ports() {
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 14_000), held = join(tmpdir(), `rendormi-port-${port}`)
+    try { mkdirSync(held) } catch { continue }
+    const free = () => rmSync(held, { recursive: true, force: true })
+    try { for (const p of [port, port + 14_000]) void Bun.serve({ port: p, fetch: () => new Response() }).stop(true); return { port, free } } catch { free() }
+  }
+}
+
 /** One of our real Workers on this computer, with nothing kept from before. */
 export async function serve(config: string, health: string, vars: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'rendormi-'))
+  const dir = mkdtempSync(join(tmpdir(), 'rendormi-')), { port, free } = ports()
+  const clean = () => { rmSync(dir, { recursive: true, force: true }); free() }
   const env = { PATH: process.env.PATH!, HOME: dir, WRANGLER_SEND_METRICS: 'false', CI: '1' }
-  const port = 20_000 + Math.floor(Math.random() * 20_000)
-  const proc = Bun.spawn(['node_modules/.bin/wrangler', 'dev', '-c', config, '--local', '--port', String(port), '--inspector-port', String(port + 20_000), '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { env, stdout: 'ignore', stderr: 'ignore' })
+  const proc = Bun.spawn(['node_modules/.bin/wrangler', 'dev', '-c', config, '--local', '--port', String(port), '--inspector-port', String(port + 14_000), '--persist-to', dir, '--show-interactive-dev-session=false', ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { env, stdout: 'ignore', stderr: 'ignore' })
   const origin = `http://localhost:${port}`
   for (let i = 0; ; i++) {
     if (await fetch(origin + health).then((r) => r.ok, () => false)) break
-    if (i > 100 || proc.exitCode !== null) { proc.kill(); rmSync(dir, { recursive: true, force: true }); throw new Error(`wrangler dev did not start (exit ${proc.exitCode})`) }
+    if (i > 100 || proc.exitCode !== null) { proc.kill(); clean(); throw new Error(`wrangler dev did not start (exit ${proc.exitCode})`) }
     await Bun.sleep(150)
   }
-  return { origin, dir, stop: async () => { proc.kill(); await proc.exited; rmSync(dir, { recursive: true, force: true }) } }
+  return { origin, dir, stop: async () => { proc.kill(); await proc.exited; clean() } }
 }
 
 /** The install page. `standIn`: who answers for Cloudflare. */

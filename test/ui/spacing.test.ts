@@ -52,6 +52,7 @@ const crowded = (page: Page) => page.evaluate((least) => {
   return out
 }, LEAST)
 
+// Four browsers at once through nearly every screen: seconds here, close to a minute on GitHub's computers.
 for (const [size, opts] of [['iPhone', { colorScheme: 'dark' }], ['petit', { viewport: { width: 320, height: 640 } }], ['ordinateur', { viewport: { width: 1100, height: 900 }, isMobile: false }], ['portable', { viewport: { width: 1440, height: 780 }, isMobile: false }]] as const) {
   test.concurrent(`nothing touches in the forms and the opened tiles, ${size}`, async () => {
     const { context, page, errors } = await phone({ reducedMotion: 'reduce', serviceWorkers: 'block', ...opts })
@@ -174,7 +175,7 @@ for (const [size, opts] of [['iPhone', { colorScheme: 'dark' }], ['petit', { vie
     expect(found).toEqual({})
     expect(errors).toEqual([])
     await context.close()
-  }, 40_000)
+  }, 120_000)
 }
 
 for (const [size, opts] of [['iPhone', {}], ['ordinateur', { viewport: { width: 1100, height: 900 }, isMobile: false }], ['grand écran', { viewport: { width: 1440, height: 780 }, isMobile: false }]] as const) {
@@ -198,5 +199,5 @@ for (const [size, opts] of [['iPhone', {}], ['ordinateur', { viewport: { width: 
       await context.close()
     }
     expect(found).toEqual({})
-  }, 40_000)
+  }, 120_000)
 }

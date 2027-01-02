@@ -3,7 +3,7 @@ import { chromium, type Browser, type BrowserContextOptions, type Page } from 'p
 import { version } from '../../package.json'
 import { startBox, startSite } from '../server.ts'
 import { standIn } from '../site/stand-in.ts'
-import { shot } from '../phone.ts'
+import { PATIENCE, shot } from '../phone.ts'
 
 /** Her access, from one end to the other, with a finger the browser pretends to read. Chrome only: Safari's engine has no such finger to lend. */
 const world = standIn(), { cf } = world
@@ -17,7 +17,7 @@ afterAll(async () => { await chrome.close(); await Promise.all([box.stop(), site
 /** A device and its finger. What the finger opens can be carried to another device, as Apple and Google do. */
 async function device(opts: BrowserContextOptions = {}) {
   const context = await chrome.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', timezoneId: 'Europe/Paris', ...opts }), page = await context.newPage(), errors: string[] = []
-  context.setDefaultTimeout(6_000)
+  context.setDefaultTimeout(PATIENCE)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load/.test(m.text())) errors.push(m.text()) })
   page.on('dialog', (d) => void d.accept())

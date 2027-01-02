@@ -59,6 +59,20 @@ test('milk is added up over 24 hours, the bottles of the night with the day befo
   expect(milkTotal(d, instant(D, '20:00'))).toBeNull()
 })
 
+test('a day ends with breakfast the next morning, or the first milk, which counts with the next day only', () => {
+  const meal = (d: string, a: string): FoodEntry => ({ ...milk(d, a), data: { meal: 'petit-dejeuner', amount: 'bien' } })
+  const all = [night(Y, '19:30', '07:00'), meal(D, '07:30'), night(D, '19:15', '06:40'), milk(T, '03:10', { ml: 150 }), milk(T, '06:50', { ml: 120 })]
+  const first = days(all, later)
+  expect(first.next).toMatchObject({ upAt: instant(T, '06:40'), meal: { start: instant(T, '06:50') }, waiting: false })
+  expect(first.milk.ml).toBe(150)
+  // A breakfast wins over the bottle before it, and a bottle late in the morning is none.
+  expect(days([...all, meal(T, '08:00')], later).next.meal!.start).toBe(instant(T, '08:00'))
+  expect(days([night(D, '19:15', '06:40'), milk(T, '10:30')], later).next.meal).toBeNull()
+  // Not noted is not the same as not there yet.
+  expect(days([night(D, '19:15', null)], instant(T, '04:00')).next).toEqual({ upAt: null, meal: null, waiting: true })
+  expect(days([nap(D, '10:10', '11:00')], later).next).toEqual({ upAt: null, meal: null, waiting: false })
+})
+
 test('quantities written before there was a field are read, and nothing else is taken for one', () => {
   const read = (text: string) => mlOf(milk(D, '10:00', { text }))
   expect(['120 ml', '90ml', '70', '110 ml (fin de son bib)', 'environ 150 ML', '200 ml dans le lit'].map(read)).toEqual([120, 90, 70, 110, 150, 200])
