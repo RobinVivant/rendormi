@@ -2,12 +2,14 @@
  * What must be true before a version goes online by itself. `.github/workflows/publier.yml` asks it of every pull request.
  *
  * - An app that changed has a new number. Otherwise nobody would be told of it, and the code under its tag would no longer be the one installed.
+ * - The consultants can read what it brings, and a new number is above every other: an app only announces a higher one. Going back to a version already out stays possible.
  * - The voice models it names are already online: they are put there by hand.
  */
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PACKS } from '../src/shared/engines.ts'
+import { wrongWith } from './nouveautes.ts'
 
 const MODELS = 'https://modeles.rendormi.com', { version } = await Bun.file('package.json').json() as { version: string }, tag = `v${version}`
 const stop = (why: string): never => { console.error(why); process.exit(1) }
@@ -18,12 +20,17 @@ async function made(dir: string): Promise<Map<string, string>> {
   return new Map(await Promise.all(files.map(async (f) => [f, new Bun.CryptoHasher('sha256').update(await Bun.file(join(dir, 'build', f)).bytes()).digest('hex')] as const)))
 }
 
+const wrong = wrongWith(await Bun.file('site/nouveautes.json').json(), version)
+if (wrong.length) stop(`site/nouveautes.json ne peut pas partir :\n${wrong.join('\n')}`)
 const pieces = Object.values(PACKS).flatMap((p) => p.hashes.map((_, n) => `${MODELS}/${p.id}/${n}`))
 const missing = (await Promise.all(pieces.map(async (url) => (await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(30_000) }).catch(() => null))?.ok ? null : url))).filter((x) => x !== null)
 if (missing.length) stop(`Ces morceaux des modèles ne sont pas en ligne. Lancez d’abord « bun run modeles » :\n${missing.join('\n')}`)
 
-if (Bun.spawnSync(['git', 'rev-parse', '-q', '--verify', `refs/tags/${tag}`]).exitCode) console.log(`${tag} est une nouvelle version`)
-else {
+if (Bun.spawnSync(['git', 'rev-parse', '-q', '--verify', `refs/tags/${tag}`]).exitCode) {
+  const above = Bun.spawnSync(['git', 'tag', '--list', 'v*']).stdout.toString().split('\n').filter((t) => t && t.slice(1).localeCompare(version, 'en', { numeric: true }) > 0)
+  if (above.length) stop(`${above.join(', ')} est déjà en ligne : ${version} ne serait annoncée à personne.`)
+  console.log(`${tag} est une nouvelle version`)
+} else {
   const there = await mkdtemp(join(tmpdir(), 'rendormi-avant-'))
   try {
     run('.', 'git', 'worktree', 'add', '--detach', there, tag)

@@ -57,14 +57,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: false
-      - name: The new version answers
+      - name: The new version answers, and the consultants read its notes
         run: |
           version=$(jq -r .version package.json)
           for _ in $(seq 30); do
-            if [ "$(curl -fsS https://rendormi.com/version)" = "$version" ] && curl -fsS -o /dev/null https://demo.rendormi.com/; then exit 0; fi
+            if [ "$(curl -fsS https://rendormi.com/version)" = "$version" ] && curl -fsS https://rendormi.com/nouveautes.json | cmp -s - build/site/nouveautes.json && curl -fsS -o /dev/null https://demo.rendormi.com/; then exit 0; fi
             sleep 5
           done
-          echo "rendormi.com does not answer as $version" >&2
+          echo "rendormi.com does not answer as $version, or not with its notes" >&2
           exit 1
 
   etiqueter:
