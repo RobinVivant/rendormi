@@ -68,6 +68,8 @@ test('in the other account she sees what it holds, then a parent finds everythin
   await page.getByRole('button', { name: 'Effacer cet import' }).click()
   await page.locator('.coming').waitFor({ state: 'detached' })
   await pick(page)
+  // Her list comes back late: what she opens next must not vanish when it does.
+  await context.route('**/api/practice?*', async (r) => { await Bun.sleep(1_500); await r.continue() })
   await sheet.getByRole('button', { name: 'Importer la famille' }).click()
   await page.getByRole('heading', { name: 'Lou : le lien à envoyer' }).waitFor()
   const link = await page.locator('.link-of code').innerText()
