@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import readSquare from 'jsqr'
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright'
 import { version } from '../../package.json'
 import { startBox, startSite } from '../server.ts'
@@ -227,10 +228,12 @@ test('one more phone: she points it at the square, and is told when it is in. Th
     await shot(one.page, 'appareil-ajouter')
     // Read as a phone's camera does, from the picture and nothing else.
     const seen = (await square.screenshot()).toString('base64')
-    const link = await one.page.evaluate(async (png) => {
-      const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))])), Reader = (window as unknown as { BarcodeDetector: new (o: object) => { detect(p: ImageBitmap): Promise<{ rawValue: string }[]> } }).BarcodeDetector
-      return (await new Reader({ formats: ['qr_code'] }).detect(picture))[0]?.rawValue
+    const { pixels, width, height } = await one.page.evaluate(async (png) => {
+      const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))])), { width, height } = picture, pen = new OffscreenCanvas(width, height).getContext('2d')!
+      pen.drawImage(picture, 0, 0)
+      return { pixels: [...pen.getImageData(0, 0, width, height).data], width, height }
     }, seen)
+    const link = readSquare(Uint8ClampedArray.from(pixels), width, height)?.data
     expect(link).toMatch(new RegExp(`^${own.origin}/#c=[\\w-]{43}$`))
     await two.page.goto(link!)
     await two.page.getByRole('heading', { name: 'Le cabinet' }).waitFor()

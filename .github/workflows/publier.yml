@@ -17,8 +17,8 @@ concurrency:
 
 jobs:
   verifier:
-    # A Mac: the tests read a QR code as a phone's camera does, which Chrome only knows how to do there.
-    runs-on: macos-15
+    # Not a Mac: GitHub often has none free, and the checks are given up after fifteen minutes.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,7 +30,7 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun scripts/avant.ts
-      - run: bunx playwright install webkit
+      - run: bunx playwright install --with-deps webkit
       - run: bun run check
         env:
           JOBS: 1
