@@ -133,6 +133,8 @@ test('on a phone, one side at a time, and starting again forgets everything', as
   await page.getByRole('button', { name: 'Côté parent' }).click()
   await papa.getByRole('button', { name: /s’endort/ }).first().waitFor()
   expect(await page.locator('iframe[name=cabinet]').isVisible()).toBe(false)
+  // Only a real iPhone shows it: with its figure hidden too, her side came back blank.
+  expect(await page.locator('figure').evaluateAll((all) => all.map((f) => getComputedStyle(f).visibility))).toEqual(['visible', 'visible'])
   await shot(page, 'demo-telephone-parent')
   // Her other families, and back into this one.
   await page.getByRole('button', { name: 'Votre écran' }).click()
