@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { chromium } from 'playwright'
 import { addDays, dateOf, inNight, instant } from '../../src/shared/time.ts'
 import type { Snapshot } from '../../src/shared/types.ts'
-import { byDay, closeBrowser, phone, shot } from '../phone.ts'
+import { PATIENCE, byDay, closeBrowser, phone, shot } from '../phone.ts'
 import { startServer } from '../server.ts'
 
 let live: Awaited<ReturnType<typeof startServer>>
@@ -192,7 +192,7 @@ test('a spoken note is recorded, listened to, sent, and heard on the other phone
 async function recording(who: string, view: object) {
   const chrome = await microphone()
   const page = await (await chrome.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'block', permissions: ['microphone'], reducedMotion: 'reduce', ...view })).newPage()
-  page.setDefaultTimeout(6_000)
+  page.setDefaultTimeout(PATIENCE)
   const errors: string[] = [], asked: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('dialog', (d) => { asked.push(d.message()); void d.accept() })
@@ -291,7 +291,7 @@ test('a phone keeps the light model until its owner asks for the precise one, an
   await ops('Papa', Date.now() - 60_000, { type: 'voice.text', voiceId: id, text: 'Il a dort bien.', engine: 'fr' })
   const chrome = await microphone()
   const page = await (await chrome.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'block', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage()
-  page.setDefaultTimeout(6_000)
+  page.setDefaultTimeout(PATIENCE)
   const errors: string[] = [], asked: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('dialog', (d) => { asked.push(d.message()); void d.accept() })

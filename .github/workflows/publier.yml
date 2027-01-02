@@ -33,7 +33,7 @@ jobs:
       - run: bunx playwright install webkit
       - run: bun run check
         env:
-          JOBS: 2
+          JOBS: 1
 
   publier:
     needs: verifier

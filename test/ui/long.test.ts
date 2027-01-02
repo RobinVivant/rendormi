@@ -3,7 +3,7 @@ import { webkit, type Browser, type Page } from 'playwright'
 import { PACKS, shelf } from '../../src/shared/engines.ts'
 import type { Snapshot } from '../../src/shared/types.ts'
 import { startServer } from '../server.ts'
-import { byDay, shot } from '../phone.ts'
+import { PATIENCE, byDay, shot } from '../phone.ts'
 
 /** A long note against an engine that falls. The engine is replaced: it says which seconds it was given, so a hole or a repeat shows. */
 let live: Awaited<ReturnType<typeof startServer>>, safari: Browser
@@ -33,7 +33,7 @@ async function phone(seconds: number, trouble: string, who = 'Papa') {
   expect((await fetch(`${live.url}/api/files/${id}?seconds=${seconds}`, { method: 'PUT', headers: { cookie: `rendormi=${live.tokens[who]}` }, body: sound })).status).toBe(200)
   const context = await safari.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', serviceWorkers: 'block', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage(), errors: string[] = [], started: string[] = []
-  page.setDefaultTimeout(8_000)
+  page.setDefaultTimeout(Math.max(8_000, PATIENCE))
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('dialog', (d) => void d.accept())
   // Each moment of the sound holds its own second. Both models are here, and the precise one was chosen.

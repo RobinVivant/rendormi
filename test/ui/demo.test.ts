@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { chromium, devices, webkit, type Browser, type BrowserContextOptions } from 'playwright'
-import { shot } from '../phone.ts'
+import { PATIENCE, shot } from '../phone.ts'
 import { serve } from '../server.ts'
 
 /** The demo as a visitor meets it: files only, so whatever answers is in their own browser. */
@@ -12,7 +12,7 @@ const { defaultBrowserType: _, ...iphone } = devices['iPhone 14']!
 
 async function visit(browser: Browser, options: BrowserContextOptions, hour = 11) {
   const context = await browser.newContext({ ...options, locale: 'fr-FR', timezoneId: 'Europe/Paris', reducedMotion: 'reduce' }), page = await context.newPage()
-  page.setDefaultTimeout(8_000)
+  page.setDefaultTimeout(Math.max(8_000, PATIENCE))
   const errors: string[] = [], asked = new Set<string>()
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('stylesheet')) errors.push(m.text()) })

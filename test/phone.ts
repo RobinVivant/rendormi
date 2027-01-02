@@ -3,6 +3,8 @@ import { devices, webkit, type Browser, type Page } from 'playwright'
 import { dateOf, inNight } from '../src/shared/time.ts'
 
 const OUT = 'test-output'
+/** GitHub's computers are several times slower, and a red run there keeps a version from going online. */
+export const PATIENCE = process.env.CI ? 20_000 : 6_000
 /** Kept as a promise, so tests that start together share it. */
 let browser: Promise<Browser> | undefined
 let shooting = false
@@ -12,7 +14,7 @@ export async function phone(opts: object = {}) {
   mkdirSync(OUT, { recursive: true })
   browser ??= webkit.launch()
   const context = await (await browser).newContext({ ...devices['iPhone 14'], locale: 'fr-FR', timezoneId: 'Europe/Paris', ...opts })
-  context.setDefaultTimeout(6_000)
+  context.setDefaultTimeout(PATIENCE)
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
