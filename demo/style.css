@@ -21,8 +21,8 @@ footer { display: flex; align-items: center; justify-content: space-between; gap
 footer span { display: none; }
 footer button { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 @media (max-width: 22rem) { header { gap: 4px; padding: 0 12px; } .go { padding-inline: 12px; } }
-/* Hidden without being taken apart: the other side goes on living. */
-@media (max-width: 59.99rem) { body[data-side=cabinet] .parent, body[data-side=parent] .cabinet { visibility: hidden; } }
+/* Hidden without being taken apart: the other side goes on living. The screen itself and not its figure: an iPhone then leaves her side blank when it comes back. */
+@media (max-width: 59.99rem) { body[data-side=cabinet] .parent, body[data-side=parent] .cabinet { pointer-events: none; } body[data-side=cabinet] .parent iframe, body[data-side=parent] .cabinet iframe { visibility: hidden; } }
 @media (min-width: 60rem) {
   body { gap: 12px; padding: 12px 16px 0; }
   header, footer { padding-inline: 0; } header { display: flex; gap: 14px; } header .theme { margin-left: auto; } header p { order: 0; flex: 1; font-size: 1rem; } footer { margin: 0; } footer span { display: inline; }
