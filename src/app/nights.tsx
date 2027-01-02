@@ -1,11 +1,12 @@
 import { Fragment } from 'preact'
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useState } from 'preact/hooks'
 import { cueOf } from '../shared/cues.ts'
 import type { Amount, Meal, Plan, Snapshot } from '../shared/types.ts'
 import { buildDays, milkTotal, type Day, type Stretch } from '../shared/days.ts'
 import { AMOUNTS, FOLLOWED, MEALS, MOODS, TAGS, WOKE, type Settle } from '../shared/types.ts'
 import { HOUR, addDays, dateOf, dayMonth, duration, hm, nightName, nightOf, shortDate } from '../shared/time.ts'
 import { METRICS, aroundPlan, buildNights, changes, median, rolling, summarize, unclear, underWay, type Metric, type Night } from '../shared/nights.ts'
+import { mlOf } from '../shared/milk.ts'
 import { longestText, wakingLine } from '../shared/summary.ts'
 import { noteWords } from '../shared/timeline.ts'
 import type { Waking } from '../shared/wakings.ts'
@@ -113,7 +114,15 @@ function MilkCell({ milk: { ml, missing, bottles }, nightMilk }: Day) {
     {(lost || nightMilk.ml > 0) && <small>{[nightMilk.ml > 0 && `dont ${nightMilk.ml} la nuit`, lost && (ml ? `+ ${lost}` : lost)].filter(Boolean).join(', ')}</small>}</td>
 }
 
-/** One line a day, from getting up to getting up: a table on a computer. A phone has no room for ten columns: a card a day. */
+/** The morning the day ends with: getting up, then breakfast. */
+function NextCell({ next: { upAt, meal, waiting } }: Day) {
+  const ml = meal && mlOf(meal)
+  return <td data-label="Matin suivant"><b>{upAt !== null ? hm(upAt) : waiting ? '–' : '?'}</b>
+    {meal && <small>{meal.data.meal === 'lait' ? 'lait' : 'petit déj'} {hm(meal.start)}</small>}
+    {ml && <small>{ml} ml</small>}</td>
+}
+
+/** One line a day, from getting up to breakfast the next morning: a table on a computer. Where the columns do not fit, they come closer, then make a card a day: how many there are depends on the naps. */
 function Days({ data, now, span }: { data: Snapshot; now: number; span: number }) {
   const today = dateOf(now)
   const all = [...allNights(data, now), ...buildNights(today, today, data.entries, data.days)]
@@ -122,13 +131,20 @@ function Days({ data, now, span }: { data: Snapshot; now: number; span: number }
   const days = buildDays(from, today, all, data.entries, now).reverse()
   const most = Math.max(2, ...days.map((d) => d.naps.length))
   const totals = days.map((d) => milkTotal(d, now)).filter((x) => x !== null)
-  const slots = [...Array(most).keys()], { fem } = words()
+  const slots = [...Array(most).keys()], { fem } = words(), [box, width] = useWidth()
+  useLayoutEffect(() => {
+    const table = box.current!.querySelector('table')!
+    for (const look of ['', 'tight', 'cards']) {
+      table.className = `days ${look}`
+      if (width >= 560 && table.offsetWidth <= width) break
+    }
+  })
   return (
     <>
       {totals.length >= 3 && <dl class="figures"><div><dt>de lait par jour</dt><dd>{Math.round(median(totals)!)} ml</dd></div></dl>}
-      <p class="hint">Chaque ligne va du lever au lever du lendemain. « ? » : une heure ou une quantité n’a pas été notée. En gris : siestes pas encore relues.</p>
-      <div class="days-box"><table class="days">
-        <thead><tr><th>Jour</th><th>Levé{fem}</th>{slots.map((i) => <Fragment key={i}><th class="mid">Éveil</th><th class="mid">Sieste {i + 1}</th></Fragment>)}<th class="mid">Dernier éveil</th><th class="end">Endormi{fem}</th><th>Réveils</th><th>Lait en 24 h</th></tr></thead>
+      <p class="hint">Chaque ligne va du lever au petit-déjeuner du lendemain, ou au premier lait du matin. Le lait en 24 h s’arrête au lever. « ? » : une heure ou une quantité n’a pas été notée. En gris : siestes pas encore relues.</p>
+      <div class="days-box" ref={box}><table class="days">
+        <thead><tr><th>Jour</th><th>Levé{fem}</th>{slots.map((i) => <Fragment key={i}><th class="mid">Éveil</th><th class="mid">Sieste {i + 1}</th></Fragment>)}<th class="mid">Dernier éveil</th><th class="end">Endormi{fem}</th><th>Réveils</th><th>Matin suivant</th><th>Lait en 24 h</th></tr></thead>
         <tbody>{days.map((d) => (
           <tr key={d.date} class={d.sure || d.date === today ? '' : 'unsure'}>
             <th scope="row">{shortDate(d.date)}{d.date === today && <small>aujourd’hui</small>}</th>
@@ -136,13 +152,14 @@ function Days({ data, now, span }: { data: Snapshot; now: number; span: number }
             {slots.map((i) => {
               const n = d.naps[i]
               return n ? <Fragment key={i}><Awake s={d.awake[i]!} />
-                <td class="down" data-label={`Sieste ${i + 1}`}><b>{n.running ? 'en cours' : n.end === null ? '?' : duration(n.end - n.start)}</b><small>{hm(n.start)}{n.end !== null && ` à ${hm(n.end)}`}</small>{n.mood && <small>{MOODS[n.mood].toLowerCase()}</small>}</td></Fragment>
+                <td class="down" data-label={`Sieste ${i + 1}`}><b>{n.running ? 'en cours' : n.end === null ? '?' : duration(n.end - n.start)}</b><small>{hm(n.start)}{n.end !== null && ` à ${hm(n.end)}`}</small>{n.mood && <small>{MOODS[n.mood].toLowerCase()}</small>}</td></Fragment>
                 : <Fragment key={i}><td class="none" /><td class="none" /></Fragment>
             })}
             <Awake s={d.awake.at(-1)!} last />
             <td data-label={`Endormi${fem}`}><b>{d.asleepAt === null ? (d.date === today ? '–' : '?') : hm(d.asleepAt)}</b>{d.how.length > 0 && <small>{how(d.how)}</small>}</td>
             <td data-label="Réveils"><b>{d.wakings ?? (d.date === today ? '–' : '?')}</b>{d.wakings === null && d.date !== today && <small>à relire</small>}
               {d.wakings !== null && d.wakings > 0 && <small>{d.awakeMs === null ? '?' : duration(d.awakeMs)} éveillé{fem}</small>}{d.followed && <small>consigne : {FOLLOWED[d.followed].toLowerCase()}</small>}</td>
+            <NextCell {...d} />
             <MilkCell {...d} />
           </tr>
         ))}</tbody>

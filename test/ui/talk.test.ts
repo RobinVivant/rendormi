@@ -90,11 +90,11 @@ test('a question leaves the comparison alone, and a plan can become one', async 
   await context.close()
 }, 40_000)
 
-test('the consultant reads a day on one line, from getting up to getting up', async () => {
+test('the consultant reads a day on one line, from getting up to breakfast the next morning', async () => {
   const Y = addDays(D, -1)
   await ops('Papa', inNight(D, '06:55'), put('n0', 'sleep', inNight(Y, '19:30'), inNight(Y, '07:00'), { type: 'nuit' }), put('s1', 'sleep', instant(D, '10:10'), instant(D, '11:30'), { type: 'sieste' }),
     put('n1', 'sleep', inNight(D, '18:45'), inNight(D, '06:50'), { type: 'nuit' }), put('w1', 'wake', inNight(D, '03:00'), inNight(D, '03:40'), {}),
-    put('m1', 'food', instant(D, '07:25'), null, { meal: 'lait', text: '180 ml' }), put('m2', 'food', inNight(D, '03:08'), null, { meal: 'lait' }), { type: 'day.put', date: D, night: 'complete', naps: 'complete' })
+    put('m1', 'food', instant(D, '07:25'), null, { meal: 'lait', text: '180 ml' }), put('m2', 'food', inNight(D, '03:08'), null, { meal: 'lait' }), put('m3', 'food', inNight(D, '07:20'), null, { meal: 'petit-dejeuner', amount: 'bien' }), { type: 'day.put', date: D, night: 'complete', naps: 'complete' })
   const { context, page, errors } = await phone({ serviceWorkers: 'block' })
   await page.clock.setFixedTime(instant(today, '11:00'))
   await page.goto(`${live.url}/#k=${live.tokens.Coach}`)
@@ -102,10 +102,13 @@ test('the consultant reads a day on one line, from getting up to getting up', as
   const line = page.locator('.days tbody tr').nth(3)
   const words = async () => (await line.locator('b').allInnerTexts()).map((s) => s.replaceAll('\u00a0', ' '))
   await line.waitFor()
-  // Got up, awake, nap, awake, night, one waking, milk so far.
-  expect(await words()).toEqual(['07:00', '3 h 10', '1 h 20', '7 h 15', '18:45', '1', '180 ml'])
+  // Got up, awake, nap, awake, night, one waking, got up again, milk so far.
+  expect(await words()).toEqual(['07:00', '3 h 10', '1 h 20', '7 h 15', '18:45', '1', '06:50', '180 ml'])
+  expect((await line.locator('td[data-label="Matin suivant"]').innerText()).replaceAll('\u00a0', ' ').split('\n').filter(Boolean).slice(-2)).toEqual(['06:50', 'petit déj 07:20'])
   expect(await line.locator('td').last().innerText()).toContain('+ 1 sans quantité')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.grown .in')!.scrollWidth <= document.querySelector('.grown .in')!.clientWidth)).toBe(true)
+  await line.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(400)
   await shot(page, '12-journees')
 
   // The morning after, the parent says how much, how he was and how it went.
@@ -133,6 +136,20 @@ test('the consultant reads a day on one line, from getting up to getting up', as
   expect([...errors, ...papa.errors]).toEqual([])
   await context.close(); await papa.context.close()
 }, 40_000)
+
+test('on a computer, a day with many naps stays within its tile, whatever the width', async () => {
+  const many = addDays(D, -2)
+  await ops('Papa', instant(many, '20:00'), ...['08:30', '11:00', '13:30', '16:00'].map((h, i) => put(`many${i}`, 'sleep', instant(many, h), instant(many, h) + 45 * 60_000, { type: 'sieste' })))
+  const { context, page, errors } = await phone({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, isMobile: false })
+  await page.goto(`${live.url}/#k=${live.tokens.Coach}`)
+  await page.locator('.days').getByText('Sieste 4').waitFor({ state: 'attached' })
+  for (const width of [1050, 1250, 1400, 1440, 1600, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.waitForFunction(() => { const box = document.querySelector('.days-box')!; return box.scrollWidth <= box.clientWidth }, undefined, { timeout: 2_000 })
+  }
+  expect(errors).toEqual([])
+  await context.close()
+}, 30_000)
 
 test('a spoken note is recorded, listened to, sent, and heard on the other phone', async () => {
   const chrome = await microphone()

@@ -221,25 +221,21 @@ table { border-collapse: collapse; font-size: 15px; font-variant-numeric: tabula
 .answer { margin: 8px 0 0; padding: 12px 15px; border-radius: 18px; font-size: 16px; line-height: 1.36; } .answer span { white-space: pre-line; } .answer small, .t-visite .answer span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .t-visite .answer span { -webkit-line-clamp: 5; }
 .in > section + .adders { margin-top: 22px; } .t-visite ul + .answer { margin-top: 14px; } .t-visite .answer + .others { margin-top: 12px; }
 .plans em { display: table; margin-bottom: 6px; padding: 2px 9px; border-radius: 9px; background: var(--plan-ink); color: var(--plan); font-style: normal; font-size: 13.5px; font-weight: 640; }
-/* a day a line, from getting up to getting up */
-.days-box { container-type: inline-size; margin-top: 14px; } .days { width: 100%; }
+/* a day a line, from getting up to breakfast the next morning */
+.days-box { margin-top: 14px; } .days { width: 100%; }
 .days :is(th, td) { padding: 9px 10px 9px 0; vertical-align: top; } .days small { display: block; font-size: 13px; font-weight: 400; color: var(--ink2); white-space: normal; } .days td b { font-weight: 680; }
 .days :is(.up, .down, .mid) { padding-left: 9px; } .days .up { background: color-mix(in srgb, var(--sun) 18%, var(--bg)); } .days .down { background: color-mix(in srgb, var(--night) 12%, var(--bg)); } .days .unsure :is(.up, .down) b { color: var(--ink2); font-weight: 500; }
 .days :is(.up, .down) + td:not(.up, .down), .days .end { padding-left: 12px; }
 /* a laptop: tighter, still a line */
-@container (max-width: 759px) {
-  .days :is(th, td) { padding: 8px 5px 8px 0; font-size: 14px; } .days thead th { font-size: 13px; vertical-align: bottom; white-space: normal; } .days td b { white-space: nowrap; } .days small { font-size: 13px; }
-  .days :is(.up, .down, .mid) { padding-left: 6px; } .days :is(.up, .down) + td:not(.up, .down), .days .end { padding-left: 8px; padding-right: 10px; }
-}
-@container (max-width: 559px) {
-  .days, .days tbody { display: block; } .days thead { display: none; }
-  .days tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 14px 0 16px; border-bottom: 1px solid var(--line); }
-  .days :is(th, td) { border: 0; font-size: 16px; } .days th { grid-column: 1 / -1; padding: 0; font-weight: 680; } .days th small { display: inline; margin-left: 8px; font-size: 14px; }
-  .days td, .days :is(.up, .down) + td:not(.up, .down) { padding: 7px 9px; border-radius: 12px; background: var(--soft); white-space: nowrap; } .days td.none { display: none; }
-  .days td.up { background: color-mix(in srgb, var(--sun) 24%, var(--bg)); } .days td.down { background: color-mix(in srgb, var(--night) 16%, var(--bg)); }
-  .days :is(td.up, td.down) { --ink2: color-mix(in srgb, var(--ink) 78%, var(--bg)); }
-  .days td::before { content: attr(data-label); display: block; font-size: 13px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; }
-}
+.days.tight :is(th, td) { padding: 8px 5px 8px 0; font-size: 14px; } .days.tight thead th { font-size: 13px; vertical-align: bottom; white-space: normal; } .days.tight td b { white-space: nowrap; }
+.days.tight :is(.up, .down, .mid) { padding-left: 5px; padding-right: 4px; } .days.tight :is(.up, .down) + td:not(.up, .down), .days.tight .end { padding-left: 8px; } .days.tight tr > :last-child { padding-right: 0; }
+.days.cards, .days.cards tbody { display: block; } .days.cards thead { display: none; }
+.days.cards tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(31%, 120px), 1fr)); gap: 6px; padding: 14px 0 16px; border-bottom: 1px solid var(--line); }
+.days.cards :is(th, td) { border: 0; font-size: 16px; } .days.cards th { grid-column: 1 / -1; padding: 0; font-weight: 680; } .days.cards th small { display: inline; margin-left: 8px; font-size: 14px; }
+.days.cards td, .days.cards :is(.up, .down) + td:not(.up, .down) { padding: 7px 9px; border-radius: 12px; background: var(--soft); white-space: nowrap; } .days.cards td.none { display: none; }
+.days.cards td.up { background: color-mix(in srgb, var(--sun) 24%, var(--bg)); } .days.cards td.down { background: color-mix(in srgb, var(--night) 16%, var(--bg)); }
+.days.cards :is(td.up, td.down) { --ink2: color-mix(in srgb, var(--ink) 78%, var(--bg)); }
+.days.cards td::before { content: attr(data-label); display: block; font-size: 13px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; }
 /* spoken notes */
 .say { margin: 8px 0 4px; } .say > .pill { display: inline-flex; align-items: center; gap: 7px; } .say > .voices { margin-bottom: 10px; } .saying { display: flex; align-items: center; gap: 8px; } .saying p { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 720; font-variant-numeric: tabular-nums; } .saying i { width: 11px; height: 11px; border-radius: 50%; background: var(--crit); animation: beat 1.4s ease-in-out infinite; }
 .said { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; } .tile > .voices .said { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
@@ -312,7 +308,7 @@ a.pill { display: inline-flex; align-items: center; color: inherit; text-decorat
 @media (min-width: 1360px) {
   .board.full { grid-template-columns: 350px minmax(0, 1fr) 370px; } .full.for-parent { grid-template-rows: repeat(6, max-content) 1fr; }
   .full.for-parent:has(> .t-relais) { grid-template-rows: repeat(7, max-content) 1fr; }
-  .full.for-coach { grid-template-columns: 372px minmax(0, 1fr) 370px; height: calc(100dvh - 70px); grid-template-rows: minmax(0, 1fr) max-content max-content; } .full.for-coach:has(> .t-visite) { height: max(calc(100dvh - 70px), 880px); grid-template-rows: max-content minmax(0, 1fr) max-content max-content; } .for-coach.full .t-consigne { align-self: start; max-height: 100%; }
+  .full.for-coach { grid-template-columns: 372px minmax(0, 1fr) 350px; height: calc(100dvh - 70px); grid-template-rows: minmax(0, 1fr) max-content max-content; } .full.for-coach:has(> .t-visite) { height: max(calc(100dvh - 70px), 880px); grid-template-rows: max-content minmax(0, 1fr) max-content max-content; } .for-coach.full .t-consigne { align-self: start; max-height: 100%; }
   .full .t-fil { grid-column: 3; grid-row: 1 / -1; }
 }
 
